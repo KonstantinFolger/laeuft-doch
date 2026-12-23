@@ -26,5 +26,8 @@ Keine Veröffentlichung; jedes Bundle ab 536b637.
 - [x] Kiste mit eigenem Blender-Modell und normaler Prop-Physik; auf Carts verladbar, Ladung kann verlorengehen.
 - [x] Host prüft Auftrag, Entfernung und getragene Kiste. Doppelte Auszahlung nicht möglich; nächste Lieferung wechselt Ziel. Netzwerkversion 4.
 - [x] Servicetest 7/7; erweiterter LAN-Koop-Test Host 7/7, Client 7/7 inklusive Auftrag und Auszahlung. Keine echten Internet- oder Vier-Spieler-Tests.
-- [ ] Finale Spielprüfung läuft; optische Abnahme beim Nutzer. Fahrgeschäfte außer Drehwurm sind derzeit weiterhin nicht eigenständig bedienbar.
+- [x] Finale Spielprüfung 47/47, ursprünglicher LAN-Koop-Test 21/21, Carttest nach finaler Kollisionsanpassung 14/14. Alle Karte-/Cart-/Serviceprüfungen erfolgreich.
+- [ ] Optische Abnahme am Nutzer-PC, echte Internetverbindung und reale FPS. Fahrgeschäfte außer Drehwurm sind derzeit weiterhin nicht eigenständig bedienbar.
 - Keine neuen Renderläufe, kein Push, Spiegelshader/Bodycam-Fix unverändert.
+
+Bekannte Grenze: gelegentliche ObjectDB-/Ressourcenwarnungen beim Schließen (auch im vorherigen Stand), keine Testfehler. Windows-EXE in dieser Etappe nicht exportiert.
