@@ -26,3 +26,10 @@ Drittlizenz. Für den Bestand wird hier keine neue Lizenz erteilt.
 Eigenproduktion aus derselben Modellierquelle wie der freigegebene Stiltest.
 Gewichtetes Blender-Skelett, Vertexfarben und das GLB werden mit
 `tools/figuren/oma_rig.py` erzeugt. Die statischen Stiltest-Modelle bleiben bytegleich.
+
+## Drehwurm und Licht (Grafik-Etappe 2)
+
+Originale freigegebene Geometrie, gemeinsam genutzt aus `assets/models/kirmes/`.
+Die spielmaßgerechten Sitzvarianten und die gerissenen Ketten sind Eigenproduktion
+in `tools/stiltest/karussell.py`. Der Himmel, Boden und Materialrauschen liegen
+in `shaders/kirmes/`, von Foto- und Spielszene gemeinsam verwendet.

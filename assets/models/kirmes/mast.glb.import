@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://b5kpsfai61r4e"
-path="res://.godot/imported/kranz.glb-dc10b2b6538ac3eba69d5ee8664a82bb.scn"
+uid="uid://rq3tw33f1oyw"
+path="res://.godot/imported/mast.glb-96e3a72c86147e0ce6219b5033423055.scn"
 
 [deps]
 
-source_file="res://stiltest/modelle/kranz.glb"
-dest_files=["res://.godot/imported/kranz.glb-dc10b2b6538ac3eba69d5ee8664a82bb.scn"]
+source_file="res://assets/models/kirmes/mast.glb"
+dest_files=["res://.godot/imported/mast.glb-96e3a72c86147e0ce6219b5033423055.scn"]
 
 [params]
 

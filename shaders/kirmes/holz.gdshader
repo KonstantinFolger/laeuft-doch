@@ -1,5 +1,5 @@
 shader_type spatial;
-#include "res://stiltest/korn.gdshaderinc"
+#include "res://shaders/kirmes/korn.gdshaderinc"
 uniform vec3 grund : source_color;
 uniform float rauheit = .6;
 varying vec3 ort;

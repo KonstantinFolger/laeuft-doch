@@ -4,6 +4,8 @@ extends Node
 ##   selftest         Spielmechanik durchspielen und pruefen
 ##   oma-test         Skelett, Posen und kleinste/größte Oma prüfen
 ##   oma-bilder=<Ordner>  echte Spielkamera: Schlange, Sitz und Schleppen
+##   grafiktest         Grafikstufen, originaler Sitz-Anker, Warnung, Tape und gerissene Ketten
+##   grafik-bilder=<Ordner>  echte Spielkamera und Rendering-Metriken
 ##   autoplay         ein Bot spielt Tag 1 bis 3, zur Einschaetzung der Quoten
 ##   nethost / netjoin   Koop-Test mit zwei Instanzen, dazu relay=<Adresse>,<Datei>
 
@@ -36,6 +38,10 @@ func _ready() -> void:
 			await _oma_test()
 		elif a.begins_with("oma-bilder="):
 			await _oma_shots(a.trim_prefix("oma-bilder="))
+		elif a == "grafiktest":
+			await _grafiktest()
+		elif a.begins_with("grafik-bilder="):
+			await _grafik_shots(a.trim_prefix("grafik-bilder="))
 		elif a == "autoplay":
 			await _autoplay()
 		elif a == "nethost":
@@ -199,6 +205,95 @@ func _oma_shots(dir: String) -> void:
 	game.ask("req_grab", [a.code()])
 	await wait(.8)
 	await _snap(dir, "g04_oma_schleppen")
+	finished += 1
+
+
+func _grafiktest() -> void:
+	game.quiet = true
+	game.start_solo("Grafiktest")
+	await wait(.4)
+	for i in 4:
+		game.hud.set_quality(i)
+		await wait(.1)
+		check("Grafikstufe %d unmittelbar und gespeichert" % i, game.world.graphics_quality == i and int(game.hud._cfg.get_value("grafik","stufe",-1)) == i)
+		if i == 0:
+			check("Niedrig ohne Volumen, AO, SSIL oder Spiegel-Viewport", not game.world.env.volumetric_fog_enabled and not game.world.env.ssao_enabled and not game.world.env.ssil_enabled and not game.world.refl_wanted)
+	game.hud.set_quality(2)
+	var c: Carousel = game.car
+	check("12 originale Spielanker und Original-Hub", c.swings.size() == 12 and c.hub.is_equal_approx(game.world.v3(game.world.data["carousel"])))
+	c._pose()
+	var anchor_ok := true
+	for i in 12:
+		var a := c.ang + i * TAU / 12
+		var expect: Vector3 = c.hub + Vector3(cos(a),0,-sin(a))*4.2 + Vector3(0,-.05,0)
+		anchor_ok = anchor_ok and c.swings[i].global_position.is_equal_approx(expect)
+	check("Alle Hängepunkte bei Radius 4,2 m", anchor_ok)
+	c.bars = false
+	await wait(.4)
+	check("Bügel sichtbar offen", c._bars[0].visible and c._bars[0].rotation.x < -1.0)
+	c.bars = true
+	await wait(.4)
+	check("Bügel mechanisch geschlossen", absf(c._bars[0].rotation.x) < .15)
+	c.seat[0] = Carousel.TAPED
+	c.tape_t[0] = 60.0
+	c.seat[1] = Carousel.LOOSE
+	c.seat[2] = Carousel.TORN
+	await wait(.2)
+	check("Tape sichtbar", c._tapes[0].visible)
+	check("Fehlender Sitz hat gerissene Ketten", not c.swings[2].visible and c._gerissen[2].visible)
+	check("Spiel-Spiegel: eigene Figur enthalten, Hand und Boden nicht", game.world.refl_cam.cull_mask & 8 != 0 and game.world.refl_cam.cull_mask & 4 == 0 and game.world.refl_cam.cull_mask & 16 == 0)
+	for j in 3:
+		c.seat[j] = Carousel.OK
+	finished += 1
+
+
+func _render_metrics() -> void:
+	var lights := 0
+	var shadowed := 0
+	for l: Light3D in get_tree().root.find_children("*", "Light3D", true, false):
+		if l.is_visible_in_tree() and l.light_energy > .01:
+			lights += 1
+			if l.shadow_enabled:
+				shadowed += 1
+	print("METRIK Draw Calls ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), " / Primitives ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), " / Lichter ", lights, " / Schattenlichter ", shadowed)
+
+
+func _grafik_shots(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	game.quiet = true
+	game.start_solo("Kalle")
+	game.hud.set_quality(2)
+	game.me().lamp_on = false
+	game.world.dawn = .4
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var a: Actor = game.actors[0]
+	a.home(Vector3(-52, .05, 2.5))
+	await wait(.4)
+	var q: Vector3 = a.global_position
+	var front: Vector3 = -a.global_basis.z
+	_view(q + front*2.2, q + Vector3(0,1.0,0))
+	await wait(.25)
+	await _snap(dir,"g05_oma_neues_licht")
+	for i in 12:
+		var gast: Actor = game.actors[i]
+		gast.home(Vector3.ZERO)
+		gast.board(i)
+		game.seats[i] = gast.code()
+	game.car.bars = true
+	_view(Vector3(-48,.05,1), Vector3(-52,4.2,-10))
+	await wait(.5)
+	await _snap(dir,"g06_drehwurm")
+	_render_metrics()
+	game.car.level = 3
+	game.car.omega = 1.05
+	game.car.lever_tape = true
+	await wait(.4)
+	_view(Vector3(-47,.05,0), Vector3(-52,3.8,-10))
+	await _snap(dir,"g07_fahrt")
+	game.hud.set_quality(0)
+	await wait(.5)
+	await _snap(dir,"g08_fahrt_niedrig")
+	_render_metrics()
 	finished += 1
 
 

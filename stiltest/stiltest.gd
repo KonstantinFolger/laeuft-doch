@@ -4,8 +4,8 @@ extends "res://stiltest/kamera.gd"
 const LICHT := preload("res://stiltest/licht.gd")
 # Ausreichend Fußfreiheit bei niedrigerer Einstiegshöhe als im Spiel.
 const ABSENKUNG := .45
-const MAST := preload("res://stiltest/modelle/mast.glb")
-const KRANZ := preload("res://stiltest/modelle/kranz.glb")
+const MAST := preload("res://assets/models/kirmes/mast.glb")
+const KRANZ := preload("res://assets/models/kirmes/kranz.glb")
 const BUDE_MODELL := preload("res://stiltest/modelle/werkzeug.glb")
 const SPIEL := preload("res://scripts/game.gd")
 const GAESTE := [
@@ -13,7 +13,7 @@ const GAESTE := [
 	preload("res://stiltest/modelle/kraft.glb"),
 	preload("res://stiltest/modelle/tourist.glb"),
 ]
-const FESTLICHT := preload("res://stiltest/modelle/festlicht.glb")
+const FESTLICHT := preload("res://assets/models/kirmes/festlicht.glb")
 const SITZ := preload("res://stiltest/modelle/sitz.glb")
 
 var licht := LICHT.new()
@@ -79,7 +79,7 @@ func _bude() -> void:
 			var alt := teil.mesh.surface_get_material(i) as StandardMaterial3D
 			if alt and (alt.resource_name.begins_with("Latte_") or alt.resource_name == "Brett"):
 				var holz := ShaderMaterial.new()
-				holz.shader = preload("res://stiltest/holz.gdshader")
+				holz.shader = preload("res://shaders/kirmes/holz.gdshader")
 				holz.set_shader_parameter("grund", alt.albedo_color)
 				holz.set_shader_parameter("rauheit", alt.roughness)
 				teil.set_surface_override_material(i, holz)
@@ -128,7 +128,7 @@ func _gaeste() -> void:
 				if stil in ["Wolle", "Strick", "Samt", "Top", "Aloha", "Sport", "Frottee", "Leinen"]:
 					if not gewebe.has(stil):
 						var stoff := ShaderMaterial.new()
-						stoff.shader = preload("res://stiltest/stoff.gdshader")
+						stoff.shader = preload("res://shaders/kirmes/stoff.gdshader")
 						stoff.set_shader_parameter("grund", m.albedo_color)
 						stoff.set_shader_parameter("blumen", stil == "Aloha")
 						gewebe[stil] = stoff

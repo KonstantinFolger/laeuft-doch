@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://rq3tw33f1oyw"
-path="res://.godot/imported/mast.glb-262a09ada05d903424a19a4f2da202e3.scn"
+uid="uid://d275his7y6ij8"
+path="res://.godot/imported/spiel_buegel.glb-4977ccc7cac32c0b6dc4e079437b6500.scn"
 
 [deps]
 
-source_file="res://stiltest/modelle/mast.glb"
-dest_files=["res://.godot/imported/mast.glb-262a09ada05d903424a19a4f2da202e3.scn"]
+source_file="res://assets/models/kirmes/spiel_buegel.glb"
+dest_files=["res://.godot/imported/spiel_buegel.glb-4977ccc7cac32c0b6dc4e079437b6500.scn"]
 
 [params]
 

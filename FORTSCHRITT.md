@@ -6,8 +6,8 @@ Lokale Commits und verifizierte Bundles; keine Veröffentlichung.
 
 ## Etappen
 
-- [ ] 1. Oma im echten Spiel: gewichtetes Skelett, alle zehn Posen, typbezogene Ragdoll.
-  Import, Figurentest, Spiel-Selbsttest und lokaler Koop grün; echte Bildkontrolle läuft.
+- [x] 1. Oma im echten Spiel: gewichtetes Skelett, alle zehn Posen, typbezogene Ragdoll.
+  Import, Figurentest, Spiel-Selbsttest, LAN-Koop und vier sichtgeprüfte Spielaufnahmen grün.
 - [ ] 2. Licht, Himmel, Boden, Grafikstufen, Karussell (Forward+ Standard).
 - [ ] 3. Arbeitsplatz, Gegenstände, Ego-Hände.
 - [ ] 4. Acht Gast-Typen, vier Aushilfen, Gesichter, Ragdolls aller Typen.
@@ -18,9 +18,9 @@ Lokale Commits und verifizierte Bundles; keine Veröffentlichung.
 ## Inventar
 
 ### Karussell
-- [ ] Drehwurm mit Mast, Kranz, Ketten, zwölf Sitzen und Nummern bei Originalmaßen.
-- [ ] Bügel offen/zu, rotes Warnlicht, Tape-Reparatur.
-- [ ] Fehlender Sitz mit gerissenen Ketten; Fahrt-/Strom-Lauflichter.
+- [x] Drehwurm mit Mast, Kranz, Ketten, zwölf Sitzen und Nummern bei Originalmaßen.
+- [x] Bügel offen/zu, rotes Warnlicht, Tape-Reparatur.
+- [x] Fehlender Sitz mit gerissenen Ketten; Fahrt-/Strom-Lauflichter.
 
 ### Arbeitsplatz und Gegenstände
 - [ ] Steuerpult (Tempo, Notaus, Bügelschalter, Anzeigen), Motor (Hitze, Glut, Rauch).
@@ -42,8 +42,8 @@ Lokale Commits und verifizierte Bundles; keine Veröffentlichung.
 - [ ] Geisterbahn, Riesenrad/Gondeln, Achterbahn Wilde Hilde mit Schienen, Stützen, Station, Wagen.
 - [ ] Wohnwagen, Betreiberauto, TÜV, Tor, Schilder, Zäune, Bänke und Kleinteile.
 - [ ] Boden/Pfützen, Himmel, Mond, Wald, Lichterketten, Wimpel, Straßenlampen.
-- [ ] Gemeinsames Licht statt überlagerter statischer und dynamischer Beleuchtung.
-- [ ] Niedrig/Mittel/Hoch/Ultra, sofort umschaltbar und gespeichert; Spiegelmasken für Hand/eigene Figur.
+- [x] Gemeinsames Licht statt überlagerter statischer und dynamischer Beleuchtung.
+- [x] Niedrig/Mittel/Hoch/Ultra, sofort umschaltbar und gespeichert; Spiegelmasken für Hand/eigene Figur.
 - [ ] Draw Calls, Dreiecke und Lichtanzahl im vollen Spiel dokumentieren; reale FPS nur am Nutzer-PC.
 
 ### Effekte, Anzeige und Aufräumen
@@ -62,3 +62,7 @@ Lokale Commits und verifizierte Bundles; keine Veröffentlichung.
 - Teststand Etappe 1: Selbsttest 46 OK, Oma-Test 26 OK (10 Posen sowie Ragdoll kleinster/größter Skalierung), Koop Host 11 OK, Join 10 OK. Jeweils ALLES OK. Das ist LAN/Loopback, nicht Internet oder echtes Mikrofon.
 - Alle drei Standmodelle aus der Fotoprobe wurden aus der gemeinsamen Quelle erneut erzeugt und sind bytegleich zum freigegebenen Stand.
 - Grafikmetrik Oma: ein skinned Mesh, 10 Knochen, fünf Oberflächen/Materialflächen statt 21. Kein Leistungsbenchmark auf einer realen GPU.
+
+- Teststand Etappe 2: Import grün; Grafiktest 12 OK (vier Stufen, alte Anker, Bügel, Tape, gerissene Ketten, Spiegelmasken); Spiel-Selbsttest 46 OK. Echte Forward+-Bilder und Rendering-Metriken werden gerade erzeugt.
+- Alte Parkteile werden jetzt ohne gebackene Lichtverstärkung beleuchtet; der Mast ist aus dem alten Parkmesh ausgeschnitten. Neue Bauteile nutzen die freigegebenen Modellierquellen. Die Schaukeln behalten die Originalhöhe und den Originalanker; der Sitz ist auf -5,10 m relativ zum Aufhängepunkt angepasst. Keine Änderungen an `game.gd`, Netzwerkformat oder Park-Kollisionen.
+- Vier gespeicherte Stufen schalten Beleuchtungs-/Spiegeleffekte und Auflösung um. Reale Low-End-FPS weiterhin offen. Der Spielrenderer ist Forward+; Mobile als optionaler Startparameter ist nicht die Standardansicht.

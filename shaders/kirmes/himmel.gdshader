@@ -1,5 +1,8 @@
 shader_type sky;
-#include "res://stiltest/korn.gdshaderinc"
+#include "res://shaders/kirmes/korn.gdshaderinc"
+
+global uniform float dawn;
+uniform bool spielzeit = false;
 
 // Kühles Restlicht hinter dem Wald, darüber flache, dunklere Wolkenbänke.
 void sky() {
@@ -18,5 +21,8 @@ void sky() {
 	float winkel = distance(ray, normalize(vec3(.274,.458,-1)));
 	farbe += (.012 / (.025 + winkel*winkel*4.)) * vec3(.33,.56,.82) * (1.-decke*.89);
 	farbe += (1.-smoothstep(.017,.0188,winkel))*vec3(.90,.93,1.)*(1.-decke*.92);
+	if (spielzeit) {
+		farbe = mix(farbe, farbe * 1.55 + vec3(.092,.044,.036) * (1.-t), clamp(dawn*dawn,0.,1.));
+	}
 	COLOR = mix(vec3(.023,.018,.044), farbe, smoothstep(-.24,.015,ray.y));
 }

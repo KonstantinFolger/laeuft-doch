@@ -1,7 +1,7 @@
 extends Node
 ## Bodycam-Bild, Einblendungen, Menue, Ergebnis.
 
-const QUALITY := [["Niedrig", 0.5], ["Mittel", 0.7], ["Hoch", 1.0]]
+const QUALITY := [["Niedrig", .55], ["Mittel", .75], ["Hoch", 1.0], ["Ultra", 1.0]]
 
 var game: Node
 var _post: ShaderMaterial
@@ -31,7 +31,8 @@ var _buff: Label
 var _log: Array[String] = []
 var _cfg := ConfigFile.new()
 var _q: Button
-var _q_idx := 1
+var _q_idx := 2
+var _pause_q: Button
 var _glitch := 0.0
 var _toast_t := 0.0
 var _mono: SystemFont
@@ -65,7 +66,7 @@ func _ready() -> void:
 	_build_cam_ui()
 	_build_menu()
 	_build_pause()
-	set_quality(1)
+	set_quality(int(_cfg.get_value("grafik", "stufe", 2)))
 	show_menu("")
 
 
@@ -286,7 +287,7 @@ func _build_pause() -> void:
 	_mic = _button("Mikrofon: V halten", v, func() -> void:
 		game.voice.mode = (game.voice.mode + 1) % 3
 		_mic.text = "Mikrofon: %s" % ["V halten", "immer an", "aus"][game.voice.mode])
-	_button("Bildschärfe umschalten", v, func() -> void: set_quality((_q_idx + 1) % QUALITY.size()))
+	_pause_q = _button("Grafikstufe umschalten", v, func() -> void: set_quality((_q_idx + 1) % QUALITY.size()))
 	_button("Vollbild an/aus", v, func() -> void:
 		var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN))
@@ -296,12 +297,16 @@ func _build_pause() -> void:
 
 
 func set_quality(i: int) -> void:
-	_q_idx = i
-	get_viewport().scaling_3d_scale = QUALITY[i][1]
+	_q_idx = clampi(i, 0, QUALITY.size() - 1)
+	get_viewport().scaling_3d_scale = QUALITY[_q_idx][1]
 	if game.world:
-		game.world.refl_wanted = i > 0
+		game.world.set_graphics_quality(_q_idx)
+	_cfg.set_value("grafik", "stufe", _q_idx)
+	_cfg.save("user://einstellungen.cfg")
 	if _q:
-		_q.text = "Bildschärfe: %s" % QUALITY[i][0]
+		_q.text = "Grafik: %s" % QUALITY[_q_idx][0]
+	if _pause_q:
+		_pause_q.text = "Grafik: %s" % QUALITY[_q_idx][0]
 
 
 ## Adresse des Vermittlers, die beim Bauen hinterlegt wurde

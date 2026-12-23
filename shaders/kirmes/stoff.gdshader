@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
-#include "res://stiltest/korn.gdshaderinc"
+#include "res://shaders/kirmes/korn.gdshaderinc"
 
 uniform vec3 grund : source_color;
 uniform bool blumen = false;

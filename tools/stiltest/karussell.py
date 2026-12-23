@@ -4,6 +4,7 @@ from math import cos, sin, tau, pi
 from werkstatt import (add, badge, ball, beam, box, disk, finish, hoop,
                        lathe, local, rod, rx, ry, rz, star, tube)
 from schrift import schrift
+import werkstatt as w
 
 
 def birne(p, farbe="Licht_Honig", r=.055):
@@ -138,7 +139,7 @@ def kranz():
     finish("kranz")
 
 
-def sitz():
+def sitz(spiel=False):
     # Ursprung ist das Kettengelenk, unten sitzt der Bügel auf zwei Lagerbolzen.
     for sign in (-1, 1):
         x = sign*.36
@@ -161,15 +162,44 @@ def sitz():
                 disk("Chrom",(x,.069,z),.023,.014,.004,8,rx(pi/2))
     box("Safran",(0,-.011,-4.746),(.74,.65,.14),.064,seg=3)
     box("Leder",(0,-.045,-4.656),(.64,.53,.105),.047,seg=3)
-    tube("Chrom", [(-.36,-.24,-4.69),(-.36,-.34,-4.39),(-.3,-.37,-4.32),
-                   (.30,-.37,-4.32),(.36,-.34,-4.39),(.36,-.24,-4.69)],.027,10)
-    rod("Patentrot",(-.275,-.37,-4.32),(.275,-.37,-4.32),.044,14,.01)
-    for x in (-.31,.31):
-        birne((x,-.33,-4.745),"Licht_Rot",.034)
-    finish("sitz")
+    if not spiel:
+        tube("Chrom", [(-.36,-.24,-4.69),(-.36,-.34,-4.39),(-.3,-.37,-4.32),
+                       (.30,-.37,-4.32),(.36,-.34,-4.39),(.36,-.24,-4.69)],.027,10)
+        rod("Patentrot",(-.275,-.37,-4.32),(.275,-.37,-4.32),.044,14,.01)
+        for x in (-.31,.31):
+            birne((x,-.33,-4.745),"Licht_Rot",.034)
+        finish("sitz")
+        return
+    # Der Spiel-Anker bleibt exakt auf hub.y - 0.05, unten bleibt seat_pos -5.10.
+    # Die Testszene hatte kürzere Ketten: nur das Unterteil versetzen und die Kette strecken.
+    w.VERTS[:] = [(x,y,z*1.0885 if z>-4.0 else z-.354) for x,y,z in w.VERTS]
+    finish("spiel_sitz")
+    # Separater, beweglicher Sicherheitsbügel mit Drehpunkt an den Lagerbolzen.
+    with local((0,.24,4.69)):
+        tube("Chrom", [(-.36,-.24,-4.69),(-.36,-.34,-4.39),(-.3,-.37,-4.32),
+                       (.30,-.37,-4.32),(.36,-.34,-4.39),(.36,-.24,-4.69)],.027,10)
+        rod("Patentrot",(-.275,-.37,-4.32),(.275,-.37,-4.32),.044,14,.01)
+    finish("spiel_buegel")
+    for sign in (-1,1):
+        x=sign*.36
+        for j in range(7 + (1 if sign == 1 else 0)):
+            hoop("Stahl" if j%2 else "Chrom",(x,0,-.055-.10*j),.037,.064,.0125,10,5,rz((j%2)*pi/2+.2) @ rx(pi/2))
+        rod("Guss",(x,0,-.69),(x+sign*.055,.045,-.80),.022,8)
+    finish("ketten_rest")
+    for sign in (-1,1):
+        for j in range(5):
+            with local((sign*.36,0,-4.56+j*.043),rx(.13*sign)):
+                box("Stahl",(0,0,0),(.17,.145,.05),.018,seg=3)
+                box("Gummi",(0,-.076,0),(.135,.005,.006),.002)
+    finish("sitz_tape")
+
 
 
 def bauen():
     mast()
     kranz()
     sitz()
+
+
+def spielbauen():
+    sitz(spiel=True)

@@ -58,7 +58,7 @@ blender -b --factory-startup --python-exit-code 1 -P tools/stiltest/bauen.py
 godot --headless --path . --import
 ```
 
-Für eine einzelne Gruppe `-- karussell`, `-- bude`, `-- gaeste` oder `-- schmuck` an den Blender-Aufruf anhängen.
+Für eine einzelne Gruppe `-- karussell`, `-- bude`, `-- gaeste` oder `-- schmuck` an den Blender-Aufruf anhängen. Die echten Spielsitze werden mit `-- spielkarussell` aus derselben Quelle gebaut. Mast, Kranz und Festschmuck liegen gemeinsam unter `assets/models/kirmes/`; die Fotoansicht benutzt sie direkt.
 Alle Maßangaben sind in Metern. Lokales -Y in Blender zeigt nach +Z in Godot.
 Das Sitzmodell hat seinen Ursprung zwischen den oberen Kettengelenken.
 Für die Studie liegt der Kranz 45 cm tiefer als im Spiel. Die Gäste sind

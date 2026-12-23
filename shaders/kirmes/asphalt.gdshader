@@ -1,9 +1,10 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
-#include "res://stiltest/korn.gdshaderinc"
+#include "res://shaders/kirmes/korn.gdshaderinc"
 
 uniform sampler2D spiegelbild : source_color, filter_linear, repeat_disable;
 uniform bool spiegeln = false;
+uniform float regen = 0.0;
 uniform vec2 mitte;
 uniform bool mit_gaesten;
 uniform vec4 sohlen[6];
@@ -36,7 +37,7 @@ void fragment() {
 	float korn = rauschen(p * 32.6);
 	float scholle = rauschen(p * 3.5);
 	float mulde = rauschen(p*.79) * .23 + scholle * .1 + .67 * rauschen(p * vec2(.44,.67) + .33);
-	float wasser = smoothstep(.535, .571, mulde + .05*(korn-.5));
+	float wasser = smoothstep(.535 - .048*regen, .571 - .045*regen, mulde + .05*(korn-.5));
 	float feucht = smoothstep(.28,.55,mulde);
 	// Die Randzone bleibt rauer als die Mitte der Pfütze.
 	vec3 grund = vec3(.043,.047,.061) * (.36 + .55*kies + .42*korn + .35*scholle);

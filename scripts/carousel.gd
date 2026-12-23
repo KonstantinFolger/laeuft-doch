@@ -12,6 +12,12 @@ const MOTOR := Vector3(-58.6, 0.0, -2.2)
 const BARREL := Vector3(-42.4, 0.0, -4.2)
 const DIXI: Array[Vector3] = [Vector3(-63.0, 0, -7.6), Vector3(-63.0, 0, -6.0), Vector3(-63.0, 0, -4.4)]
 const DIXI_ROOM := 2
+const MAST_STIL := preload("res://assets/models/kirmes/mast.glb")
+const KRANZ_STIL := preload("res://assets/models/kirmes/kranz.glb")
+const SITZ_STIL := preload("res://assets/models/kirmes/spiel_sitz.glb")
+const BUEGEL_STIL := preload("res://assets/models/kirmes/spiel_buegel.glb")
+const KETTE_REST := preload("res://assets/models/kirmes/ketten_rest.glb")
+const TAPE_STIL := preload("res://assets/models/kirmes/sitz_tape.glb")
 
 var game: Node
 var world: Node
@@ -37,9 +43,11 @@ var hub: Vector3
 var _crown: Node3D
 var _wheel: Node3D
 var _gonds: Array[Node3D] = []
-var _tapes: Array[MeshInstance3D] = []
+var _tapes: Array[Node3D] = []
+var _gerissen: Array[Node3D] = []
+var _fahrlichter: Array[ShaderMaterial] = []
 var _warn: Array[MeshInstance3D] = []
-var _bars: Array[MeshInstance3D] = []
+var _bars: Array[Node3D] = []
 var _lever: Node3D
 var _switch: Node3D
 var _screen: Label3D
@@ -91,40 +99,77 @@ func _glowing(col: Color, e := 1.0) -> StandardMaterial3D:
 
 
 # ------------------------------------------------------------------ Aufbau
+func _fahrt_lampen(root: Node3D, bewegt: bool) -> void:
+	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			var alt := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if not alt or not alt.resource_name.begins_with("Licht_"):
+				continue
+			var m := ShaderMaterial.new()
+			m.shader = preload("res://shaders/kirmes/fahrlicht.gdshader")
+			m.set_shader_parameter("farbe", alt.albedo_color)
+			m.set_shader_parameter("strahlkraft", alt.emission_energy_multiplier)
+			m.set_shader_parameter("lauf", bewegt and alt.resource_name != "Licht_Schrift")
+			mi.set_surface_override_material(i,m)
+			if bewegt:
+				_fahrlichter.append(m)
+
+
 func _build_ride() -> void:
-	_crown = world.load_model("carousel", true)
-	add_child(_crown)
 	hub = world.v3(world.data["carousel"])
+	var mast: Node3D = world.style_model(MAST_STIL, false)
+	add_child(mast)
+	mast.position = Vector3(hub.x, 0, hub.z)
+	_fahrt_lampen(mast,false)
+	_crown = Node3D.new()
+	add_child(_crown)
 	_crown.position = hub
-	world.chase(_crown, true)
-	var red := StandardMaterial3D.new()
-	red.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	red.albedo_color = Color(2.2, 0.15, 0.05)
-	var silver := StandardMaterial3D.new()
-	silver.albedo_color = Color(0.62, 0.64, 0.66)
-	silver.roughness = 0.35
+	var kranz: Node3D = world.style_model(KRANZ_STIL)
+	_crown.add_child(kranz)
+	# Der Anlenkpunkt des neuen Modells (6.185 m) muss mit der alten Sitzachse
+	# (hub.y - .05) zusammenfallen. Kein Foto-ABSENKUNG und keine Physikänderung.
+	kranz.position.y = -6.185 - .05
+	_fahrt_lampen(kranz,true)
+	var red := _glowing(Color("ff283c"),2.2)
 	for i in SEATS:
-		var s: Node3D = world.load_model("swing", true)
+		# Der unveränderte Sitz-Anker wird weiterhin von _pose bewegt und ist
+		# Bezugsraum für Sitzplatz, Hängen, Kollision und Benutzen-Punkt.
+		var s := Node3D.new()
 		add_child(s)
 		swings.append(s)
-		var l: Label3D = world.label(str(i + 1), 0.26, Color(0.05, 0.05, 0.05), s)
-		l.position = Vector3(-0.255, -5.22, 0)
-		l.rotation.y = -PI / 2
-		var bar: MeshInstance3D = world.prim(_cyl(0.022, 0.022, 0.56), "chrome", s, Vector3(0.24, -4.98, 0))
-		bar.rotation.x = PI / 2
-		_bars.append(bar)
-		var tp := MeshInstance3D.new()
-		tp.mesh = _box(Vector3(0.1, 0.34, 0.6))
-		tp.material_override = silver
-		s.add_child(tp)
-		tp.position = Vector3(-0.2, -4.85, 0)
+		var haut: Node3D = world.style_model(SITZ_STIL)
+		s.add_child(haut)
+		haut.rotation.y = PI / 2
+		var l: Label3D = world.label(str(i + 1), .25, Color("231828"), haut)
+		l.position = Vector3(0,-4.684,-.339)
+		l.rotation = Vector3(.09, PI, 0)
+		l.outline_size = 0
+		var b: Node3D = world.style_model(BUEGEL_STIL)
+		haut.add_child(b)
+		b.position = Vector3(0,-5.044,.24)
+		_bars.append(b)
+		var tp: Node3D = world.style_model(TAPE_STIL)
+		haut.add_child(tp)
 		_tapes.append(tp)
 		var w := MeshInstance3D.new()
-		w.mesh = _cyl(0.05, 0.05, 0.1)
+		var warnkugel := SphereMesh.new()
+		warnkugel.radius = .052
+		warnkugel.height = .104
+		w.mesh = warnkugel
 		w.material_override = red
-		s.add_child(w)
-		w.position = Vector3(-0.2, -4.62, 0.27)
+		w.layers = 2
+		haut.add_child(w)
+		w.position = Vector3(.31,-4.92,-.31)
 		_warn.append(w)
+		var rest: Node3D = world.style_model(KETTE_REST)
+		# Die gerissenen Ketten bleiben auch sichtbar, wenn der Anker des Sitzes
+		# (wie bisher) unsichtbar und damit nicht benutzbar ist.
+		var h := Node3D.new()
+		add_child(h)
+		h.add_child(rest)
+		rest.rotation.y = PI/2
+		_gerissen.append(h)
+		h.visible = false
 		world.add_spot("swing", i, s, Vector3(0, -5.1, 0), 0.6, 3.0)
 	_organ = game.sfx.looped("organ", _crown, -80.0)
 	_organ.unit_size = 8.0
@@ -499,6 +544,7 @@ func _pose() -> void:
 		var wob := sin(_tm * 13.0 + i) * 0.17 * clampf(omega, 0.15, 1.0) if bad else sin(_tm * 1.1 + i) * 0.012
 		var b := Basis(tang, Vector3.UP, out) * Basis(Vector3.RIGHT, -tilt + wob * 0.6) * Basis(Vector3.BACK, wob + (0.10 if bad else 0.0))
 		swings[i].transform = Transform3D(b, hub + out * HANG_R + Vector3(0, -0.05, 0))
+		_gerissen[i].transform = swings[i].transform
 
 
 # ------------------------------------------------------------------ Darstellung
@@ -511,7 +557,10 @@ func _process(delta: float) -> void:
 		swings[i].visible = seat[i] != TORN
 		_tapes[i].visible = seat[i] == TAPED
 		_warn[i].visible = seat[i] == LOOSE and blink
-		_bars[i].visible = bars
+		_gerissen[i].visible = seat[i] == TORN
+		_bars[i].rotation.x = lerpf(_bars[i].rotation.x, 0.0 if bars else -1.60, minf(1.0,delta*9.0))
+	for licht in _fahrlichter:
+		licht.set_shader_parameter("tempo",omega)
 	_wheel.rotation.z = _tm * 0.05
 	for i in 8:
 		var a := _wheel.rotation.z + i * TAU / 8.0

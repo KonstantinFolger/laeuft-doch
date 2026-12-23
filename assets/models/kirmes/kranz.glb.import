@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bldrfdi2pqmqb"
-path="res://.godot/imported/festlicht.glb-5773d549d62492b0c4fd44bab1bcacbd.scn"
+uid="uid://b5kpsfai61r4e"
+path="res://.godot/imported/kranz.glb-9389d3d93ec8f9e9f73a821da3a7dc6c.scn"
 
 [deps]
 
-source_file="res://stiltest/modelle/festlicht.glb"
-dest_files=["res://.godot/imported/festlicht.glb-5773d549d62492b0c4fd44bab1bcacbd.scn"]
+source_file="res://assets/models/kirmes/kranz.glb"
+dest_files=["res://.godot/imported/kranz.glb-9389d3d93ec8f9e9f73a821da3a7dc6c.scn"]
 
 [params]
 

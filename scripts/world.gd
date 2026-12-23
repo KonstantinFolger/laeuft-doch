@@ -70,6 +70,12 @@ var rain: GPUParticles3D
 var refl_vp: SubViewport
 var refl_cam: Camera3D
 var refl_wanted := true
+var graphics_quality := 2
+var _reflection_elapsed := 0.0
+var _moon: DirectionalLight3D
+var _shadow_lights: Array[Light3D] = []
+var _refl_scale := .42
+var _refl_interval := 1.0 / 15.0
 var haunt_rect: Rect2
 var _rain_check := 0.0
 var _neon_labels: Array = []
@@ -105,33 +111,73 @@ func _ready() -> void:
 
 func _environment() -> void:
 	var sm := ShaderMaterial.new()
-	sm.shader = load("res://shaders/night_sky.gdshader")
-	sm.set_shader_parameter("grunge", _tex["grunge"])
+	sm.shader = preload("res://shaders/kirmes/himmel.gdshader")
+	sm.set_shader_parameter("spielzeit", true)
 	var sky := Sky.new()
 	sky.sky_material = sm
-	sky.radiance_size = Sky.RADIANCE_SIZE_32
+	sky.radiance_size = Sky.RADIANCE_SIZE_64
 	sky.process_mode = Sky.PROCESS_MODE_QUALITY
 	env = Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.20, 0.25, 0.38)
-	env.ambient_light_energy = 0.16
-	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	env.ambient_light_color = Color("98a5ce")
+	env.ambient_light_energy = .295
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.75
+	env.tonemap_exposure = .91
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.060, 0.050, 0.048)
-	env.fog_density = 0.011
-	env.fog_sky_affect = 0.25
+	env.fog_light_color = Color("323e66")
+	env.fog_light_energy = .45
+	env.fog_density = .018
+	env.fog_sky_affect = .18
 	env.glow_enabled = true
-	env.glow_intensity = 0.75
-	env.glow_bloom = 0.04
-	env.glow_hdr_threshold = 0.95
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+	env.glow_intensity = .38
+	env.glow_hdr_threshold = 1.4
+	env.glow_bloom = .014
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
+	_moon = DirectionalLight3D.new()
+	_moon.light_color = Color("a9bfe6")
+	_moon.light_energy = .38
+	_moon.light_volumetric_fog_energy = .15
+	_moon.rotation_degrees = Vector3(-42,153,0)
+	_moon.directional_shadow_max_distance = 48.0
+	add_child(_moon)
+
+
+func set_graphics_quality(i: int) -> void:
+	graphics_quality = clampi(i, 0, 3)
+	var forward := RenderingServer.get_current_rendering_method() == "forward_plus"
+	var high := graphics_quality >= 2 and forward
+	var ultra := graphics_quality == 3 and forward
+	env.volumetric_fog_enabled = high
+	env.volumetric_fog_density = .017
+	env.volumetric_fog_length = 36.0 if not ultra else 52.0
+	env.volumetric_fog_albedo = Color("a3b6d6")
+	env.volumetric_fog_anisotropy = .36
+	env.volumetric_fog_ambient_inject = .10
+	env.ssao_enabled = high
+	env.ssao_radius = .38
+	env.ssao_intensity = 2.45
+	env.ssao_power = 1.42
+	env.ssao_detail = .7
+	env.ssil_enabled = high
+	env.ssil_radius = 1.65
+	env.ssil_intensity = 1.25
+	env.glow_enabled = graphics_quality > 0
+	get_viewport().msaa_3d = Viewport.MSAA_4X if high else (Viewport.MSAA_2X if graphics_quality == 1 else Viewport.MSAA_DISABLED)
+	get_viewport().positional_shadow_atlas_size = [0, 1024, 2048, 4096][graphics_quality]
+	get_viewport().use_debanding = high
+	_moon.shadow_enabled = graphics_quality >= 2
+	for lamp in _shadow_lights:
+		lamp.shadow_enabled = high or (graphics_quality == 1 and lamp.has_meta("wichtig"))
+	refl_wanted = graphics_quality > 0
+	_refl_scale = [0.0, .28, .42, .58][graphics_quality]
+	_refl_interval = [1.0, .12, .066, .033][graphics_quality]
+	_reflection_elapsed = _refl_interval
 
 
 # ------------------------------------------------------------------ Material
@@ -149,22 +195,16 @@ func baked_mat(mat_name: String) -> Material:
 	elif BAKED.has(mat_name):
 		var c: Dictionary = BAKED[mat_name]
 		m = ShaderMaterial.new()
-		m.shader = load("res://shaders/surface.gdshader")
-		m.set_shader_parameter("tint", c["tint"])
-		m.set_shader_parameter("rust", c["rust"])
-		m.set_shader_parameter("rough", c["rough"])
-		m.set_shader_parameter("metal", c.get("metal", 0.0))
-		m.set_shader_parameter("uv_scale", c.get("uv", 0.6))
-		m.set_shader_parameter("grunge", _tex["grunge"])
-		m.set_shader_parameter("nrm", _tex["grunge_n"])
-		m.set_shader_parameter("light_range", data["range"])
-		if c.has("detail"):
-			m.set_shader_parameter("detail", _tex[c["detail"]])
-			m.set_shader_parameter("nrm", _tex[c["detail"] + "_n"])
-			m.set_shader_parameter("detail_amount", 1.0)
+		m.shader = preload("res://shaders/kirmes/park_lack.gdshader")
+		var palette := {"steel": Color("6f343f"), "rail": Color("bbd0d5"), "frame": Color("184b53"), "wood": Color("73513b"), "panel_a": Color("ac2d51"), "panel_b": Color("e8d2a0"), "yellow": Color("e8a43d"), "concrete": Color("5d676c"), "haunt": Color("51445f"), "dark": Color("182837"), "white": Color("e5d6b7")}
+		m.set_shader_parameter("farbe", palette.get(mat_name, c["tint"]))
+		m.set_shader_parameter("rauheit", c["rough"])
+		m.set_shader_parameter("metall", c.get("metal", 0.0))
+		m.set_shader_parameter("verschleiss", minf(.14, c["rust"] * .30))
+		m.set_shader_parameter("holz", 1.0 if c.has("detail") else 0.0)
 	else:
 		m = StandardMaterial3D.new()
-		m.albedo_color = Color(0.012, 0.014, 0.013) if mat_name == "tree" else Color(0.10, 0.09, 0.08)
+		m.albedo_color = Color("142337") if mat_name == "tree" else Color(0.10, 0.09, 0.08)
 		m.roughness = 1.0
 		m.metallic_specular = 0.0
 	_mats[key] = m
@@ -212,48 +252,62 @@ func load_model(model: String, dynamic: bool) -> Node3D:
 	return root
 
 
+func style_model(vorlage: PackedScene, dynamic := true) -> Node3D:
+	var root := vorlage.instantiate() as Node3D
+	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		mi.layers = LAYER_DYNAMIC if dynamic else LAYER_STATIC
+	return root
+
+
+# Der alte Mast steckt im zusammengefassten Park-Mesh. Nur seine Dreiecke
+# entfernen, keine Kollisionsdaten ändern und keine anderen Gebäude berühren.
+func _remove_legacy_ride(park: Node3D) -> void:
+	var mitte := v3(data["carousel"])
+	for part_name in ["west", "props"]:
+		var part := park.find_child(part_name, true, false) as MeshInstance3D
+		if not part:
+			continue
+		var neu := ArrayMesh.new()
+		for i in part.mesh.get_surface_count():
+			var a := part.mesh.surface_get_arrays(i)
+			var vertices: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+			if ix.is_empty():
+				continue
+			var keep := PackedInt32Array()
+			for j in range(0, ix.size(), 3):
+				var inside := true
+				for k in 3:
+					var v := vertices[ix[j+k]]
+					inside = inside and Vector2(v.x-mitte.x, v.z-mitte.z).length() < 2.62 and v.y < 6.72
+				if not inside:
+					keep.append(ix[j]); keep.append(ix[j+1]); keep.append(ix[j+2])
+			if keep.is_empty():
+				continue
+			a[Mesh.ARRAY_INDEX] = keep
+			neu.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
+			neu.surface_set_material(neu.get_surface_count()-1, part.mesh.surface_get_material(i))
+		part.mesh = neu
+		for i in neu.get_surface_count():
+			part.set_surface_override_material(i,baked_mat(neu.surface_get_material(i).resource_name))
+
+
 func _static_models() -> void:
-	add_child(load_model("park", false))
+	var park := load_model("park", false)
+	_remove_legacy_ride(park)
+	add_child(park)
 	var far := load_model("far", false)
 	add_child(far)
 	for mi: MeshInstance3D in far.find_children("*", "MeshInstance3D", true, false):
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var g := load_model("ground", false)
 	add_child(g)
-	var gm := ShaderMaterial.new()
-	ground_mat = gm
-	gm.shader = load("res://shaders/ground.gdshader")
-	gm.set_shader_parameter("alb_tex", _tex["asphalt"])
-	gm.set_shader_parameter("nrm_tex", _tex["asphalt_n"])
-	gm.set_shader_parameter("grunge", _tex["grunge"])
-	gm.set_shader_parameter("lightmap", _tex["ground_light"])
-	gm.set_shader_parameter("light_range", data["range"])
-	var pos := PackedVector4Array()
-	var col := PackedVector3Array()
-	for l in data["lamps"]:
-		if not l["dead"]:
-			var q := v3(l["pos"])
-			pos.append(Vector4(q.x, q.y, q.z, 9.0))
-			col.append(Vector3(1.0, 0.66, 0.36))
-	for t in data["tubes"]:
-		var q := v3(t)
-		pos.append(Vector4(q.x, q.y, q.z, 2.2))
-		col.append(Vector3(0.72, 1.0, 0.86))
-	for t in data["neons"]:
-		var q := v3(t)
-		pos.append(Vector4(q.x, q.y, q.z, 4.0))
-		col.append(Vector3(1.0, 0.14, 0.10))
-	var rs := v3(data["roof_sign"])
-	pos.append(Vector4(rs.x, rs.y, rs.z + 0.6, 6.0))
-	col.append(Vector3(1.0, 0.55, 0.25))
-	var cnt := mini(pos.size(), 24)
-	pos.resize(24)
-	col.resize(24)
-	gm.set_shader_parameter("lamps", pos)
-	gm.set_shader_parameter("lamp_col", col)
-	gm.set_shader_parameter("lamp_count", cnt)
+	ground_mat = ShaderMaterial.new()
+	ground_mat.shader = preload("res://shaders/kirmes/asphalt.gdshader")
+	var mitte := v3(data["carousel"])
+	ground_mat.set_shader_parameter("mitte", Vector2(mitte.x, mitte.z))
 	for mi: MeshInstance3D in g.find_children("*", "MeshInstance3D", true, false):
-		mi.set_surface_override_material(0, gm)
+		mi.set_surface_override_material(0, ground_mat)
 		mi.layers = 16  # fehlt im Spiegelbild
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
@@ -278,12 +332,12 @@ func _halo(pos: Vector3, size: float, color: Color, energy: float) -> MeshInstan
 
 
 func _dyn_omni(pos: Vector3, color: Color, energy: float, reach: float) -> OmniLight3D:
-	# beleuchtet nur bewegliche Dinge; die Umgebung hat ihr Licht schon gebacken
+	# Ein einziges Beleuchtungssystem für Welt, Figuren und Gegenstände.
 	var o := OmniLight3D.new()
 	o.light_color = color
 	o.light_energy = energy
 	o.omni_range = reach
-	o.light_cull_mask = LAYER_DYNAMIC | 4 | 8
+	o.light_cull_mask = LAYER_STATIC | LAYER_DYNAMIC | 4 | 8 | 16
 	add_child(o)
 	o.position = pos
 	grid_lights.append([o, energy])
@@ -291,53 +345,46 @@ func _dyn_omni(pos: Vector3, color: Color, energy: float, reach: float) -> OmniL
 
 
 func _lights() -> void:
-	var warm := Color(1.0, 0.70, 0.40)
-	var cone := CylinderMesh.new()
-	cone.top_radius = 0.22
-	cone.bottom_radius = 2.9
-	cone.height = 5.2
-	cone.cap_top = false
-	cone.cap_bottom = false
-	cone.radial_segments = 24
-	cone.rings = 1
-	var cm := ShaderMaterial.new()
-	cm.shader = load("res://shaders/cone.gdshader")
-	cm.set_shader_parameter("color", warm)
-	cm.set_shader_parameter("energy", 0.055)
-	for l in data["lamps"]:
-		var p := v3(l["pos"])
-		if l["dead"]:
-			broken_lamp = SpotLight3D.new()
-			broken_lamp.light_color = Color(0.85, 0.92, 1.0)
-			broken_lamp.light_energy = 5.0
-			broken_lamp.spot_range = 11.0
-			broken_lamp.spot_angle = 58.0
-			add_child(broken_lamp)
-			broken_lamp.position = p
-			broken_lamp.rotation.x = -PI / 2
-			broken_halo = _halo(p, 2.4, Color(0.8, 0.9, 1.0), 0.6)
-			continue
-		_dyn_omni(p, warm, 2.6, 17.0)
-		_halo(p, 3.6, warm, 0.42)
-		var c := MeshInstance3D.new()
-		c.mesh = cone
-		c.material_override = cm
-		c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(c)
-		c.position = p - Vector3(0, 2.6, 0)
+	var warm := Color("ffdaac")
+	var mitte := v3(data["carousel"])
+	for item in data["lamps"]:
+		var p := v3(item["pos"])
+		var l := SpotLight3D.new()
+		l.light_color = Color("d5e7ff") if item["dead"] else warm
+		l.light_energy = 5.0 if item["dead"] else 6.5
+		l.spot_range = 12.0
+		l.spot_angle = 52.0
+		l.spot_angle_attenuation = .75
+		l.light_volumetric_fog_energy = .32
+		l.rotation.x = -PI / 2
+		add_child(l)
+		l.position = p
+		if item["dead"]:
+			broken_lamp = l
+			broken_halo = _halo(p, 1.9, l.light_color, .42)
+		else:
+			grid_lights.append([l, l.light_energy])
+			_halo(p, 1.9, warm, .15)
+			if Vector2(p.x-mitte.x,p.z-mitte.z).length() < 18.0:
+				_shadow_lights.append(l)
+				l.set_meta("wichtig",true)
 	for t in data["tubes"]:
 		var p := v3(t)
-		tube_lights.append(_dyn_omni(p, Color(0.75, 1.0, 0.88), 1.6, 9.0))
-		_halo(p, 1.8, Color(0.75, 1.0, 0.88), 0.25)
+		tube_lights.append(_dyn_omni(p, Color("a1f5e1"), 2.0, 7.0))
+		_halo(p, 1.6, Color("a1f5e1"), .18)
 	for t in data["neons"]:
-		_halo(v3(t), 4.0, Color(1.0, 0.16, 0.12), 0.16)
+		var p := v3(t)
+		_halo(p, 2.2, Color("ff4268"), .12)
+		_dyn_omni(p, Color("ff4268"), 1.0, 5.0)
 	for t in data["haunt_lights"]:
 		var c := Color(t["col"][0], t["col"][1], t["col"][2])
-		_dyn_omni(v3(t["pos"]), c, 1.5, 9.0)
-		_halo(v3(t["pos"]) + Vector3(0, 0.4, 0), 1.6, c, 0.35)
-	_dyn_omni(v3(data["carousel"]) + Vector3(0, -1.0, 0), Color(1.0, 0.72, 0.45), 2.4, 16.0)
-	_dyn_omni(v3(data["wheel"]) + Vector3(0, -4.0, 4.0), Color(1.0, 0.62, 0.45), 2.4, 17.0)
-	_halo(v3(data["roof_sign"]) + Vector3(0, 0, 0.5), 9.0, Color(1.0, 0.5, 0.22), 0.10)
+		_dyn_omni(v3(t["pos"]), c, 1.5, 6.0)
+		_halo(v3(t["pos"]) + Vector3(0,.4,0), 1.1,c,.18)
+	_dyn_omni(mitte + Vector3(0,-1.7,0), Color("ffad62"), 4.0, 12.0)
+	_dyn_omni(mitte + Vector3(-3.2,-4.6,3), Color("e52a62"), 4.0, 7.6)
+	_dyn_omni(mitte + Vector3(4.0,-3.9,1.8), Color("39dbc8"), 4.0, 8.0)
+	_dyn_omni(v3(data["wheel"]) + Vector3(0,-4,4), Color("ffc98c"), 2.4, 15.0)
+	_halo(v3(data["roof_sign"]) + Vector3(0,0,.5), 6.0, Color("ff9a51"), .10)
 
 
 func _process(delta: float) -> void:
@@ -356,9 +403,9 @@ func _process(delta: float) -> void:
 	RenderingServer.global_shader_parameter_set("power", power)
 	RenderingServer.global_shader_parameter_set("dawn", dawn)
 	var dd := dawn * dawn
-	env.ambient_light_energy = 0.16 + 1.3 * dd
-	env.ambient_light_color = Color(0.20, 0.25, 0.38).lerp(Color(0.52, 0.50, 0.58), dd)
-	env.fog_light_color = Color(0.060, 0.050, 0.048).lerp(Color(0.34, 0.24, 0.20), dd)
+	env.ambient_light_energy = .295 + .42 * dd
+	env.ambient_light_color = Color("98a5ce").lerp(Color("bac2e0"), dd)
+	env.fog_light_color = Color("323e66").lerp(Color("936e79"), dd)
 	_follow_camera(_delta_rain(delta))
 	broken_halo.material_override.set_shader_parameter("energy", 0.6 * e)
 
@@ -663,7 +710,7 @@ func _delta_rain(delta: float) -> float:
 	return delta
 
 
-func _follow_camera(_delta: float) -> void:
+func _follow_camera(delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return
@@ -671,12 +718,15 @@ func _follow_camera(_delta: float) -> void:
 	if _rain_check <= 0.0:
 		_rain_check = 0.2
 		rain.visible = raining and not under_roof(cam.global_position)
-	ground_mat.set_shader_parameter("rain", 1.0 if raining else 0.0)
+	ground_mat.set_shader_parameter("regen", 1.0 if raining else 0.0)
 	var on := refl_wanted and cam.global_position.y > 0.05
-	ground_mat.set_shader_parameter("refl_on", 1.0 if on else 0.0)
-	refl_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
-	if on:
-		var sz := Vector2i(Vector2(get_viewport().get_visible_rect().size) * 0.5)
+	ground_mat.set_shader_parameter("spiegeln", on)
+	_reflection_elapsed += delta
+	if not on:
+		refl_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	if on and _reflection_elapsed >= _refl_interval:
+		_reflection_elapsed = 0.0
+		var sz := Vector2i(Vector2(get_viewport().get_visible_rect().size) * _refl_scale).max(Vector2i(2,2))
 		if refl_vp.size != sz:
 			refl_vp.size = sz
 		var b := cam.global_basis.orthonormalized()
@@ -684,6 +734,7 @@ func _follow_camera(_delta: float) -> void:
 		var c := cam.global_position
 		refl_cam.global_transform = Transform3D(Basis(mirror.call(b.x), -mirror.call(b.y), mirror.call(b.z)), Vector3(c.x, -c.y, c.z))
 		refl_cam.fov = cam.fov
+		refl_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _reflection() -> void:
@@ -698,12 +749,14 @@ func _reflection() -> void:
 	refl_cam.cull_mask = 0xFFFFF & ~(4 | 16)
 	var e: Environment = env.duplicate()
 	e.glow_enabled = false
-	e.tonemap_mode = Environment.TONE_MAPPER_LINEAR
-	e.tonemap_exposure = 1.0
+	e.volumetric_fog_enabled = false
+	e.ssao_enabled = false
+	e.ssil_enabled = false
 	refl_cam.environment = e
 	refl_vp.add_child(refl_cam)
 	refl_cam.current = true
-	ground_mat.set_shader_parameter("refl", refl_vp.get_texture())
+	ground_mat.set_shader_parameter("spiegelbild", refl_vp.get_texture())
+	set_graphics_quality(graphics_quality)
 
 
 ## Lauflicht auf alle Gluehbirnen eines Modells legen

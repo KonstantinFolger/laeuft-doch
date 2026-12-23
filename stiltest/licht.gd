@@ -22,7 +22,7 @@ func aufbauen(mitte: Vector3) -> void:
 func _himmel() -> void:
 	var himmel := Sky.new()
 	var farbe := ShaderMaterial.new()
-	farbe.shader = preload("res://stiltest/himmel.gdshader")
+	farbe.shader = preload("res://shaders/kirmes/himmel.gdshader")
 	himmel.sky_material = farbe
 	himmel.radiance_size = Sky.RADIANCE_SIZE_64
 	himmel.process_mode = Sky.PROCESS_MODE_QUALITY
@@ -83,7 +83,7 @@ func _grund(mitte: Vector3) -> void:
 	flaeche.mesh = mesh
 	flaeche.layers = BODEN
 	flaeche.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	boden.shader = preload("res://stiltest/asphalt.gdshader")
+	boden.shader = preload("res://shaders/kirmes/asphalt.gdshader")
 	boden.set_shader_parameter("mitte", Vector2(mitte.x, mitte.z))
 	flaeche.material_override = boden
 	add_child(flaeche)

@@ -273,8 +273,9 @@ def finish(name):
     bpy.ops.object.select_all(action='DESELECT')
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
-    AUSGABE.mkdir(parents=True, exist_ok=True)
-    bpy.ops.export_scene.gltf(filepath=str(AUSGABE / (name + ".glb")),
+    ziel = Path(__file__).resolve().parents[2] / "assets" / "models" / "kirmes" if name in {"mast", "kranz", "festlicht", "spiel_sitz", "spiel_buegel", "ketten_rest", "sitz_tape"} else AUSGABE
+    ziel.mkdir(parents=True, exist_ok=True)
+    bpy.ops.export_scene.gltf(filepath=str(ziel / (name + ".glb")),
                               export_format="GLB", use_selection=True, export_yup=True,
                               export_animations=False, export_texcoords=False,
                               export_cameras=False, export_lights=False)
