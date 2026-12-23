@@ -1,0 +1,23 @@
+# Nachtschicht – Läuft doch!
+
+Basis: `fe78530` (grafik-pbr-fix, verifiziert aus dem Nutzer-Bundle). Branch `nachts-kochen`. Ende: 24.12.2026 11:34 Europe/Vienna. Glitzer-Fix, Pfützen und Bodycam unverändert lassen. Keine Pushs, keine zusätzlichen Agenten; weitere Etappen direkt nacheinander. Bundles ab `fe78530..nachts-kochen`, nummeriert `nacht-01`, `nacht-02`, etc.
+
+## Reihenfolge
+- [x] 1 Wald: Blattbüsche, dichter Bewuchs, Schaum am Ufer, runde Lampen, warmes Licht, Bodennebel, Glühwürmchen. Hoch Ziel 2,5 Mio. Dreiecke.
+- [ ] 2 Orte: Riesenrad, Achterbahn, Geisterbahn, Budengasse, Betriebshof, Eingang optisch aufwerten.
+- [ ] 3 Fahrgeschäfte: eigene Pannen, Reparaturen, Tempo/Geld/ausfliegende Teile/Gäste, Koop.
+- [ ] 4 Gasttypen/Reaktionen: Macken, Sprüche, klauen, verlaufen, ausflippen, kotzen.
+- [ ] 5 Mindestens acht echte Zufallsereignisse pro Spiel.
+- [ ] 6 Friendslop-Physik: Tragen, Werfen, Schubsen, Festtapen, Schubkarre.
+- [ ] 7 Spieltage, Quoten, sichtbare Upgrades, Abrechnung.
+- [ ] 8 Geräusche, Musik, Durchsagen.
+- [ ] 9 Menü, Einstellungen, 2min Einstieg, Animationen, Kamera/Partikel.
+- [ ] Danach spielerischer QA-Zyklus: je 10 Minuten, Bilder, drei größte Schwächen beheben.
+
+## Grenzen
+Forward+ und echte GPU-Metriken am Cloud-PC bislang nicht verfügbar; lokale Display-Sockets gesperrt. Keine fiktiven Screenshots/FPS. LAN-Koop prüfen, wenn lokale Sockets erlaubt sind. Alle Inhalte CC0 oder selbst erstellt und dokumentiert. Tests nicht abschwächen.
+
+## Etappe 01 – Wald
+- Blattbüsche mit eigener Nahform, gebogene Grashalme und zusätzlicher Bewuchs ohne neue Kollisionskörper. Weicher Bachrand mit Schaum, runde Strom-Lichter, warmes Uferlicht, zusätzliche Nebelbänke, instanzierte Glühwürmchen.
+- 95 Prüfungen grün: Wald 8, Selbsttest 47, Maptest 13, Bachtest 6, LAN-Host 11 / LAN-Client 10. Kein Netzwerkformat geändert.
+- Forward+-Spielbilder und tatsächliches Dreiecksbudget nicht verifiziert (kein Grafikdisplay). Asset-Vergleich tatsächlich aus exportierten Spielmeshes.

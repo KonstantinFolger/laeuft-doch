@@ -48,6 +48,8 @@ func _ready() -> void:
 			await _oma_test()
 		elif a.begins_with("oma-bilder="):
 			await _oma_shots(a.trim_prefix("oma-bilder="))
+		elif a == "waldtest":
+			await _forest_test()
 		elif a == "looktest":
 			await _looktest()
 		elif a.begins_with("look-bilder="):
@@ -351,6 +353,26 @@ func _grafiktest() -> void:
 	for j in 3:
 		c.seat[j] = Carousel.OK
 	finished += 1
+
+
+func _forest_test() -> void:
+	game.quiet=true
+	game.start_solo("Waldtest")
+	await wait(.25)
+	var world=game.world
+	var bush: ArrayMesh=world.ufer.meshes["busch_nah"]
+	var grass: ArrayMesh=world.ufer.meshes["gras_nah"]
+	check("Blattgeometrie statt Pyramiden",bush.surface_get_array_len(0)>800)
+	check("Gebogene Grashalme",grass.surface_get_array_len(0)==16*3*3)
+	check("Runde Lichterketten",world._festoon_lamps>=100)
+	check("Glühwürmchen instanziert",world._fireflies.multimesh.instance_count>60)
+	game.hud.set_quality(0)
+	check("Niedrig ohne Glühwürmchen",not world._fireflies.visible)
+	game.hud.set_quality(2)
+	check("Hoch mit Glühwürmchen",world._fireflies.visible)
+	check("Bachrand-Mesh vorhanden",world.gelaende.find_child("BachOberflaeche",false,false)!=null)
+	check("Brücken bleiben befahrbar",absf(world.ground_height(-18.,-10.))<.08)
+	finished+=1
 
 
 func _looktest() -> void:

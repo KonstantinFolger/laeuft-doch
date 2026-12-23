@@ -42,6 +42,8 @@ var _neon_labels: Array = []
 var _mats := {}
 var _t := 0.0
 var _mist: Array[FogVolume] = []
+var _fireflies: MultiMeshInstance3D
+var _festoon_lamps := 0
 var _bevel_parts: Array = []
 var _bevel_meshes := {}
 
@@ -67,6 +69,7 @@ func _ready() -> void:
 	_map_details()
 	_approaches()
 	_local_mist()
+	_night_insects()
 	_signs()
 	_bolts()
 	_gate()
@@ -118,6 +121,9 @@ func _environment() -> void:
 
 func set_graphics_quality(i: int) -> void:
 	graphics_quality = clampi(i, 0, 3)
+	if _fireflies:
+		_fireflies.visible=graphics_quality>=1
+		_fireflies.multimesh.visible_instance_count=0 if graphics_quality==0 else (48 if graphics_quality==1 else _fireflies.multimesh.instance_count)
 	for entry in _bevel_parts:
 		entry[0].mesh=entry[2] if graphics_quality>=2 else entry[1]
 	RenderingServer.global_shader_parameter_set("grafik_detail",float(graphics_quality))
@@ -291,6 +297,49 @@ func _local_mist() -> void:
 	mud.position = Vector3(33,-1.2,-7)
 	add_child(mud)
 	_mist.append(mud)
+	for p in [Vector2(-55,-43),Vector2(-51,-33),Vector2(-33,-56)]:
+		var mist := FogVolume.new()
+		mist.shape=RenderingServer.FOG_VOLUME_SHAPE_ELLIPSOID
+		mist.size=Vector3(10,1.65,7)
+		mist.material=mat
+		mist.position=safe_ground(Vector3(p.x,0,p.y),.24)
+		add_child(mist)
+		_mist.append(mist)
+
+
+func _night_insects() -> void:
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=95733
+	var points: Array[Vector3]=[]
+	for z in [-79.,-70.,-55.,-42.,-20.,1.,14.]:
+		for k in 15:
+			var pz:float=z+rng.randf_range(-4.4,4.4)
+			var x:float=Gelaende.creek_x(pz)+rng.randf_range(3.9,6.3)*(1. if k%2==0 else -1.)
+			var y:=ground_height(x,pz)
+			if y<Gelaende.WATER:continue
+			points.append(Vector3(x,y+rng.randf_range(.35,1.5),pz))
+	for k in 36:
+		var x:=rng.randf_range(-63,-46)
+		var z:=rng.randf_range(-56,-31)
+		var y:=ground_height(x,z)
+		points.append(Vector3(x,y+rng.randf_range(.38,1.7),z))
+	var mesh:=QuadMesh.new()
+	mesh.size=Vector2.ONE
+	var mat:=ShaderMaterial.new()
+	mat.shader=preload("res://shaders/kirmes/gluehwuermchen.gdshader")
+	mesh.material=mat
+	var multi:=MultiMesh.new()
+	multi.transform_format=MultiMesh.TRANSFORM_3D
+	multi.mesh=mesh
+	multi.instance_count=points.size()
+	for k in points.size(): multi.set_instance_transform(k,Transform3D(Basis.IDENTITY,points[k]))
+	_fireflies=MultiMeshInstance3D.new()
+	_fireflies.name="Gluehwuermchen"
+	_fireflies.multimesh=multi
+	_fireflies.layers=16
+	_fireflies.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_fireflies)
+
 
 
 func _build_forest(r: Array) -> void:
@@ -961,13 +1010,38 @@ func terrain_surface(p: Vector3) -> String:
 
 func _festoon(a: Vector3,b: Vector3) -> void:
 	var last := a
+	var bulb_groups: Array=[[],[],[]]
 	for i in range(1,17):
 		var t:=i/16.0
 		var p:=a.lerp(b,t)-Vector3.UP*(.83*4*t*(1-t))
 		var wire:=_timber((p+last)*.5,Vector3(.028,.028,last.distance_to(p)+.02),Color("2d2726"))
 		wire.look_at(p)
-		_timber(p-Vector3.UP*.096,Vector3(.092,.15,.092),[Color("ff9420"),Color("ef2019"),Color("16c8ad")][i%3],false,true)
+		bulb_groups[i%3].append(p-Vector3.UP*.096)
 		last=p
+	for c in 3:
+		var mesh:=SphereMesh.new()
+		mesh.radius=.052
+		mesh.height=.127
+		mesh.radial_segments=10
+		mesh.rings=5
+		var mat:=ShaderMaterial.new()
+		mat.shader=preload("res://shaders/kirmes/fahrlicht.gdshader")
+		mat.set_shader_parameter("farbe",[Color("ffae42"),Color("ef4330"),Color("70dfb5")][c])
+		mat.set_shader_parameter("strahlkraft",1.85)
+		mat.set_shader_parameter("lauf",false)
+		mesh.material=mat
+		var multi:=MultiMesh.new()
+		multi.transform_format=MultiMesh.TRANSFORM_3D
+		multi.mesh=mesh
+		multi.instance_count=bulb_groups[c].size()
+		for k in multi.instance_count:
+			multi.set_instance_transform(k,Transform3D(Basis.IDENTITY,bulb_groups[c][k]))
+		var group:=MultiMeshInstance3D.new()
+		group.name="Rundbirnen"
+		group.multimesh=multi
+		group.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(group)
+		_festoon_lamps+=multi.instance_count
 
 
 func _lantern_part(mesh: Mesh, pos: Vector3, material: Material) -> MeshInstance3D:
@@ -1022,7 +1096,7 @@ func _approaches() -> void:
 			Vector2(-10,-49),Vector2(-6,-60),Vector2(-36,-59),Vector2(-51,-55),Vector2(-62,-45),Vector2(-51,-28),Vector2(32,-41)]:
 		var at:=safe_ground(Vector3(p.x,0,p.y),-.16)
 		_path_lantern(at)
-		var lamp := _dyn_omni(at+Vector3.UP*3.82,Color("ffb765"),3.65,11.8)
+		var lamp := _dyn_omni(at+Vector3.UP*3.82,Color("ffc581"),4.0,12.0)
 		if poles.size() in [4,10,19]:
 			_shadow_lights.append(lamp)
 		poles.append(at+Vector3.UP*4.25)
@@ -1036,8 +1110,8 @@ func _approaches() -> void:
 	for z in [-83,-71,-53,-40,-20,1,14]:
 		var at:=safe_ground(Vector3(Gelaende.creek_x(z)+3.9,0,z),0)
 		_timber(at+Vector3.UP*.46,Vector3(.13,1.05,.13),Color("623d2b"))
-		_timber(at+Vector3.UP,Vector3(.18,.21,.18),Color("96faff"),false,true)
-		_dyn_omni(at+Vector3.UP*1.52,Color("80e9ff"),2.8,8.5)
+		_timber(at+Vector3.UP,Vector3(.18,.21,.18),Color("ffce91"),false,true)
+		_dyn_omni(at+Vector3.UP*1.52,Color("ffd39d"),2.5,8.2)
 	for p in [Vector3(-25,0,-12.49),Vector3(-12,0,-12.49),Vector3(-25,0,-7.51),Vector3(-12,0,-7.51)]:
 		_timber(p+Vector3.UP*1.98,Vector3(.17,4.0,.17),Color("78452e"))
 	for z in [-12.49,-7.51]:

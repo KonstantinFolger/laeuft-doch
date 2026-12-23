@@ -11,6 +11,11 @@ void fragment() {
 	float ripple=sin(fluss.y*7.+a.b*7.+sin(fluss.x*3.1)*.65);
 	float ufer=smoothstep(.63,1.,abs(rand_uv.x*2.-1.));
 	float schaum=smoothstep(.68,.81,a.b*.70+b.b*.30+ufer*.13)*(.53+.47*ufer);
+	// Unterbrochener, weich auslaufender Uferschaum: keine weiße harte Kante.
+	float edge=abs(rand_uv.x*2.-1.);
+	float band=smoothstep(.69,.94,edge)*(1.-smoothstep(.97,1.,edge));
+	float foam_rhythm=smoothstep(.42,.72,a.b*.65+b.b*.35);
+	schaum=max(schaum,band*foam_rhythm*.72);
 	float glint=smoothstep(.81,.985,ripple*.5+.5)*smoothstep(.45,.72,a.b)*.13;
 	vec3 water=mix(vec3(.012,.029,.035),vec3(.042,.063,.050),ufer*.87+b.b*.13);
 	vec3 n=normalize(vec3((a.r+b.r-1.)*.44,2.2,(a.g+b.g-1.)*.48+ripple*.12));

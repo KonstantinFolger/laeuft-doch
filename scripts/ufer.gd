@@ -122,6 +122,58 @@ func _near_rock(k: int) -> void:
 	_strip(last,_ring(n,0,.86,Vector3(.10,0,-.08)),tint.lightened(.08))
 
 
+# Blätter als kleine gewölbte, längliche Flächen, einzeln am Zweig
+# statt einer Pyramide pro Busch. Shader ist doppelseitig.
+func _leaf(base: Vector3, dir: Vector3, length_m: float, width_m: float, c: Color) -> void:
+	var tangent:=dir.normalized()
+	var side:=tangent.cross(Vector3.UP).normalized()
+	if side.length_squared()<.1: side=Vector3.RIGHT
+	var middle:=base+tangent*length_m*.48
+	var spine:=middle+Vector3.UP*width_m*.21
+	var tip:=base+tangent*length_m+Vector3.UP*width_m*.10
+	var left:=middle+side*width_m
+	var right:=middle-side*width_m
+	_tri(base,left,spine,c.darkened(.13))
+	_tri(base,spine,right,c)
+	_tri(left,tip,spine,c.darkened(.07))
+	_tri(spine,tip,right,c.lightened(.05))
+
+
+func _shrub(rich: bool) -> void:
+	var stems:=10 if rich else 6
+	for j in stems:
+		var angle:=TAU*j/stems+rng.randf_range(-.24,.24)
+		var dir:=Vector3(cos(angle),0,sin(angle))
+		var start:=dir*.09
+		var end:=dir*rng.randf_range(.43,.69)+Vector3.UP*rng.randf_range(.72,1.22)
+		_spray(start,end,.018,Color("684e32"),4)
+		for k in (6 if rich else 4):
+			var at:=start.lerp(end,.18+.12*k)
+			for side in [-1,1]:
+				var branch:=dir.rotated(Vector3.UP,float(side)*rng.randf_range(.49,1.23))
+				var tipdir:Vector3=branch+Vector3.UP*rng.randf_range(.08,.58)
+				var color:=Color("344a24").lerp(Color("82984b"),rng.randf_range(.16,.88))
+				_leaf(at,tipdir,rng.randf_range(.23,.36),rng.randf_range(.085,.14),color)
+
+
+func _grass(rich: bool) -> void:
+	var blades:=16 if rich else 8
+	for j in blades:
+		var dir:=Vector3.RIGHT.rotated(Vector3.UP,TAU*j/blades+rng.randf_range(-.2,.2))
+		var side:=dir.cross(Vector3.UP)*rng.randf_range(.027,.048)
+		var base:=dir*rng.randf_range(.025,.25)
+		var h:=rng.randf_range(.40,1.05)
+		var curve:=base+dir*.09+Vector3.UP*h*.55
+		var tip:=base+dir*rng.randf_range(.18,.48)+Vector3.UP*h
+		var tint:=Color("435b28").lerp(Color("9aa956"),rng.randf_range(.17,.95))
+		if rich:
+			_tri(base-side,base+side,curve-side*.52,tint.darkened(.22))
+			_tri(base+side,curve+side*.52,curve-side*.52,tint.darkened(.16))
+			_tri(curve-side*.52,curve+side*.52,tip,tint)
+		else:
+			_tri(base-side,base+side,tip,tint)
+
+
 func _model(kind: String) -> ArrayMesh:
 	if meshes.has(kind):
 		return meshes[kind]
@@ -194,10 +246,10 @@ func _model(kind: String) -> ArrayMesh:
 		for k in 5:
 			var ray:=Vector3.RIGHT.rotated(Vector3.UP,TAU*k/5)
 			_cone(ray*.18,.18,ray*.84+Vector3.UP*.13,bark,4)
-	elif kind=="busch":
-		for k in 9:
-			var ray:=Vector3.RIGHT.rotated(Vector3.UP,TAU*k/9)
-			_cone(ray*.43,.49,ray*.61+Vector3.UP*rng.randf_range(.55,1.24),Color("61733b").darkened(.035*k))
+	elif kind in ["busch","busch_nah"]:
+		_shrub(kind=="busch_nah")
+	elif kind in ["gras","gras_nah"]:
+		_grass(kind=="gras_nah")
 	elif kind=="farn":
 		for j in 7:
 			var out:=Vector3.RIGHT.rotated(Vector3.UP,TAU*j/7)
@@ -333,6 +385,21 @@ func build(w: Node) -> void:
 		if terrain.margins(q).x<1.65: continue
 		for i in 4:
 			_place("gras" if i%2 else "fels2",q+offset*i*.18,Vector3.ONE*rng.randf_range(.07,.26))
+	# Rein visuelle Zusatzbüschel entlang der Ränder, eigener Seed, keine Veränderung
+	# der Kollisions- und Windenzugpunkte aus dem bisherigen Aufbau.
+	rng.seed=123041
+	for i in 3200:
+		var p:=Vector2(rng.randf_range(-79,93),rng.randf_range(-92,25))
+		var d:=terrain.margins(p)
+		if _protected(p) or d.x<2.2 or d.y<1.10: continue
+		if absf(p.x-Land.creek_x(p.y))<4.2 and Land.height_at(p.x,p.y)<Land.WATER+.17:continue
+		if Rect2(55,-22,14,12).has_point(p):continue
+		var cover:=.5+.5*sin(p.x*.21+sin(p.y*.35))
+		if rng.randf()>cover:continue
+		for j in 3:
+			var q:=p+Vector2(rng.randf_range(-.32,.32),rng.randf_range(-.32,.32))
+			if terrain.margins(q).x<1.93:continue
+			_place("gras",q,Vector3.ONE*rng.randf_range(.19,.50))
 	for key in buckets:
 		var group:=MultiMeshInstance3D.new()
 		var multi:=MultiMesh.new()
@@ -347,6 +414,7 @@ func build(w: Node) -> void:
 		group.set_meta("tree",key[0]=="fichte")
 		group.set_meta("shadows",not key[2] and (key[0]=="fichte" or key[0].begins_with("fels")))
 		group.set_meta("near",false)
+		group.set_meta("kind",key[0])
 		var use_near: bool = key[0]=="fichte" or (not key[2] and key[0].begins_with("fels"))
 		group.set_meta("has_near",use_near)
 		group.layers=16
@@ -363,7 +431,11 @@ func build(w: Node) -> void:
 			near_multi.instance_count=multi.instance_count
 			for k in near_multi.instance_count:
 				near_multi.set_instance_transform(k,multi.get_instance_transform(k))
-			var shared_box:=multi.get_aabb().merge(near_multi.get_aabb())
+			var shared_box:=AABB()
+			var base_bounds:=multi.mesh.get_aabb().merge(near_multi.mesh.get_aabb())
+			for k in multi.instance_count:
+				var instance_bounds: AABB=buckets[key][k]*base_bounds
+				shared_box=instance_bounds if k==0 else shared_box.merge(instance_bounds)
 			multi.custom_aabb=shared_box
 			near_multi.custom_aabb=shared_box
 			near_group.multimesh=near_multi
@@ -377,13 +449,15 @@ func build(w: Node) -> void:
 			add_child(near_group)
 			batches.append(near_group)
 	_model("fichte_fern")
+	_model("busch_nah")
+	_model("gras_nah")
 	buckets.clear()
 
 
 func quality(level: int) -> void:
 	for group in batches:
 		var high:=level>=2
-		var near_end:=28.0 if level==2 else 37.0
+		var near_end:=25.0 if level==2 else 37.0
 		if group.get_meta("near"):
 			group.visible=high
 			group.visibility_range_begin=0.0
@@ -396,6 +470,9 @@ func quality(level: int) -> void:
 		group.visibility_range_begin_margin=0.0
 		if group.get_meta("tree"):
 			group.multimesh.mesh=meshes["fichte_fern"] if level<2 else meshes["fichte"]
+		elif group.get_meta("kind") in ["gras","busch"]:
+			var kind: String = group.get_meta("kind")
+			group.multimesh.mesh=meshes[kind+"_nah"] if high else meshes[kind]
 		# Nahgruppen werfen Schatten, die mittlere Geometrie nicht zusätzlich.
 		group.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		group.visibility_range_end=([13,23,36,51] if group.get_meta("detail") else ([50,65,86,115] if group.get_meta("tree") else [47,67,86,115]))[level]

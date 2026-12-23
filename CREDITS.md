@@ -88,3 +88,9 @@ Die externen Dateien sind ausschließlich Texturen, keine fremden Spielmodelle.
 Lizenz: <https://polyhaven.com/license>. Quelle, konkrete Original-URLs und
 MD5-Prüfsummen stehen in `assets/grafik/pbr/QUELLEN.json`. Die RGB-Normaldaten
 werden als RG plus Rauheit im B-Kanal gepackt (`tools/kirmes/polyhaven_materialien.py`).
+
+## Nachtschicht: Wald
+
+Blattwerk, Grashalme, Ufer-Schaum, runde Lichter und Glühwürmchen sind neu
+selbst erzeugte Geometrie und Shader (`scripts/ufer.gd`, `scripts/world.gd`,
+`scripts/gelande.gd`, `shaders/kirmes/gluehwuermchen.gdshader`).

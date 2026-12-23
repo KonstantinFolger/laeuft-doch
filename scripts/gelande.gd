@@ -286,18 +286,40 @@ func _smooth(raw: Array) -> PackedVector2Array:
 	return result
 
 
+# Nur sichtbare Wasserfläche: Ufermarge aus derselben unveränderten Höhenfunktion.
+# Die Strömung und Kollision bleiben wie im freigegebenen Stand.
+func _shore_width(z: float, direction: float) -> float:
+	var x:=creek_x(z)
+	var limit:=4.9*bank(z)
+	if height_at(x,z)>=WATER: return 0.0
+	var previous:=0.0
+	for i in range(1,21):
+		var at:=limit*i/20.0
+		if height_at(x+direction*at,z)>WATER+.015:
+			return minf(limit,previous+.18)
+		previous=at
+	return limit
+
+
 func _water() -> void:
 	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-	for z in range(-93,27):
-		var x := creek_x(z)
-		var flat := bank(z)
-		for i in [-1,1]:
-			var q: float = x+4.9*i*flat
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for j in 238:
+		var z:float=-93.0+j*.5
+		var line: Array[Vector3]=[]
+		for k in [0,1]:
+			var zz: float=z+k*.5
+			var x:=creek_x(zz)
+			var left:=_shore_width(zz,-1.)
+			var right:=_shore_width(zz,1.)
+			line.append(Vector3(x-left,WATER,zz))
+			line.append(Vector3(x+right,WATER,zz))
+		for k in [0,1,2,2,1,3]:
 			st.set_normal(Vector3.UP)
-			st.set_uv(Vector2((i+1)*.5,z))
-			st.add_vertex(Vector3(q,WATER,z))
+			st.set_uv(Vector2(float(k%2),line[k].z))
+			st.add_vertex(line[k])
 	var water := MeshInstance3D.new()
+	water.name="BachOberflaeche"
 	water.mesh = st.commit()
 	var m := ShaderMaterial.new()
 	m.shader=preload("res://shaders/kirmes/bach.gdshader")
