@@ -62,6 +62,8 @@ func _ready() -> void:
 			await _parktest()
 		elif a.begins_with("talbilder="):
 			await _valley_shots(a.trim_prefix("talbilder="))
+		elif a == "bachtest":
+			await _river_test()
 		elif a == "routentest":
 			await _routes()
 		elif a == "maptest":
@@ -1379,4 +1381,31 @@ func _valley_shots(dir: String) -> void:
 				await RenderingServer.frame_post_draw
 			print("BUDGET ",q," ",entry[0]," gesamt ",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)," sichtbar ",get_viewport().get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME))
 			cam.queue_free()
+	finished+=1
+
+func _river_test() -> void:
+	game.quiet=true
+	game.start_solo("Bachtest")
+	await wait(.35)
+	var me: Player=game.me()
+	var land=game.world.gelaende
+	var start:=Vector3(land.creek_x(-48),-1.6,-48)
+	var guest: Actor=game.actors[0]
+	var box=game.service_crate()
+	me.place(start,0)
+	guest.arrive(Vector3(land.creek_x(-78),-1.5,-78))
+	guest.ko=true
+	guest.limp(Vector3.ZERO)
+	box.appear(Transform3D(Basis.IDENTITY,Vector3(land.creek_x(5),-1.25,5)))
+	await wait(1)
+	check("Spieler treibt nass bachabwärts",me.wet>0 and me.position.z>start.z+1.6)
+	check("Gast und Lieferkiste treiben",guest.centre().z> -76.7 and box.position.z>6.3)
+	await wait(3.4)
+	check("Spieler wieder an Land",me.position.z>start.z+2.5 and me.position.y>-.7)
+	check("Bewusstloser am Ufer",guest.ko and guest.centre().z> -75.5 and guest.centre().y>-.8)
+	check("Kiste am Ufer",box.active and box.position.z>7.5 and box.position.y>-.8)
+	print("Bachende ",me.position," ",guest.centre()," ",box.position)
+	me.place(Vector3(land.creek_x(-10),.12,-10),0)
+	await wait(.4)
+	check("Keine Strömung auf dem Steg",me.current_t==0 and absf(me.position.z+10)<.1)
 	finished+=1

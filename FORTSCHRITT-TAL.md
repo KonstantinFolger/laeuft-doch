@@ -40,3 +40,8 @@ Drei vollständige Aufnahmerunden mit Godot 4.8, Mesa llvmpipe, OpenGL Compatibi
 | Hof | 867671 | 255879 | 180821 |
 
 Die finale Bildprüfung zeigt die Leitpfosten am Abhang und den Blick auf Drehwurm und Riesenrad. Die Vegetation ist stilisiert, der Wald im Mondschatten dunkel. Die 30 Bewegungsprüfungen (fünf Straßen im Cart und zu Fuß, vier Fußwege, acht Bachausfahrten und acht Schleifwege) bestanden mit Bewuchs. Die Laterne sitzt nach der Korrektur im Kontrolllauf bündig auf dem Fundament. Das Raster prüft Stichproben, keine beliebigen Fahrmanöver. Die Brücken sind feste Übergänge über den im Höhenfeld ausgesparten Bach.
+
+## Strömung
+
+- Der Schlusslauf von map-04 bestand 58/58 Prüfungen einschließlich aller 27 Auflagepunkte, 2360 Strahlen und 30 Bewegungsproben.
+- Der Host erkennt Spieler, freie Gäste und Ladung im Wasser und gibt die Drift und den Uferausstieg vor. Gehaltene und verladene Objekte bleiben beim Träger oder Cart. Der neue bachtest bestand alle sechs Prüfungen einschließlich eines bewusstlosen Gasts und einer Servicekiste. Netzwerkversion 6.

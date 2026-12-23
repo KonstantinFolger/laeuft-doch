@@ -16,7 +16,8 @@ const Dev := preload("res://scripts/dev.gd")
 
 enum Phase { MENU, WORK, RESULT }
 
-const VERSION := "laeuft-doch-5" # Neue Map, Dienstcarts und Serviceaufträge.
+const VERSION := "laeuft-doch-6" # Bachtal, Strömung und Cartwinde.
+var river := preload("res://scripts/stroemung.gd").new()
 const PORT := 24817
 const SPAWNS: Array[Vector3] = [Vector3(-52.0, 0.1, 1.6), Vector3(-53.3, 0.1, 2.2), Vector3(-50.7, 0.1, 2.2), Vector3(-52.0, 0.1, 3.2)]
 const GUESTS := 26
@@ -257,6 +258,7 @@ func to_menu(msg := "") -> void:
 func _on_peer_left(id: int) -> void:
 	if not is_server() or not names.has(id):
 		return
+	river.active.erase(id)
 	var who: String = names[id]
 	var cart := cart_for(id)
 	if cart:
@@ -489,6 +491,7 @@ func _slot(n: int) -> Vector3:
 
 # ------------------------------------------------------------------ Tagesablauf (nur Server)
 func _clear_yard() -> void:
+	river.active.clear()
 	seats.fill(0)
 	hangs = {}
 	holds = {}
@@ -1395,6 +1398,7 @@ func _physics_process(delta: float) -> void:
 		cart.tick(delta)
 	_guests_tick(delta)
 	_barrow_tick(delta)
+	river.tick(self,delta)
 	_grip_tick()
 	pot_show = 0.0
 	for i in Carousel.SEATS:
@@ -1664,3 +1668,14 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif e.is_action("lamp"):
 			me().lamp_on = not me().lamp_on
 			sfx.ui("button", -12.0, 1.6)
+
+@rpc("authority","call_remote","reliable")
+func river_push(flow: Vector3, splash: bool) -> void:
+	var player:=me()
+	if player and not _busy() and not cart_for(player.id):
+		player.current=flow
+		player.current_t=.36 if flow!=Vector3.ZERO else 0.0
+		if splash:
+			player.wet=8.0
+			hud.toast("Verdammt! Sogar die Socken sind nass!")
+			hud.glitch(.42)

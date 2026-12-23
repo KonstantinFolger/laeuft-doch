@@ -58,6 +58,9 @@ var _leaving := 0.0    # Abmeldung vom Sitz ist unterwegs
 var _talk_t := 0.0
 var _slip_t := 0.0
 var _hop_t := 0.0
+var current := Vector3.ZERO
+var current_t:=0.0
+var wet:=0.0
 
 
 func setup(g: Node, peer: int, me: bool, display_name: String) -> void:
@@ -208,6 +211,9 @@ func _rag_tick(delta: float) -> void:
 		doll.pull(goal)
 		if ko_t <= 0.0 and _rag_t > 1.0:
 			_stand_up()
+	elif current_t>0:
+		doll.torso.sleeping=false
+		doll.torso.linear_velocity=current+Vector3.UP*clampf((-1.0-doll.torso.global_position.y)*6+.6,-1.0,3.8)
 	elif ko_t <= 0.0 and ((_rag_t > 1.2 and doll.torso.linear_velocity.length() < 0.9) or _rag_t > 7.0):
 		_stand_up()
 
@@ -221,6 +227,8 @@ func _physics_process(delta: float) -> void:
 		return
 	if game.phase != game.Phase.WORK:
 		return
+	current_t=maxf(0,current_t-delta)
+	wet=maxf(0,wet-delta)
 	_leaving = maxf(0.0, _leaving - delta)
 	ko_t = maxf(0.0, ko_t - delta)
 	_sync_place()
@@ -373,6 +381,9 @@ func _walk(delta: float) -> void:
 	var want := Basis(Vector3.UP, yaw) * Vector3(dir.x, 0, dir.y) * pace
 	if working:
 		want *= 0.15
+	if current_t>0:
+		# Schwung zum Ufer, Spieler dürfen seitlich gegensteuern.
+		want+=current*(1.0-.78*dir.length())
 	var acc := 11.0 if is_on_floor() else 2.5
 	velocity.x = lerpf(velocity.x, want.x, 1.0 - exp(-acc * delta))
 	velocity.z = lerpf(velocity.z, want.z, 1.0 - exp(-acc * delta))
