@@ -16,7 +16,8 @@ const Dev := preload("res://scripts/dev.gd")
 
 enum Phase { MENU, WORK, RESULT }
 
-const VERSION := "laeuft-doch-14" # Fiktiver Bandit, Hütchenspiel und Chef-Abstimmung.
+const VERSION := "laeuft-doch-15" # Fiktive Kippen, Spielbrände und TÜV.
+var smoke:Node
 var gamble:Node
 var parkton:Node
 var river := preload("res://scripts/stroemung.gd").new()
@@ -137,10 +138,17 @@ func _ready() -> void:
 		add_child(a)
 		a.setup(self, i)
 		actors.append(a)
-	for i in 6 + Carousel.SEATS:
+	for i in 11 + Carousel.SEATS:
 		var p := Prop.new()
 		add_child(p)
-		p.setup(self,i,"bucket" if i==0 else ("barrow" if i==1 else ("service" if i==2+Carousel.SEATS else ("side_part" if i>2+Carousel.SEATS else "seat"))))
+		var kind:="seat"
+		if i==0:kind="bucket"
+		elif i==1:kind="barrow"
+		elif i==2+Carousel.SEATS:kind="service"
+		elif i>2+Carousel.SEATS and i<6+Carousel.SEATS:kind="side_part"
+		elif i==6+Carousel.SEATS:kind="cigpack"
+		elif i>6+Carousel.SEATS:kind="kippe"
+		p.setup(self,i,kind)
 		props.append(p)
 	for i in 3:
 		var cart := Dienstcart.new()
@@ -148,6 +156,9 @@ func _ready() -> void:
 		cart.setup(self,i,Vector3(-39,0,10) if i==0 else Vector3(5.5 if i==1 else 12.0,0,-27.1))
 		carts.append(cart)
 	_build_service_spots()
+	smoke=preload("res://scripts/rauchpause.gd").new()
+	add_child(smoke)
+	smoke.setup(self)
 	parkton=preload("res://scripts/parkton.gd").new()
 	add_child(parkton)
 	parkton.setup(self)
@@ -171,7 +182,7 @@ func _ready() -> void:
 
 func _input_map() -> void:
 	var keys := {"forward": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT],
-		"run": [KEY_SHIFT], "jump": [KEY_SPACE], "use": [KEY_E], "alt": [KEY_R], "lamp": [KEY_F], "talk": [KEY_V], "winch":[KEY_Q],"shove":[KEY_G],"friend_tape":[KEY_T],"gamble_yes":[KEY_J],"gamble_no":[KEY_N]}
+		"run": [KEY_SHIFT], "jump": [KEY_SPACE], "use": [KEY_E], "alt": [KEY_R], "lamp": [KEY_F], "talk": [KEY_V], "winch":[KEY_Q],"shove":[KEY_G],"friend_tape":[KEY_T],"gamble_yes":[KEY_J],"gamble_no":[KEY_N],"smoke_flick":[KEY_C],"smoke_pass":[KEY_H]}
 	for a in keys:
 		if InputMap.has_action(a):
 			continue
@@ -367,7 +378,7 @@ func push() -> void:
 		return
 	var d := {"phase": phase, "names": names, "seats": seats, "hangs": hangs, "holds": holds, "cargo": cargo, "bucket": bucket_full, "dixi": dixi,
 		"up": up, "tape": tape, "day": day, "money": money, "quota": quota, "time": time_left, "lying": lying,
-		"level": car.level, "jam": car.jam, "bars": car.bars, "lt": car.lever_tape, "seat": car.seat, "carts": carts.map(func(c: Dienstcart) -> Array: return c.pack()), "job":job, "jobs_done":jobs_done, "service_paid":service_paid,"side":side.state_pack(),"events":events.state_pack(),"friend_tape":friend_tape,"gamble":gamble.state_pack()}
+		"level": car.level, "jam": car.jam, "bars": car.bars, "lt": car.lever_tape, "seat": car.seat, "carts": carts.map(func(c: Dienstcart) -> Array: return c.pack()), "job":job, "jobs_done":jobs_done, "service_paid":service_paid,"side":side.state_pack(),"events":events.state_pack(),"friend_tape":friend_tape,"gamble":gamble.state_pack(),"smoke":smoke.state_pack()}
 	rpc("_state", d)
 	_apply(day)
 
@@ -402,6 +413,7 @@ func _state(d: Dictionary) -> void:
 	events.state_unpack(d.get("events",[]))
 	friend_tape=d.get("friend_tape",{})
 	gamble.state_unpack(d.get("gamble",{}))
+	smoke.state_unpack(d.get("smoke",{}))
 	_update_service_signs()
 	for i in mini(carts.size(),d.get("carts",[]).size()):
 		carts[i].unpack(d["carts"][i])
@@ -561,6 +573,7 @@ func _clear_yard() -> void:
 	side.reset()
 	events.reset()
 	gamble.reset()
+	smoke.reset()
 	job=-1
 	jobs_done=0
 	service_paid=0
@@ -634,6 +647,7 @@ func new_day() -> void:
 	_warned = 0
 	_spawn_t = 0.5
 	props[0].appear(Transform3D(Basis.IDENTITY, Carousel.BARREL + Vector3(-0.8, 0.3, 0.6)))
+	smoke.start_day()
 	if up.get("barrow", false):
 		props[1].appear(Transform3D(Basis.IDENTITY, Carousel.PANEL + Vector3(-2.6, 0.5, 1.6)))
 	if not quiet:
@@ -1393,6 +1407,7 @@ func req_splash(pos: Vector3, dir: Vector3) -> void:
 		return
 	bucket_full = false
 	effect("splash", pos + dir * 1.6)
+	smoke.extinguish(id,pos,dir)
 	var hit := func(q: Vector3, r: float) -> bool:
 		var d := q - pos
 		return d.length() < r and d.normalized().dot(dir) > 0.55
@@ -1659,6 +1674,7 @@ func _physics_process(delta: float) -> void:
 	side.tick(delta)
 	events.tick(delta)
 	gamble.tick(delta)
+	smoke.tick(delta)
 	for cart in carts:
 		cart.tow_velocity=Vector3.ZERO
 	for cart in carts:
@@ -1698,6 +1714,11 @@ func _send_world() -> void:
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _event_motion(remaining:float)->void:
 	if phase==Phase.WORK and events.current>=0:events.remaining=remaining
+
+
+@rpc("any_peer","call_remote","reliable")
+func req_smoke(kind:String,arg:int=0)->void:
+	if is_server() and not _busy():smoke.action(_sender(),kind,arg)
 
 
 @rpc("any_peer","call_remote","reliable")
@@ -1813,6 +1834,9 @@ func say(text: String) -> void:
 @rpc("authority", "call_local", "reliable")
 func fx(kind: String, pos: Vector3, k: int) -> void:
 	match kind:
+		"rauchwolk":
+			smoke.puff_visual(pos)
+			sfx.at("rauch_atem",pos,-5.,1.,18.)
 		"pa":
 			parkton.announce(k)
 		"snap":

@@ -66,7 +66,7 @@ Forward+ und echte GPU-Metriken am Cloud-PC bislang nicht verfügbar; lokale Dis
 ## Neue Reihenfolge ab 00:32
 - [x] A Grafik: subtileres Bachufer, dichte Wegrandflächen, wärmere Buden und Hof, runde Lampen, freie Budenkamera.
 - [x] B Glücksspiel ausschließlich mit fiktiver Kirmeskasse.
-- [ ] C Fiktives Rauchen, Cartoonbrände und TÜV.
+- [x] C Fiktives Rauchen, Cartoonbrände und TÜV.
 - [ ] D Roboteransager-Spruch und seltene Versprecher.
 - [ ] E Wiederholte vollständige Solo- und Koop-Tage; jeweils drei Schwächen verbessern.
 
@@ -81,3 +81,9 @@ Forward+ und echte GPU-Metriken am Cloud-PC bislang nicht verfügbar; lokale Dis
 - Hütchentisch mit zwielichtigem Gast, drei sichtbar vertauschten Hütchen und tatsächlicher Kugel-Permutation. Ein korrekter Tipp kann betrogen werden; G am Betrüger gibt den Einsatz einmalig zurück. Gemeinsame Kasse, keine Echtgeld-/Kauf-/Auszahlungsfunktion.
 - Kurz vor Feierabend 12-sekündige Chef-Abstimmung (J/N), Mehrheit entscheidet, bei Gleichstand entscheidet der Chef. Auszahlung/Verlust auf tatsächliche Tageseinnahmen, getrennt in Abrechnung. Automaten/Hütchen können zusammen nur höchstens die Hälfte des Spielgelds netto verspielen; Gewinne vergrößern nicht künstlich die Verlustbasis. Echte Tagesauszeichnung für höchsten Einsatz.
 - Netzwerkversion 14. 144 Prüfungen grün: Glücksspiel 20, Selbsttest 47, Politur/UI/Fortschritt/Map 47, echter Zwei-Spieler-Einsatz und Gleichstand 9, Viererparty 21.
+
+## Block C – Kirmesluft, fiktive Rauchpause
+- Eigene erfundene Schachtel „KIRMESLUFT“ mit begrenztem Inhalt und vier echten Physik-Kippen, sichtbar in Hand und Ego-Sicht. R nimmt/aktiviert einen Spielzug, kurzer Atemwolken-Effekt, kurz schnellere Reparaturen, danach Husten. C schnippt, H steckt einer nahen Aushilfe zu, normale E-/Linksklick-Physik bleibt. Verbrauchte Kippen können nicht wieder angezündet werden und räumen sich abseits der Hände auf.
+- Drei abstrakte Spielbrandstellen (Müll, Ölfass, Zuckerwatte) mit lokalen Flammen, Licht und Knistern, über normalen Wassereimer löschbar. Cartoon-Knall im Bereich von Spielmotor und Spiel-Tank schleudert nahe Figuren physikalisch um, keine dauerhafte Sackgasse. TÜV zieht bei erwischter brennender Kippe 20 € einmal je Aushilfe ab. Ausschließlich fiktive Spielmechanik.
+- Vielfältige Spielgeräusche neu selbst erzeugt (Klick, Atem, Husten, Knistern), Welt/Kamera-Layer der kleinen Props erhalten.
+- Netzwerkversion 15. 148 Prüfungen grün: Rauchtest 24, Selbsttest 47, Werkstatt/UI/Cart/Map 49, echte Client-Host-Übergabe, Glut und Reparaturhilfe 7, Viererparty 21. Einzelne bisherige ObjectDB-Ressourcenwarnungen beim Schließen bleiben für E.

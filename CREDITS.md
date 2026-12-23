@@ -138,3 +138,9 @@ Keine neuen Fremdtexturen oder Modelle.
 
 Automat, Hütchentisch, Hütchen und Kugel aus selbst erstellter
 Godot-Geometrie (`scripts/spielglueck.gd`), eigener vorhandener Figurenrig.
+
+## Nachtschicht: fiktive Rauchpause
+
+Eigene Schachtel, Kippen, Müllbehälter und stilisierte Spielbrand-/Atem-
+Partikel aus Godot-Geometrie. Eigene Geräuschwellenformen aus
+`tools/nachtton.py`, keine fremden Marken oder Soundaufnahmen.

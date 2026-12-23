@@ -41,6 +41,7 @@ var _grip_l: Node3D
 var _grip_r: Node3D
 var _carried_preview: Node3D
 var _carried_water: MeshInstance3D
+var _carried_tip:MeshInstance3D
 var _carried_code := 0
 var _masked_meshes := {}
 const HAND_STIL := preload("res://assets/models/kirmes/hand_schluessel.glb")
@@ -590,6 +591,25 @@ func _interact(delta: float) -> void:
 		game.ask("req_friend_action",[id,"free"])
 		return
 	var code: int = game.held(id)
+	var carried=game.prop(code)
+	if carried and carried.kind=="cigpack" and alt:
+		game.ask("req_smoke",["take",0])
+		return
+	if carried and carried.kind=="kippe":
+		if alt:
+			game.ask("req_smoke",["use",0]);return
+		if Input.is_action_just_pressed("smoke_flick"):
+			game.ask("req_smoke",["flick",0]);return
+		if Input.is_action_just_pressed("smoke_pass"):
+			var other:=0
+			var best:=INF
+			for pid in game.players:
+				if pid==id:continue
+				var q:float=_aim(game.players[pid].global_position+Vector3.UP,.76,2.7)
+				if q<best:best=q;other=pid
+			if other:game.ask("req_smoke",["pass",other])
+			else:game.hud.toast("Zum Zustecken einen Mitspieler ansehen.")
+			return
 	if code != 0 and click:
 		var fwd := -cam.global_basis.z
 		if code == game.props[0].code() and game.bucket_full:
@@ -695,7 +715,7 @@ func _work(delta: float, seconds: float) -> bool:
 		progress = 0.0
 		return false
 	working = true
-	progress += delta / seconds
+	progress += delta / seconds * (1.25 if target.get("kind","") in ["fix","side_repair"] and game.smoke.is_calm(id) else 1.)
 	_ratchet -= delta
 	if _ratchet <= 0.0:
 		_ratchet = 0.5
@@ -788,6 +808,13 @@ func _camera(delta: float) -> void:
 		_grip_l.position = Vector3(-.32,down,-.58)
 		_grip_r.rotation = Vector3(.43,PI/2,.27)
 		_grip_l.rotation = Vector3(.43,-PI/2,-.27)
+		var prop=game.prop(game.held(id))
+		if prop and prop.kind in ["kippe","cigpack"]:
+			_grip_l.visible=false
+			var drawing:bool=prop.kind=="kippe" and game.smoke.puff.has(id)
+			var at:=Vector3(.10,-.13,-.30) if drawing else Vector3(.27,-.28,-.48)
+			_grip_r.position=at+Vector3(.055,-.04,.06)
+			if _carried_preview:_carried_preview.position=_carried_preview.position.lerp(at,minf(1.,delta*12.))
 
 
 func net_state(pos: Vector3, qt: Quaternion, p: float, speed: float, flags: int) -> void:
@@ -828,6 +855,7 @@ func _preview_carried(code: int) -> void:
 			_carried_preview.queue_free()
 		_carried_preview = null
 		_carried_water = null
+		_carried_tip = null
 		_carried_code = code
 		if code <= -101:
 			var p = game.prop(code)
@@ -841,10 +869,12 @@ func _preview_carried(code: int) -> void:
 						_carried_preview.add_child(copy)
 						if child == p.water:
 							_carried_water = copy as MeshInstance3D
-				for mi: MeshInstance3D in p.find_children("*","MeshInstance3D",true,false):
+						if child == p.tip:
+							_carried_tip = copy as MeshInstance3D
+				for mi: GeometryInstance3D in p.find_children("*","GeometryInstance3D",true,false):
 					_masked_meshes[mi] = mi.layers
 					mi.layers = LAYER_MIRROR
-				for mi: MeshInstance3D in _carried_preview.find_children("*","MeshInstance3D",true,false):
+				for mi: GeometryInstance3D in _carried_preview.find_children("*","GeometryInstance3D",true,false):
 					mi.layers = LAYER_HAND
 					mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				if p.kind == "bucket":
@@ -852,11 +882,16 @@ func _preview_carried(code: int) -> void:
 				elif p.kind == "barrow":
 					_carried_preview.position = Vector3(0,-.65,-1.03)
 					_carried_preview.scale = Vector3.ONE*.78
+				elif p.kind in ["kippe","cigpack"]:
+					_carried_preview.position=Vector3(.27,-.28,-.48)
+					_carried_preview.scale=Vector3.ONE*1.25
 				else:
 					_carried_preview.position = Vector3(0,-.38,-.88)
 					_carried_preview.scale = Vector3.ONE*.80
 	if _carried_water:
 		_carried_water.visible = game.bucket_full
+	if _carried_tip:
+		_carried_tip.visible=game.smoke.lit.has(code)
 
 
 func _remote(delta: float) -> void:

@@ -157,10 +157,39 @@ def speech(executable):
             y+=noise(len(y)/R,600,2700)*.023*env(t,.07,.1)
             save(f"chef_pa{i}",y,.83)
 
+def smoke_fx():
+    # Entirely original game effects; independent deterministic random seed.
+    global rng
+    prior=rng
+    rng=np.random.default_rng(20261225)
+    t=tt(.30)
+    save("kippenklick",noise(.30,800,5400)*np.exp(-t*48)+.22*noise(.30,120,1100)*np.exp(-t*30),.75)
+    t=tt(.85)
+    save("rauch_atem",noise(.85,220,2100)*np.sin(np.pi*t/.85)**1.4,.62)
+    t=tt(1.05)
+    y=np.zeros_like(t)
+    for start,length in [(0.,.28),(.36,.25),(.71,.22)]:
+        n=len(tt(length))
+        offset=round(start*R)
+        u=tt(length)
+        burst=(noise(length,180,3500)+.18*np.sin(2*np.pi*(122*u+4*u*u)))*env(u,.02,.12)*np.exp(-u*3)
+        y[offset:offset+n]+=burst
+    save("husten",y,.84)
+    t=tt(3.0)
+    y=.34*noise(3.,130,2500)
+    for at in rng.uniform(.03,2.95,29):
+        length=.03+rng.uniform(0.,.025)
+        burst=noise(length,1400,7500)*np.exp(-tt(length)*70)*rng.uniform(.10,.30)
+        idx=(np.arange(len(burst))+round(at*R))%len(y)
+        np.add.at(y,idx,burst)
+    save("brand_knistern",y,.64)
+    rng=prior
+
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("--sprache")
     args=p.parse_args()
     if args.sprache:
         speech(args.sprache)
+    smoke_fx()
     print("Originale Kirmes-Klangkulisse fertig.")

@@ -63,6 +63,12 @@ func _ready() -> void:
 			await budget.run(game)
 			budget.queue_free()
 			finished+=1
+		elif a == "rauchtest":
+			await _smoke_test()
+		elif a == "rauchhost":
+			await _smoke_host()
+		elif a == "rauchjoin":
+			await _smoke_join()
 		elif a == "glueckstest":
 			await _gamble_test()
 		elif a == "glueckhost":
@@ -452,6 +458,144 @@ func _buy_view(item:String)->void:
 			var side:Vector3=sp["node"].global_basis.z
 			_view(game.world.safe_ground(pos+side*1.25,.04),pos)
 			return
+
+
+func _smoke_test()->void:
+	game.quiet=true
+	game.start_solo("Kirmesluft")
+	await wait(.25)
+	var sm=game.smoke
+	var pack:Node=sm.pack_prop()
+	check("Fiktive Packung und vier physische Kippen angelegt",pack.active and sm.packs_left==12 and game.props.size()==23)
+	_view(pack.global_position+Vector3(0,0,1.0),pack.global_position)
+	await wait(.18)
+	check("Packung ist im Fadenkreuz greifbar",game.me().find_target().get("code",0)==pack.code())
+	game.ask("req_grab",[pack.code()])
+	game.ask("req_smoke",["take",0])
+	var code:int=game.held(1)
+	var cig:Node=game.prop(code)
+	check("Kippe aus Packung in echte Hand genommen",cig!=null and cig.kind=="kippe" and cig.active and pack.active and sm.packs_left==11)
+	if cig==null:return
+	game.ask("req_smoke",["use",0])
+	await wait(.18)
+	check("Host-Glut auch an der Ego-Kippe sichtbar",sm.lit.has(code) and cig.tip.visible and game.me()._carried_tip!=null and game.me()._carried_tip.visible)
+	game.ask("req_smoke",["use",0])
+	check("Zug und kurze ruhige Hände",sm.puff.has(1) and sm.is_calm(1))
+	await wait(1.2)
+	check("Ausatmen endet, ruhige Hände halten kurz",not sm.puff.has(1) and sm.is_calm(1))
+	game.ask("req_drop",[Vector3(1,1,0)])
+	check("Kippe wirklich werfbar",game.held(1)==0 and cig.active and cig.linear_velocity.length()>.5)
+	var p:Player=game.me()
+	p.target={"kind":"fix"}
+	p.progress=0.
+	Input.action_press("use")
+	p._work(.2,1.6)
+	Input.action_release("use")
+	check("Ruhige Hände verkürzen Reparatur, keine Regeländerung für andere",p.progress>.15 and p.progress<.17)
+	p.progress=0.
+	sm.tick(6.5)
+	check("Beruhigung endet und Husten wird ausgelöst",not sm.is_calm(1) and not sm.cough_due.has(1) and game.sfx.stream("husten").get_length()>.5)
+	for i in 3:
+		var root:Node3D=sm.roots[i]
+		cig.appear(Transform3D(Basis.IDENTITY,root.global_position))
+		sm.lit[code]=30.
+		sm.tick(.02)
+		await wait(.08)
+		check("%s hat echten Spielbrand"%sm.ZONE_NAMES[i],sm.fires.has(i) and sm.flames[i].emitting and not cig.active)
+	# Actual bucket, fill, splash from the player-facing camera.
+	if game.held(1)!=0:game.ask("req_drop",[Vector3.ZERO])
+	check("Hand vor Eimeraufnahme frei",game.held(1)==0)
+	_view(Carousel.BARREL+Vector3(0,.05,1.0),Carousel.BARREL+Vector3.UP)
+	game.props[0].appear(Transform3D(Basis.IDENTITY,Carousel.BARREL+Vector3(.4,.25,.7)))
+	game.ask("req_grab",[game.props[0].code()])
+	check("Eimer nach Brandprobe gepackt",game.held(1)==game.props[0].code())
+	for i in 3:
+		_view(Carousel.BARREL+Vector3(0,.05,1.0),Carousel.BARREL+Vector3.UP)
+		game.ask("req_fill",[])
+		var at:Vector3=sm.roots[i].global_position
+		var place:Vector3=game.world.safe_ground(at+Vector3(0,0,1.4),.05)
+		_view(place,at)
+		await wait(.15)
+		var origin:Vector3=p.cam.global_position
+		game.ask("req_splash",[origin,(at-origin).normalized()])
+		check("%s mit echtem Eimer gelöscht"%sm.ZONE_NAMES[i],not sm.fires.has(i) and not game.bucket_full)
+	game.ask("req_drop",[Vector3.ZERO])
+	var blast:Vector3=game.world.safe_ground(Carousel.MOTOR,.4)
+	_view(game.world.safe_ground(blast+Vector3(0,0,2.1),.05),blast)
+	cig.appear(Transform3D(Basis.IDENTITY,blast))
+	sm.lit[code]=30.
+	sm.tick(.02)
+	check("Kirmes-Knall wirft Spieler als Ragdoll",game.me().state==Player.RAG and not cig.active)
+	var tank:Vector3=game.world.safe_ground(sm.GAME_TANK,.4)
+	_view(game.world.safe_ground(tank+Vector3(0,0,1.9),.05),tank)
+	cig.appear(Transform3D(Basis.IDENTITY,tank))
+	sm.lit[code]=30.
+	sm.tick(.02)
+	check("Spiel-Tank löst denselben Cartoon-Knall aus",game.me().state==Player.RAG and not cig.active)
+	var inspector:Vector3=game.events.ACTIONS[1]
+	_view(inspector+Vector3(0,.05,1.1),inspector+Vector3.UP)
+	cig.appear(Transform3D(Basis.IDENTITY,game.me().global_position+Vector3.UP*.8))
+	game.ask("req_grab",[code])
+	game.ask("req_smoke",["use",0])
+	game.money=100
+	game.events.begin(1)
+	sm.tick(.02)
+	check("TÜV zieht 20 € Rauchstrafe vom gemeinsamen Geld ab",game.money==80 and game.event_fines_today==20)
+	sm.tick(.02)
+	check("TÜV zählt dieselbe Aushilfe nicht doppelt",game.money==80)
+	game.ask("req_smoke",["flick",0])
+	check("Wegschnippen ist echte losgelassene Physik",game.held(1)==0 and cig.active)
+	sm.lit[code]=.001
+	sm.tick(.02)
+	game.ask("req_grab",[code])
+	game.ask("req_smoke",["use",0])
+	check("Ausgerauchte Kippe kann nicht endlos neu angezündet werden",sm.spent_cigs.has(code) and not sm.lit.has(code))
+	game.ask("req_drop",[Vector3.ZERO])
+	sm.tick(11.)
+	check("Alte Kippen räumen sich abseits der Hand auf",not cig.active)
+	finished+=1
+
+func _smoke_host()->void:
+	game.quiet=true
+	game.start_host("Rauchhost")
+	await until(func()->bool:return game.names.size()==2,40)
+	check("Rauchhost mit Client",game.names.size()==2)
+	var other:int=game.names.keys()[-1]
+	await until(func()->bool:return game.held(other)<=-101 and game.smoke.lit.has(game.held(other)),30)
+	var code:int=game.held(other)
+	check("Client hat hostgesteuerte Kippe angezündet",code<=-101 and game.smoke.lit.has(code))
+	await until(func()->bool:return game.held(1)==code,20)
+	check("Echte Übergabe der Kippe an Host",game.held(1)==code and game.held(other)==0 and game.smoke.lit.has(code))
+	game.ask("req_smoke",["use",0])
+	check("Host zieht an übergebener Kippe",game.smoke.puff.has(1) and game.smoke.is_calm(1))
+	await wait(2.)
+	finished+=1
+
+func _smoke_join()->void:
+	game.quiet=true
+	game.start_join("Rauchclient","127.0.0.1")
+	await until(func()->bool:return game.me()!=null and game.smoke.pack_prop().active,40)
+	var pack:Node=game.smoke.pack_prop()
+	_view(pack.global_position+Vector3(0,0,.92),pack.global_position)
+	await wait(.55)
+	game.ask("req_grab",[pack.code()])
+	await until(func()->bool:return game.held(game.me().id)==pack.code(),7)
+	game.ask("req_smoke",["take",0])
+	await until(func()->bool:return game.held(game.me().id)!=0 and game.held(game.me().id)!=pack.code(),7)
+	var code:int=game.held(game.me().id)
+	game.ask("req_smoke",["use",0])
+	await until(func()->bool:return game.smoke.lit.has(code),7)
+	check("Client sieht vom Host gesetzte Glut",game.smoke.lit.has(code) and game.smoke.packs_left==11)
+	var other:Player=game.players[1]
+	var at:=other.global_position
+	_view(at+Vector3(0,.05,1.05),at+Vector3.UP)
+	await wait(.65)
+	game.ask("req_smoke",["pass",1])
+	await until(func()->bool:return game.held(1)==code,7)
+	check("Client sieht dieselbe Übergabe",game.held(1)==code and game.held(game.me().id)==0)
+	await until(func()->bool:return game.smoke.is_calm(1),5)
+	check("Client sieht ruhige Hände des Hosts",game.smoke.is_calm(1))
+	finished+=1
 
 
 func _slot_view()->void:

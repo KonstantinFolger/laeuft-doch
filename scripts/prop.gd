@@ -6,13 +6,14 @@ const BUCKET_STIL := preload("res://assets/models/kirmes/eimer.glb")
 const BARROW_STIL := preload("res://assets/models/kirmes/schubkarre.glb")
 const SEAT_STIL := preload("res://assets/models/kirmes/lose_sitz.glb")
 
-const HOLD := {"bucket": Vector3(0.32, 0.75, -0.55), "barrow": Vector3(0, 0.0, -1.15), "seat": Vector3(0, 0.95, -0.75), "service": Vector3(0, .85, -.75), "side_part":Vector3(.2,.82,-.67)}
+const HOLD := {"bucket": Vector3(0.32, 0.75, -0.55), "barrow": Vector3(0, 0.0, -1.15), "seat": Vector3(0, 0.95, -0.75), "service": Vector3(0, .85, -.75), "side_part":Vector3(.2,.82,-.67),"cigpack":Vector3(.24,.88,-.43),"kippe":Vector3(.30,1.08,-.42)}
 
 var game: Node
 var idx := 0
 var kind := ""
 var active := false
 var water: MeshInstance3D
+var tip:MeshInstance3D
 var _net_pos := Vector3.ZERO
 var _net_quat := Quaternion.IDENTITY
 
@@ -58,6 +59,49 @@ func setup(g: Node, i: int, k: String) -> void:
 				var cog:MeshInstance3D=w.prim(_box(Vector3(.11,.12,.15)),"metal",self,Vector3(cos(a)*.19,0,sin(a)*.19))
 				cog.rotation.y=a
 				cog.material_override=mat
+		"cigpack":
+			size=Vector3(.13,.185,.075)
+			mass=.28
+			continuous_cd=true
+			var paper:=StandardMaterial3D.new()
+			paper.albedo_color=Color("dfd0a6")
+			paper.roughness=.82
+			var shell:MeshInstance3D=w.prim(w._beveled_box(size),"wood",self,Vector3.ZERO)
+			shell.material_override=paper
+			var stripe:MeshInstance3D=w.prim(_box(Vector3(.125,.059,.006)),"metal",self,Vector3(0,.034,.039))
+			var red:=StandardMaterial3D.new()
+			red.albedo_color=Color("9d4137")
+			red.roughness=.75
+			stripe.material_override=red
+			var name_tag:Label3D=w.label("KIRMESLUFT",.018,Color("f7e0b0"),self)
+			name_tag.position=Vector3(0,.035,.043)
+			var small:Label3D=w.label("NUR IM SPIEL",.011,Color("4b463d"),self)
+			small.position=Vector3(0,-.045,.040)
+		"kippe":
+			size=Vector3(.036,.036,.154)
+			mass=.12
+			continuous_cd=true
+			var white:=StandardMaterial3D.new()
+			white.albedo_color=Color("ece1c7")
+			white.roughness=.87
+			var body:MeshInstance3D=w.prim(_cyl(.014,.014,.105),"wood",self,Vector3(0,0,-.018))
+			body.rotation.x=PI*.5
+			body.material_override=white
+			var filter:=StandardMaterial3D.new()
+			filter.albedo_color=Color("a97d46")
+			filter.roughness=.92
+			var end:MeshInstance3D=w.prim(_cyl(.014,.014,.044),"wood",self,Vector3(0,0,.056))
+			end.rotation.x=PI*.5
+			end.material_override=filter
+			tip=w.prim(_cyl(.014,.014,.012),"metal",self,Vector3(0,0,-.075))
+			tip.rotation.x=PI*.5
+			var ember:=StandardMaterial3D.new()
+			ember.albedo_color=Color("ff682e")
+			ember.emission_enabled=true
+			ember.emission=Color("ef481c")
+			ember.emission_energy_multiplier=1.5
+			tip.material_override=ember
+			tip.visible=false
 		"seat":
 			size = Vector3(.5,.5,.5)
 			var seat: Node3D = w.style_model(SEAT_STIL)
@@ -145,6 +189,8 @@ func _physics_process(delta: float) -> void:
 			var at: Vector3 = p.global_position + b * HOLD[kind]
 			if kind == "barrow":
 				at.y = p.global_position.y + 0.42
+			elif kind=="kippe" and game.smoke.puff.has(h[0]):
+				at=p.global_position+b*Vector3(.12,1.48,-.28)
 			global_transform = Transform3D(b, at)
 	elif game.is_server():
 		if freeze:
@@ -157,3 +203,5 @@ func _physics_process(delta: float) -> void:
 		global_transform = Transform3D(Basis(Quaternion(global_basis.orthonormalized()).slerp(_net_quat, k)), global_position.lerp(_net_pos, k))
 	if water:
 		water.visible = game.bucket_full
+	if tip:
+		tip.visible=game.smoke.lit.has(code())

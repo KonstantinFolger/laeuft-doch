@@ -760,6 +760,8 @@ func _process(delta: float) -> void:
 	if game.events and game.events.current>=0:
 		_buff.text+="\n"+game.events.NAMES[game.events.current]+" · %ds"%ceili(game.events.remaining)
 	if game.friend_tape.has(p.id):_buff.text+="\nFESTGETAPET · [T] Lösen"
+	if game.smoke.is_calm(p.id):_buff.text+="\nRUHIGE HÄNDE · %ds"%ceili(game.smoke.calm[p.id])
+	if not game.smoke.fires.is_empty():_buff.text+="\nBRAND · WASSER!"
 	_dark.color.a = move_toward(_dark.color.a, 0.72 if p.ko_t > 0.0 else 0.0, delta * 2.0)
 	var hanging: bool = p.state == p.HANG
 	_bar.visible = p.progress > 0.01 or hanging
@@ -850,7 +852,7 @@ func _prompt_text(p: Node) -> String:
 		"mate":
 			return "[E halten] Aufwecken   [R] Wegtragen"
 		"prop":
-			return "[E] " + {"bucket": "Eimer nehmen", "barrow": "Schubkarre schieben", "seat": "Sitz mitnehmen", "service": "Ersatzteilkiste nehmen", "side_part":"Defektes Teil nehmen"}[game.prop(p.target["code"]).kind]
+			return "[E] " + {"bucket": "Eimer nehmen", "barrow": "Schubkarre schieben", "seat": "Sitz mitnehmen", "service": "Ersatzteilkiste nehmen", "side_part":"Defektes Teil nehmen","cigpack":"Kippenschachtel nehmen","kippe":"Kippe nehmen"}[game.prop(p.target["code"]).kind]
 		"dixi":
 			return "[E] Ins Dixi damit"
 		"load":
@@ -863,6 +865,11 @@ func _prompt_text(p: Node) -> String:
 			var k: int = game.held(p.id)
 			if k == game.props[0].code():
 				return "[Linksklick] Wasser marsch   [E] abstellen" if game.bucket_full else "Leer. Wasser gibt's im Fass.   [E] abstellen"
+			var prop=game.prop(k)
+			if prop and prop.kind=="cigpack":return "KIRMESLUFT · %d Stück · [R] Kippe nehmen · [E] ablegen · [Linksklick] werfen"%game.smoke.packs_left
+			if prop and prop.kind=="kippe":
+				var action:="Ausgeraucht" if game.smoke.spent_cigs.has(k) else ("[R] Ziehen" if game.smoke.lit.has(k) else "[R] Anzünden")
+				return action+" · [C] wegschnippen · [H] zustecken\n[E] ablegen · [Linksklick] werfen"
 			return "[E] Loslassen" if k == game.props[1].code() else "[E] Loslassen   [Linksklick] werfen"
 	if kind.begins_with("buy_"):
 		var it: Dictionary = game.SHOP[kind.trim_prefix("buy_")]
