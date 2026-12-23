@@ -16,7 +16,7 @@ const Dev := preload("res://scripts/dev.gd")
 
 enum Phase { MENU, WORK, RESULT }
 
-const VERSION := "laeuft-doch-3" # Neue Map und hostgesteuerte Carts.
+const VERSION := "laeuft-doch-4" # Neue Map, Dienstcarts und Serviceaufträge.
 const PORT := 24817
 const SPAWNS: Array[Vector3] = [Vector3(-52.0, 0.1, 1.6), Vector3(-53.3, 0.1, 2.2), Vector3(-50.7, 0.1, 2.2), Vector3(-52.0, 0.1, 3.2)]
 const GUESTS := 26
@@ -28,6 +28,10 @@ const FARE := 0.12          # Euro je Fahrgast, Sekunde und Tempostufe
 const PATIENCE := 80.0
 const KO_FINE := 40
 
+const SERVICE_NAMES := ["Geisterbahn","Wilde Hilde","Riesenrad"]
+const SERVICE_POS := [Vector3(-42,2,-63),Vector3(64,12,-49),Vector3(62,-2,0)]
+const SERVICE_DEPOT := Vector3(5.2,.55,-40.0)
+const SERVICE_PAY := 75
 const SHOP := {
 	"tape": {"name": "PANZERTAPE", "cost": 40, "info": "4 Streifen. Flickt Sitze sofort, hält eine Minute. Klebt auch den Hebel fest."},
 	"turbo": {"name": "TURBOMOTOR", "cost": 250, "info": "Stufe 6 und 7. Der TÜV weiß von nichts."},
@@ -44,6 +48,10 @@ var players := {}
 var names := {}
 var actors: Array[Actor] = []
 var carts: Array[Dienstcart] = []
+var job := -1
+var jobs_done := 0
+var service_paid := 0
+var _service_signs: Array[Label3D] = []
 var props: Array[Prop] = []      # 0 Eimer, 1 Schubkarre, ab 2 abgerissene Sitze
 var seats: Array = []            # Ding-Nummer je Sitz
 var hangs := {}                  # Peer -> Sitz, an dem er haengt
@@ -105,16 +113,17 @@ func _ready() -> void:
 		add_child(a)
 		a.setup(self, i)
 		actors.append(a)
-	for i in 2 + Carousel.SEATS:
+	for i in 3 + Carousel.SEATS:
 		var p := Prop.new()
 		add_child(p)
-		p.setup(self, i, "bucket" if i == 0 else ("barrow" if i == 1 else "seat"))
+		p.setup(self,i,"bucket" if i==0 else ("barrow" if i==1 else ("service" if i==2+Carousel.SEATS else "seat")))
 		props.append(p)
 	for i in 3:
 		var cart := Dienstcart.new()
 		add_child(cart)
 		cart.setup(self,i,Vector3(-39,0,10) if i==0 else Vector3(1.0+i*4.5,0,-29.5))
 		carts.append(cart)
+	_build_service_spots()
 	voice = Voice.new()
 	add_child(voice)
 	voice.setup(self)
@@ -309,7 +318,7 @@ func push() -> void:
 		return
 	var d := {"phase": phase, "names": names, "seats": seats, "hangs": hangs, "holds": holds, "cargo": cargo, "bucket": bucket_full, "dixi": dixi,
 		"up": up, "tape": tape, "day": day, "money": money, "quota": quota, "time": time_left, "lying": lying,
-		"level": car.level, "jam": car.jam, "bars": car.bars, "lt": car.lever_tape, "seat": car.seat, "carts": carts.map(func(c: Dienstcart) -> Array: return c.pack())}
+		"level": car.level, "jam": car.jam, "bars": car.bars, "lt": car.lever_tape, "seat": car.seat, "carts": carts.map(func(c: Dienstcart) -> Array: return c.pack()), "job":job, "jobs_done":jobs_done, "service_paid":service_paid}
 	rpc("_state", d)
 	_apply(day)
 
@@ -337,6 +346,10 @@ func _state(d: Dictionary) -> void:
 	car.bars = d["bars"]
 	car.lever_tape = d["lt"]
 	car.seat = d["seat"]
+	job = int(d.get("job",-1))
+	jobs_done = int(d.get("jobs_done",0))
+	service_paid = int(d.get("service_paid",0))
+	_update_service_signs()
 	for i in mini(carts.size(),d.get("carts",[]).size()):
 		carts[i].unpack(d["carts"][i])
 	_apply(was)
@@ -484,6 +497,10 @@ func _clear_yard() -> void:
 	dixi = PackedInt32Array([0, 0, 0])
 	_line.clear()
 	car.reset()
+	job=-1
+	jobs_done=0
+	service_paid=0
+	_update_service_signs()
 	for cart in carts:
 		cart.reset()
 	for a in actors:
@@ -522,6 +539,7 @@ func new_day() -> void:
 	if up.get("barrow", false):
 		props[1].appear(Transform3D(Basis.IDENTITY, Carousel.PANEL + Vector3(-2.6, 0.5, 1.6)))
 	if not quiet:
+		_start_service()
 		for i in 5:  # die Ersten stehen schon da
 			actors[i].arrive(_slot(i))
 			_line.append(i)
@@ -549,6 +567,8 @@ func _end_day() -> void:
 			bodies += 1
 	var stashed := dixi[0] + dixi[1] + dixi[2]
 	var lines := [["Fahrgeld", earned]]
+	if service_paid>0:
+		lines.append(["Serviceaufträge",service_paid])
 	if spent > 0:
 		lines.append(["Einkäufe (schon bezahlt)", -spent])
 	var fine := bodies * KO_FINE
@@ -1010,6 +1030,63 @@ func cart_tip(cart: Dienstcart,vel: Vector3) -> void:
 func _cart_motion(data: Array) -> void:
 	for i in mini(data.size(),carts.size()):
 		carts[i].motion(data[i])
+
+
+# ------------------------------------------------------------------ Serviceaufträge als optionaler Grund für Transporte
+func service_crate() -> Prop:
+	return props[2+Carousel.SEATS]
+
+
+func _build_service_spots() -> void:
+	for i in SERVICE_NAMES.size():
+		var marker := world.style_model(preload("res://assets/models/kirmes/rad_schild.glb"),false)
+		add_child(marker)
+		marker.position=SERVICE_POS[i]
+		var l := world.label("SERVICE",.15,Color("ffe0a6"),marker)
+		l.position=Vector3(0,1.51,.165)
+		_service_signs.append(l)
+		world.add_spot("deliver",i,marker,Vector3(0,.95,.1),.85,3.3)
+	_update_service_signs()
+
+
+func _update_service_signs() -> void:
+	for i in _service_signs.size():
+		_service_signs[i].text="HIER ABLADEN" if job==i else "SERVICE"
+
+
+func _start_service() -> void:
+	if not is_server() or jobs_done>=2:
+		return
+	job=(maxi(day,1)-1+jobs_done)%SERVICE_NAMES.size()
+	service_crate().appear(Transform3D(Basis.IDENTITY,SERVICE_DEPOT))
+	_update_service_signs()
+
+
+func service_text() -> String:
+	if job<0:
+		return ""
+	return "SERVICE: %s · %d €" % [SERVICE_NAMES[job],SERVICE_PAY]
+
+
+@rpc("any_peer","call_remote","reliable")
+func req_service(target: int) -> void:
+	var id := _sender()
+	if not is_server() or _busy() or target!=job or target<0 or target>=SERVICE_POS.size() or not players.has(id):
+		return
+	if held(id)!=service_crate().code() or not service_crate().active or players[id].global_position.distance_to(SERVICE_POS[target])>3.7:
+		return
+	_let_go_of(service_crate().code())
+	service_crate().put_away()
+	money+=SERVICE_PAY
+	service_paid+=SERVICE_PAY
+	jobs_done+=1
+	job=-1
+	effect("coin",SERVICE_POS[target]+Vector3.UP)
+	shout("Ersatzteile geliefert. %d € extra." % SERVICE_PAY)
+	if jobs_done<2:
+		_start_service()
+	_update_service_signs()
+	push()
 
 
 ## Was jemand wirklich dabei hat; bei der Schubkarre die Ladung

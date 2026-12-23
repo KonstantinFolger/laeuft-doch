@@ -18,4 +18,13 @@ Keine Veröffentlichung; jedes Bundle ab 536b637.
 - [x] Ladung (Werkzeuge/Gäste), Absetzen, Ladungsverlust.
 - [x] Festfahren in Schlamm, Schieben, Umkippen, riskante Geschwindigkeit/Kurven und Wurzelweg.
 - [x] Carttest 13/13, LAN-Host 6/6 und LAN-Gast 5/5. Version 3 wegen Cart-Netzwerkzustand.
-- [ ] Selbsttest nach Cart-Integration (läuft).
+- [x] Selbsttest nach Cart-Integration 47/47.
+
+
+## Etappe 3 – Serviceaufträge
+- [x] Pro Tag bis zwei optionale Lieferungen für je 75 €: Ersatzteilkiste vom Betriebshof zu Geisterbahn, Wilder Hilde oder Riesenrad. Zielanzeige im HUD und Schild vor Ort.
+- [x] Kiste mit eigenem Blender-Modell und normaler Prop-Physik; auf Carts verladbar, Ladung kann verlorengehen.
+- [x] Host prüft Auftrag, Entfernung und getragene Kiste. Doppelte Auszahlung nicht möglich; nächste Lieferung wechselt Ziel. Netzwerkversion 4.
+- [x] Servicetest 7/7; erweiterter LAN-Koop-Test Host 7/7, Client 7/7 inklusive Auftrag und Auszahlung. Keine echten Internet- oder Vier-Spieler-Tests.
+- [ ] Finale Spielprüfung läuft; optische Abnahme beim Nutzer. Fahrgeschäfte außer Drehwurm sind derzeit weiterhin nicht eigenständig bedienbar.
+- Keine neuen Renderläufe, kein Push, Spiegelshader/Bodycam-Fix unverändert.

@@ -10,6 +10,7 @@ extends Node
 ##   werkstatt-bilder=<Ordner>  neuer Arbeitsplatz in echten Spielszenen
 ##   fig-bilder=<Ordner>  acht Gäste und vier Aushilfen in der echten Welt
 ##   uitest             HUD-Geometrie, Bodycam-Schalter und Abrechnung
+##   servicetest        Auftrag annehmen, transportieren, liefern und Auszahlung
 ##   carttest           Cart-Einsteigen, Fahren, Last, Pannen und Wiederherstellen
 ##   cartnethost / cartnetjoin    Server-Autorität und Mitfahren
 ##   maptest            Gelände, Wege, Höhen, Kollisionen und Neuplatzierung
@@ -63,6 +64,8 @@ func _ready() -> void:
 			await _maptest()
 		elif a == "carttest":
 			await _carttest()
+		elif a == "servicetest":
+			await _servicetest()
 		elif a == "cartnethost":
 			await _cartnethost()
 		elif a == "cartnetjoin":
@@ -520,6 +523,38 @@ func _uitest() -> void:
 	finished += 1
 
 
+func _servicetest() -> void:
+	game.quiet=true
+	game.start_solo("Service")
+	await wait(.6)
+	game._start_service()
+	var p = game.me()
+	var crate = game.service_crate()
+	check("Auftrag und Kiste beim Betriebshof",game.job==0 and crate.active and crate.global_position.distance_to(game.SERVICE_DEPOT)<.2)
+	p.place(game.SERVICE_DEPOT+Vector3(0,0,-1),0)
+	await wait(.1)
+	game.ask("req_grab",[crate.code()])
+	var cart = game.carts[1]
+	p.place(cart.exit_pos(1),0)
+	await wait(.1)
+	game.ask("req_cart_load",[1])
+	await wait(.2)
+	check("Servicekiste passt auf Cart",cart.cargo==crate.code() and crate.global_position.distance_to(cart.load_pos())<.2)
+	game.ask("req_cart_unload",[1])
+	check("Kiste wieder aufgenommen",game.held(1)==crate.code() and cart.cargo==0)
+	game.ask("req_service",[0])
+	check("Fernauslieferung zurückgewiesen",game.service_paid==0)
+	var pos: Vector3 = game.SERVICE_POS[0]
+	p.place(pos+Vector3(0,.05,1.8),0)
+	await wait(.2)
+	game.ask("req_service",[0])
+	check("Lieferung zahlt einmalig 75 €",game.service_paid==75 and game.money==75 and game.jobs_done==1)
+	check("Nächster Auftrag an anderer Attraktion",game.job==1 and crate.active and crate.global_position.distance_to(game.SERVICE_DEPOT)<.3)
+	game.ask("req_service",[0])
+	check("Keine Doppelzahlung",game.money==75)
+	finished += 1
+
+
 func _carttest() -> void:
 	game.quiet = true
 	game.start_solo("Carttest")
@@ -528,6 +563,7 @@ func _carttest() -> void:
 	var cart = game.carts[1]
 	var at: Vector3 = cart.global_position
 	check("Drei Carts im Spiel",game.carts.size()==3)
+	check("Cart-Räder liegen auf dem Gelände",absf(cart.global_position.y-game.world.ground_height(cart.position.x,cart.position.z))<.12)
 	game.ask("req_cart_enter",[1])
 	check("Server lehnt entferntes Einsteigen ab",cart.driver==0)
 	me.place(at+Vector3(-1.4,.05,0),0)
@@ -599,6 +635,8 @@ func _cartnethost() -> void:
 	check("CART HOST: Client verbunden",game.names.size()==2)
 	if game.names.size()!=2: return
 	var id: int = game.names.keys()[-1]
+	game._start_service()
+	game.push()
 	var cart = game.carts[1]
 	var start: Vector3 = cart.global_position
 	await until(func() -> bool: return cart.driver==id,15)
@@ -614,6 +652,8 @@ func _cartnethost() -> void:
 	game.ask("req_cart_leave",[])
 	await wait(.6)
 	check("CART HOST: frei nach Ausstieg",cart.passenger==0)
+	await until(func() -> bool: return game.service_paid==game.SERVICE_PAY,15)
+	check("SERVICE HOST: Lieferung vom Client verbucht",game.service_paid==game.SERVICE_PAY and game.job==1)
 	finished += 1
 
 
@@ -641,6 +681,17 @@ func _cartnetjoin() -> void:
 	game.ask("req_cart_leave",[])
 	await wait(.5)
 	check("CART GAST: Ausstieg",game.cart_for(game.me().id)==null)
+	await until(func() -> bool: return game.job==0 and game.service_crate().active,10)
+	check("SERVICE GAST: Auftrag repliziert",game.job==0 and game.service_crate().active)
+	game.me().place(game.SERVICE_DEPOT+Vector3(0,0,-1),0)
+	await wait(.6)
+	game.ask("req_grab",[game.service_crate().code()])
+	await wait(.5)
+	game.me().place(game.SERVICE_POS[0]+Vector3(0,.05,1.8),0)
+	await wait(.7)
+	game.ask("req_service",[0])
+	await until(func() -> bool: return game.service_paid==game.SERVICE_PAY,5)
+	check("SERVICE GAST: Auszahlung repliziert",game.service_paid==game.SERVICE_PAY and game.job==1)
 	await wait(1)
 	finished += 1
 

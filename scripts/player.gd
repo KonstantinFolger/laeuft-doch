@@ -433,6 +433,8 @@ func _spot(sp: Dictionary, code: int) -> Dictionary:
 			return {"kind": "pull", "arg": arg, "code": who} if who < 0 else {}
 		"dixi":
 			return {"kind": "dixi", "arg": arg} if body else {}
+		"deliver":
+			return {"kind":"deliver","arg":arg} if arg==game.job and code==game.service_crate().code() else {}
 		"barrel":
 			return {"kind": "barrel"} if code == game.props[0].code() and not game.bucket_full else {}
 	if code != 0 or (kind.begins_with("buy_") and game.up.get(kind.trim_prefix("buy_"), false)):
@@ -554,6 +556,8 @@ func _interact(delta: float) -> void:
 			game.ask("req_cart_load",[arg])
 		"cart_unload":
 			game.ask("req_cart_unload",[arg])
+		"deliver":
+			game.ask("req_service",[arg])
 		"lever":
 			game.ask("req_lever", [1])
 		"estop":

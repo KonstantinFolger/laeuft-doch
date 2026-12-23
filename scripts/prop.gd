@@ -1,11 +1,12 @@
 extends RigidBody3D
 ## Eimer, Schubkarre oder abgerissener Sitz. Physik rechnet der Server.
 
+const KISTE_STIL := preload("res://assets/models/kirmes/servicekiste.glb")
 const BUCKET_STIL := preload("res://assets/models/kirmes/eimer.glb")
 const BARROW_STIL := preload("res://assets/models/kirmes/schubkarre.glb")
 const SEAT_STIL := preload("res://assets/models/kirmes/lose_sitz.glb")
 
-const HOLD := {"bucket": Vector3(0.32, 0.75, -0.55), "barrow": Vector3(0, 0.0, -1.15), "seat": Vector3(0, 0.95, -0.75)}
+const HOLD := {"bucket": Vector3(0.32, 0.75, -0.55), "barrow": Vector3(0, 0.0, -1.15), "seat": Vector3(0, 0.95, -0.75), "service": Vector3(0, .85, -.75)}
 
 var game: Node
 var idx := 0
@@ -39,6 +40,9 @@ func setup(g: Node, i: int, k: String) -> void:
 		"barrow":
 			size = Vector3(.66,.6,1.2)
 			add_child(w.style_model(BARROW_STIL))
+		"service":
+			size = Vector3(.70,.56,.47)
+			add_child(w.style_model(KISTE_STIL))
 		"seat":
 			size = Vector3(.5,.5,.5)
 			var seat: Node3D = w.style_model(SEAT_STIL)

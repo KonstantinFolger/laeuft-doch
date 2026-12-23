@@ -41,3 +41,13 @@ for j in range(6):box('Latte_Nuss',(-.60+j*.24,-.96,.75),(.04,1.05,.025),.006)
 box('Benzin',(0,-1.47,.87),(1.51,.12,.43),.055)
 box('Himbeere',(0,-1.54,.87),(1.12,.025,.19),.018)
 finish('dienstcart')
+# Ersatzteilkiste mit verriegeltem Deckel, Griffen und gelben Warnstreifen.
+box('Guss',(0,0,0),(.66,.44,.47),.065,seg=3)
+box('Safran',(0,0,.24),(.68,.46,.075),.035,seg=3)
+for x in (-.26,.26):
+ box('Chrom',(x,-.235,.06),(.075,.04,.32),.012)
+ box('Himbeere',(x,-.248,.17),(.11,.025,.07),.01)
+for y in (-.17,.17):
+ box('Benzin',(0,y,.285),(.34,.055,.055),.02)
+box('Sahne',(0,-.235,-.04),(.28,.025,.095),.012)
+finish('servicekiste')

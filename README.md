@@ -47,6 +47,14 @@ zwei am Betriebshof. Der Host entscheidet über Fahrzeuge und Ladung.
 Technische Tests: `-- maptest`, `-- carttest`, sowie in zwei Instanzen
 `-- cartnethost` und `-- cartnetjoin`. Die visuelle Abnahme erfolgt auf einem Spieler-PC.
 
+## Serviceaufträge
+
+Pro Tag können zwei Ersatzteilkisten vom Betriebshof zu den im HUD markierten
+Attraktionen gebracht werden. Kiste mit E nehmen, auf den Cart laden, am Ziel
+ausladen und am Service-Schild abgeben. Eine Lieferung bringt 75 € Zusatzgeld;
+die Grundquote und das Fahrgeschäft bleiben gleich. Serviceziele wechseln zwischen
+Geisterbahn, Achterbahn und Riesenrad. `-- servicetest` prüft die Auftragstechnik.
+
 ## Starten
 
 1. [Godot 4.8](https://godotengine.org) öffnen, `project.godot` importieren.

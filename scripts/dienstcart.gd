@@ -35,9 +35,9 @@ func setup(g: Node, i: int, p: Vector3) -> void:
 	floor_max_angle = deg_to_rad(48)
 	var c := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(1.48,.57,2.77)
+	shape.size = Vector3(1.48,.90,2.77)
 	c.shape = shape
-	c.position.y = .63
+	c.position.y = .45
 	add_child(c)
 	_model = game.world.style_model(MODEL)
 	add_child(_model)
