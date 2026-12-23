@@ -16,7 +16,7 @@ const Dev := preload("res://scripts/dev.gd")
 
 enum Phase { MENU, WORK, RESULT }
 
-const VERSION := "laeuft-doch-6" # Bachtal, Strömung und Cartwinde.
+const VERSION := "laeuft-doch-7" # Nebenfahrten und ihre hostgesteuerten Pannen.
 var river := preload("res://scripts/stroemung.gd").new()
 const PORT := 24817
 const SPAWNS: Array[Vector3] = [Vector3(-52.0, 0.1, 1.6), Vector3(-53.3, 0.1, 2.2), Vector3(-50.7, 0.1, 2.2), Vector3(-52.0, 0.1, 3.2)]
@@ -39,6 +39,7 @@ const SHOP := {
 	"barrow": {"name": "SCHUBKARRE", "cost": 120, "info": "Bewusstlose allein wegfahren. Nicht rennen."},
 }
 
+var side: Node
 var world: World
 var car: Carousel
 var voice: Voice
@@ -109,15 +110,18 @@ func _ready() -> void:
 	car = Carousel.new()
 	add_child(car)
 	car.setup(self)
+	side=preload("res://scripts/nebenfahrten.gd").new()
+	add_child(side)
+	side.setup(self,wagon)
 	for i in GUESTS:
 		var a := Actor.new()
 		add_child(a)
 		a.setup(self, i)
 		actors.append(a)
-	for i in 3 + Carousel.SEATS:
+	for i in 6 + Carousel.SEATS:
 		var p := Prop.new()
 		add_child(p)
-		p.setup(self,i,"bucket" if i==0 else ("barrow" if i==1 else ("service" if i==2+Carousel.SEATS else "seat")))
+		p.setup(self,i,"bucket" if i==0 else ("barrow" if i==1 else ("service" if i==2+Carousel.SEATS else ("side_part" if i>2+Carousel.SEATS else "seat"))))
 		props.append(p)
 	for i in 3:
 		var cart := Dienstcart.new()
@@ -320,7 +324,7 @@ func push() -> void:
 		return
 	var d := {"phase": phase, "names": names, "seats": seats, "hangs": hangs, "holds": holds, "cargo": cargo, "bucket": bucket_full, "dixi": dixi,
 		"up": up, "tape": tape, "day": day, "money": money, "quota": quota, "time": time_left, "lying": lying,
-		"level": car.level, "jam": car.jam, "bars": car.bars, "lt": car.lever_tape, "seat": car.seat, "carts": carts.map(func(c: Dienstcart) -> Array: return c.pack()), "job":job, "jobs_done":jobs_done, "service_paid":service_paid}
+		"level": car.level, "jam": car.jam, "bars": car.bars, "lt": car.lever_tape, "seat": car.seat, "carts": carts.map(func(c: Dienstcart) -> Array: return c.pack()), "job":job, "jobs_done":jobs_done, "service_paid":service_paid,"side":side.state_pack()}
 	rpc("_state", d)
 	_apply(day)
 
@@ -351,6 +355,7 @@ func _state(d: Dictionary) -> void:
 	job = int(d.get("job",-1))
 	jobs_done = int(d.get("jobs_done",0))
 	service_paid = int(d.get("service_paid",0))
+	side.state_unpack(d.get("side",[]))
 	_update_service_signs()
 	for i in mini(carts.size(),d.get("carts",[]).size()):
 		carts[i].unpack(d["carts"][i])
@@ -502,6 +507,7 @@ func _clear_yard() -> void:
 	dixi = PackedInt32Array([0, 0, 0])
 	_line.clear()
 	car.reset()
+	side.reset()
 	job=-1
 	jobs_done=0
 	service_paid=0
@@ -562,6 +568,7 @@ func req_next() -> void:
 
 
 func _end_day() -> void:
+	side.finish_day()
 	for i in Carousel.SEATS:  # wer noch sitzt, zahlt das bisher Verdiente
 		var a := guest_on(i)
 		if a:
@@ -849,7 +856,7 @@ func req_grab(code: int) -> void:
 			return
 		var a := guest(code)
 		if a:
-			if a.state == Actor.HIDDEN:
+			if a.state in [Actor.HIDDEN,Actor.SIDE]:
 				return
 		elif not players.has(code) or players[code].state != Player.RAG and seats.find(code) < 0:
 			return
@@ -1316,7 +1323,11 @@ func _guests_tick(delta: float) -> void:
 					a.board(a.link)
 					push()
 			Actor.LEAVE:
-				if a.walk_to(DOOR, 2.4, delta, 1.2):
+				if a.side_leaving:
+					a.t+=delta
+					if a.walk_to(a.side_exit,2.4,delta,.55) or a.t>7.0:
+						a.gone()
+				elif a.walk_to(DOOR, 2.4, delta, 1.2):
 					a.gone()
 			Actor.ANGRY:
 				_angry(a, delta)
@@ -1396,6 +1407,7 @@ func _physics_process(delta: float) -> void:
 	if not is_server() or _busy():
 		return
 	car.tick(delta)
+	side.tick(delta)
 	for cart in carts:
 		cart.tow_velocity=Vector3.ZERO
 	for cart in carts:
@@ -1426,7 +1438,23 @@ func _send_world() -> void:
 		if p.active:
 			p.pack(a)
 	rpc("_world", a)
+	rpc("_side_motion",side.motion_pack())
 	rpc("_cart_motion",carts.map(func(c: Dienstcart) -> Array: return [c.global_position,c.heading,c.roll,c.speed]))
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _side_motion(data:PackedFloat32Array)->void:
+	if phase==Phase.WORK:side.motion_unpack(data)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func req_side_control(index:int,direction:int)->void:
+	if is_server() and not _busy():side.control(_sender(),index,direction)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func req_side_repair(index:int)->void:
+	if is_server() and not _busy():side.repair(_sender(),index)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")

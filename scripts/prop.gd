@@ -6,7 +6,7 @@ const BUCKET_STIL := preload("res://assets/models/kirmes/eimer.glb")
 const BARROW_STIL := preload("res://assets/models/kirmes/schubkarre.glb")
 const SEAT_STIL := preload("res://assets/models/kirmes/lose_sitz.glb")
 
-const HOLD := {"bucket": Vector3(0.32, 0.75, -0.55), "barrow": Vector3(0, 0.0, -1.15), "seat": Vector3(0, 0.95, -0.75), "service": Vector3(0, .85, -.75)}
+const HOLD := {"bucket": Vector3(0.32, 0.75, -0.55), "barrow": Vector3(0, 0.0, -1.15), "seat": Vector3(0, 0.95, -0.75), "service": Vector3(0, .85, -.75), "side_part":Vector3(.2,.82,-.67)}
 
 var game: Node
 var idx := 0
@@ -43,6 +43,21 @@ func setup(g: Node, i: int, k: String) -> void:
 		"service":
 			size = Vector3(.70,.56,.47)
 			add_child(w.style_model(KISTE_STIL))
+		"side_part":
+			size=Vector3(.43,.29,.42)
+			mass=5.0
+			var hub:MeshInstance3D=w.prim(_cyl(.20,.20,.14),"metal",self,Vector3.ZERO)
+			hub.rotation.x=PI*.5
+			var mat:=StandardMaterial3D.new()
+			mat.albedo_color=Color("a37b45")
+			mat.metallic=.67
+			mat.roughness=.54
+			hub.material_override=mat
+			for tooth in 6:
+				var a:=TAU*tooth/6.0
+				var cog:MeshInstance3D=w.prim(_box(Vector3(.11,.12,.15)),"metal",self,Vector3(cos(a)*.19,0,sin(a)*.19))
+				cog.rotation.y=a
+				cog.material_override=mat
 		"seat":
 			size = Vector3(.5,.5,.5)
 			var seat: Node3D = w.style_model(SEAT_STIL)

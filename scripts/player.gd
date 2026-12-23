@@ -448,6 +448,11 @@ func _spot(sp: Dictionary, code: int) -> Dictionary:
 			return {"kind": "dixi", "arg": arg} if body else {}
 		"deliver":
 			return {"kind":"deliver","arg":arg} if arg==game.job and code==game.service_crate().code() else {}
+		"side_control":
+			return {"kind":kind,"arg":arg} if code==0 else {}
+		"side_repair":
+			if code==0 or (arg==1 and code==game.side.part(arg).code()):return {"kind":kind,"arg":arg}
+			return {}
 		"barrel":
 			return {"kind": "barrel"} if code == game.props[0].code() and not game.bucket_full else {}
 	if code != 0 or (kind.begins_with("buy_") and game.up.get(kind.trim_prefix("buy_"), false)):
@@ -494,7 +499,7 @@ func find_target() -> Dictionary:
 				best = {"kind": "load"}
 		return best if not best.is_empty() else {"kind": "carry"}
 	for a: Actor in game.actors:
-		if a.state in [Actor.HIDDEN, Actor.RIDE, Actor.BOARD] or game.holders(a.code()).size() > 1 or game.cart_for_cargo(a.code()):
+		if a.state in [Actor.HIDDEN, Actor.RIDE, Actor.BOARD, Actor.SIDE] or game.holders(a.code()).size() > 1 or game.cart_for_cargo(a.code()):
 			continue
 		var q := _aim(a.centre(), 0.55, 2.9)
 		if q < score:
@@ -550,6 +555,13 @@ func _interact(delta: float) -> void:
 			elif _work(delta, 1.0):
 				game.ask("req_wake", [target["code"]])
 			return
+		"side_repair":
+			if arg==1:
+				if use:game.ask("req_side_repair",[arg])
+			elif _work(delta,2.2):game.ask("req_side_repair",[arg])
+			return
+		"side_control":
+			if alt:game.ask("req_side_control",[arg,-1])
 		"lever":
 			if alt:
 				game.ask("req_lever", [-1])
@@ -571,6 +583,8 @@ func _interact(delta: float) -> void:
 			game.ask("req_cart_unload",[arg])
 		"deliver":
 			game.ask("req_service",[arg])
+		"side_control":
+			game.ask("req_side_control",[arg,1])
 		"lever":
 			game.ask("req_lever", [1])
 		"estop":

@@ -5,7 +5,7 @@ Basis: `fe78530` (grafik-pbr-fix, verifiziert aus dem Nutzer-Bundle). Branch `na
 ## Reihenfolge
 - [x] 1 Wald: Blattbüsche, dichter Bewuchs, Schaum am Ufer, runde Lampen, warmes Licht, Bodennebel, Glühwürmchen. Hoch Ziel 2,5 Mio. Dreiecke.
 - [x] 2 Orte: Riesenrad, Achterbahn, Geisterbahn, Budengasse, Betriebshof, Eingang optisch aufwerten.
-- [ ] 3 Fahrgeschäfte: eigene Pannen, Reparaturen, Tempo/Geld/ausfliegende Teile/Gäste, Koop.
+- [x] 3 Fahrgeschäfte: eigene Pannen, Reparaturen, Tempo/Geld/ausfliegende Teile/Gäste, Koop.
 - [ ] 4 Gasttypen/Reaktionen: Macken, Sprüche, klauen, verlaufen, ausflippen, kotzen.
 - [ ] 5 Mindestens acht echte Zufallsereignisse pro Spiel.
 - [ ] 6 Friendslop-Physik: Tragen, Werfen, Schubsen, Festtapen, Schubkarre.
@@ -26,3 +26,8 @@ Forward+ und echte GPU-Metriken am Cloud-PC bislang nicht verfügbar; lokale Dis
 - Sechs eigenständig gestaltete Dekorzonen: Riesenrad mit warmen/kalten Flutern, Achterbahn mit Wartungskram, Geisterbahn mit grüner Fassade/Tafeln, alle acht Buden mit eigenen Angeboten und Lichtfarben, Betriebshof mit Werkzeugkisten/Reifen, Eingang mit Schildern und Flutern. Große neue Dekostücke nur außerhalb der Wege mit passender Kollision.
 - 147 Prüfungen grün: Zonen 9, Selbsttest 47, Maptest 13, Routentest 58, Service 7, Vier-Spieler-LAN 13 (Host + 3 echte Clients). Keine neuen Benutzen-Punkte oder Paketänderungen.
 - Neue Kameras: `-- zonen-bilder=<Ordner>`; echte GPU-Bilder noch nicht möglich. Die bekannten Ressourcenwarnungen am Ende einzelner Tests bleiben.
+
+## Etappe 03 – Nebenfahrgeschäfte
+- Riesenrad, Wilde Hilde und Geisterbahn fahren mit tatsächlichen Gästen, eigenem Bedienpult, drei Tempostufen, Einnahmen und unterschiedlichen hostgesteuerten Pannen. Riesenrad-Bremse lösen/resetten, Achterbahn-Kettenteil physisch bergen/einsetzen, Geisterbahn Sicherung ausschalten/tauschen. Schwere Ausfälle schleudern echte Ragdolls und greifbare Teile. Rücklauf zur Station statt Sofortausstieg beim Stoppen.
+- Netzwerkversion 7; Host validiert Distanz/Spielerzustand und Reparaturfolge. 96 Prüfungen grün: Fahrtest 23, Selbsttest 47, Zwei-Spieler-Fahrtest 9, Viererparty 17 (zwei Clients steuern verschiedene Fahrgeschäfte, alle sehen Zustand).
+- Echte GPU-Bilder noch nicht möglich. Gäste-/Pannenpositionen rechnerisch und in Koop geprüft.

@@ -205,7 +205,7 @@ func _build_wheel() -> void:
 		var g: Node3D = world.style_model(GONDEL_STIL)
 		add_child(g)
 		_gonds.append(g)
-	var s := _sign(Vector3(66.4, -2, 8.4), 0.0, "RIESENRAD\nDEMNÄCHST", 0.2)
+	var s := _sign(Vector3(66.4, -2, 8.4), 0.0, "RIESENRAD\nBETRIEB", 0.2)
 	s.rotation.y = 0.5
 
 
@@ -555,7 +555,7 @@ func _process(delta: float) -> void:
 		_bars[i].rotation.x = lerpf(_bars[i].rotation.x, 0.0 if bars else -1.60, minf(1.0,delta*9.0))
 	for licht in _fahrlichter:
 		licht.set_shader_parameter("tempo",omega)
-	_wheel.rotation.z = _tm * 0.05
+	_wheel.rotation.z = game.side.local_motion[0] if game.side else 0.0
 	for i in 8:
 		var a := _wheel.rotation.z + i * TAU / 8.0
 		_gonds[i].position = _wheel.position + Vector3(cos(a), sin(a), 0) * 9.0

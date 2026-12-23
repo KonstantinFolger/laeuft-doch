@@ -520,6 +520,11 @@ func _process(delta: float) -> void:
 	_list.text = "" if game.lying == 0 else "%d BEWUSSTLOSE SICHTBAR\nweniger Gäste, je %d € Strafe" % [game.lying, game.KO_FINE]
 	_bl.text = "Panzertape: %d%s" % [game.tape, "\nEimer: voll" if game.held(p.id) == game.props[0].code() and game.bucket_full else ""]
 	_buff.text = ("KLATSCHNASS  ·  %d s\n" % ceili(p.wet) if p.wet>0 else "") + ("● MIKRO\n" if p.talking else "") + game.service_text()
+	if game.side:
+		for i in 3:
+			if game.side.states[i]["fault"]:
+				_buff.text+="\n"+game.side.NAMES[i]+": PANNE"
+				break
 	_dark.color.a = move_toward(_dark.color.a, 0.72 if p.ko_t > 0.0 else 0.0, delta * 2.0)
 	var hanging: bool = p.state == p.HANG
 	_bar.visible = p.progress > 0.01 or hanging
@@ -557,6 +562,10 @@ func _prompt_text(p: Node) -> String:
 			return "[E] Ladung abladen"
 		"deliver":
 			return "[E] Ersatzteile liefern · %d €" % game.SERVICE_PAY
+		"side_control":
+			return game.side.control_hint(arg)
+		"side_repair":
+			return game.side.repair_hint(arg)
 		"lever":
 			if c.jam:
 				return "KLEMMT!"
@@ -592,7 +601,7 @@ func _prompt_text(p: Node) -> String:
 		"mate":
 			return "[E halten] Aufwecken   [R] Wegtragen"
 		"prop":
-			return "[E] " + {"bucket": "Eimer nehmen", "barrow": "Schubkarre schieben", "seat": "Sitz mitnehmen", "service": "Ersatzteilkiste nehmen"}[game.prop(p.target["code"]).kind]
+			return "[E] " + {"bucket": "Eimer nehmen", "barrow": "Schubkarre schieben", "seat": "Sitz mitnehmen", "service": "Ersatzteilkiste nehmen", "side_part":"Defektes Teil nehmen"}[game.prop(p.target["code"]).kind]
 		"dixi":
 			return "[E] Ins Dixi damit"
 		"load":

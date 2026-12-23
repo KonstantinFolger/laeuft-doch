@@ -46,7 +46,7 @@ zwei am Betriebshof. Der Host entscheidet über Fahrzeuge und Ladung.
 
 - **Q** vom Fahrersitz oder neben einem freien Wagen aktiviert die Winde. Mit leeren Händen einen Baum oder großen Fels in bis zu 19 m Entfernung anvisieren, um den eigenen Wagen heranzuziehen. Einen zweiten Wagen anvisieren, um ihn zu bergen. Erneut **Q** löst das Seil. Bei blockiertem Zugweg schaltet die Winde ab.
 - Die breite Lichterbrücke verbindet Drehwurm und Hof. Im Bach treiben auch Gäste und lose Ladung ein Stück flussabwärts. Die Strömung trägt dich ans Ufer, seitliches Steuern hilft.
-- Für Koop müssen alle Netzwerkversion 6 verwenden.
+- Für Koop müssen alle Netzwerkversion 7 verwenden.
 
 Die neuen Prüfungen laufen mit `-- routentest`, `-- bachtest` und `-- windentest`. Für die gemeinsame Bergungsprobe zuerst `-- talnethost` starten und in der zweiten Instanz `-- talnetjoin`.
 
@@ -110,3 +110,19 @@ nutzt in der Nähe selbst modellierte dreidimensionale Nadelzweige,
 detailliertere Felsen und abgerundete Holzbauteile; Mittel/Niedrig bleiben
 bei der einfachen Geometrie. Die Kollisionen und Windenzugangspunkte sind
 unverändert. Quellen und Lizenz stehen in `CREDITS.md`.
+
+### Nebenfahrgeschäfte
+
+Riesenrad, Wilde Hilde und Geisterbahn haben jeweils ein eigenes Pult (**E**
+schneller, **R** langsamer). Automatisch einsteigende Gäste verdienen je nach
+Tempo mehr oder weniger Fahrgeld; der Host rechnet Bewegung, Gäste, Verschleiß
+und Geld. Bei zu hoher Belastung fliegen Gäste und echte greifbare Teile raus.
+* Riesenrad: Bremse am Wartungspunkt lösen, am Pult zurücksetzen.
+* Wilde Hilde: herausgefallenes Kettenteil einsammeln, am Wartungspunkt
+  einsetzen, am Pult neu starten.
+* Geisterbahn: **R** am Pult schaltet die kaputte Sicherung aus, anschließend
+  am Wartungspunkt tauschen und wieder einschalten.
+
+Alle Reparaturen sind alleine möglich, nebeneinander stehende Mitspieler
+können sich die zwei Stationen teilen. `-- fahrtest`, `-- fahrhost` und
+`-- fahrjoin` testen die drei Mechaniken und ihre Netzwerksynchronisation.

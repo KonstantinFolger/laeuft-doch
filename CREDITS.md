@@ -99,3 +99,9 @@ selbst erzeugte Geometrie und Shader (`scripts/ufer.gd`, `scripts/world.gd`,
 
 Eigenproduktion: Szenendekor, Werbe- und Hinweistafeln, Wartungskisten,
 Fässer, Reifen und Fluter werden prozedural in `scripts/zonenbild.gd` erstellt.
+
+## Nachtschicht: Nebenfahrten
+
+Zusätzlicher Spukwagen, Bedienpulte und physische Ersatzteile aus eigenen
+Godot-Meshes (`scripts/nebenfahrten.gd`, `scripts/prop.gd`). Die vorhandenen
+Gondeln und Achterbahnwagen werden weiterverwendet.

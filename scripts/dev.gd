@@ -50,6 +50,12 @@ func _ready() -> void:
 			await _oma_shots(a.trim_prefix("oma-bilder="))
 		elif a.begins_with("zonen-bilder="):
 			await _zone_shots(a.trim_prefix("zonen-bilder="))
+		elif a == "fahrtest":
+			await _side_test()
+		elif a == "fahrhost":
+			await _side_host_test()
+		elif a == "fahrjoin":
+			await _side_join_test()
 		elif a == "zonentest":
 			await _zone_test()
 		elif a == "waldtest":
@@ -391,6 +397,101 @@ func _zone_shots(dir:String)->void:
 		await _snap(dir,entry[0])
 		_render_metrics()
 		cam.queue_free()
+	finished+=1
+
+
+func _side_view(i:int,repair:bool=false)->void:
+	var p:Vector3=game.side.REPAIRS[i] if repair else game.side.CONTROLS[i]
+	_view(p+Vector3(0,.05,.95),p+Vector3.UP*.8)
+
+
+func _side_test()->void:
+	game.quiet=true
+	game.start_solo("Nebenfahrten")
+	await wait(.25)
+	for i in 3:
+		_side_view(i)
+		await wait(.1)
+		game.ask("req_side_control",[i,1])
+		await wait(.65)
+		var s:Dictionary=game.side.states[i]
+		check("%s fährt mit Gästen"%game.side.NAMES[i],s["level"]==1 and s["motion"]>0.0 and s["riders"].size()==2)
+		var previous:int=game.money
+		s["cycle"]=16.
+		s["time"]=25.
+		s["motion"]=TAU*.75 if i==0 else 0.0
+		await wait(.15)
+		check("%s nimmt echtes Fahrgeld ein"%game.side.NAMES[i],game.money>=previous+16)
+		# Erhöhtes Tempo löst einen echten Fehler aus.
+		game.ask("req_side_control",[i,1])
+		game.ask("req_side_control",[i,1])
+		await wait(.2)
+		var candidate:int=s["riders"][0]
+		s["wear"]=.999
+		await until(func()->bool:return bool(s["fault"]),2)
+		check("%s Panne und Teilflug"%game.side.NAMES[i],s["fault"] and s["level"]==0 and game.side.part(i).active)
+		check("%s wirft Gast raus"%game.side.NAMES[i],game.actors[candidate].state==Actor.RAG)
+		if i==2:
+			game.ask("req_side_control",[i,-1])
+			check("Geisterbahn Sicherung abgeschaltet",s["repair"]==1)
+		_side_view(i,true)
+		await wait(.15)
+		if i==1:
+			game.ask("req_grab",[game.side.part(i).code()])
+			check("Wilde Hilde Ersatzteil aufgenommen",game.held(1)==game.side.part(i).code())
+		game.ask("req_side_repair",[i])
+		check("%s korrekt repariert"%game.side.NAMES[i],s["repair"]==2)
+		_side_view(i)
+		await wait(.2)
+		game.ask("req_side_control",[i,1])
+		check("%s zurückgesetzt"%game.side.NAMES[i],not s["fault"])
+		# Kontrolle aus der Ferne darf keine Nebenfahrt aktivieren.
+		_view(Vector3(-52,.05,1.6),Vector3(-52,1.2,-.9))
+		await wait(.1)
+		game.ask("req_side_control",[i,1])
+		check("%s Host verweigert Fernbedienung"%game.side.NAMES[i],s["level"]==0)
+	finished+=1
+
+
+func _side_host_test()->void:
+	game.quiet=true
+	game.start_host("Fahrhost")
+	await until(func()->bool:return game.names.size()==2,40)
+	check("Fahrhost verbunden",game.names.size()==2)
+	await until(func()->bool:return game.side.states[0]["level"]==1,20)
+	check("Host entscheidet über Riesenradtempo",game.side.states[0]["level"]==1)
+	await wait(.8)
+	check("Host setzt echte Besucher in Gondeln",game.side.states[0]["riders"].size()==2)
+	game.side.fail(0,true)
+	await until(func()->bool:return not game.side.states[0]["fault"],20)
+	check("Client löst Panne und Host setzt zurück",not game.side.states[0]["fault"])
+	await wait(3.)
+	finished+=1
+
+
+func _side_join_test()->void:
+	game.quiet=true
+	game.start_join("Fahrgast","127.0.0.1")
+	await until(func()->bool:return game.me()!=null,35)
+	check("Fahrgast verbunden",game.me()!=null)
+	if not game.me():return
+	_side_view(0)
+	await wait(.75)
+	game.ask("req_side_control",[0,1])
+	await until(func()->bool:return game.side.states[0]["level"]==1,15)
+	check("Client sieht Hosttempo",game.side.states[0]["level"]==1)
+	await until(func()->bool:return game.side.states[0]["fault"],15)
+	check("Client sieht Radpanne",game.side.states[0]["fault"])
+	_side_view(0,true)
+	await wait(.75)
+	game.ask("req_side_repair",[0])
+	await until(func()->bool:return game.side.states[0]["repair"]==2,12)
+	check("Client sieht gelöste Bremse",game.side.states[0]["repair"]==2)
+	_side_view(0)
+	await wait(.75)
+	game.ask("req_side_control",[0,1])
+	await until(func()->bool:return not game.side.states[0]["fault"],12)
+	check("Client sieht reparierten Zustand",not game.side.states[0]["fault"])
 	finished+=1
 
 
@@ -1328,6 +1429,8 @@ func _party_host() -> void:
 	check("Vier Spieler auf Host",game.names.size()==4 and game.players.size()==4)
 	await until(func()->bool: return game.car.level==1,20)
 	check("Host übernimmt Hebel-Anfrage des Clients",game.car.level==1)
+	await until(func()->bool:return game.side.states[0]["level"]==1,20)
+	check("Viererparty: zweiter Client betreibt Riesenrad",game.side.states[0]["level"]==1)
 	await wait(6.0)
 	check("Fahrt bleibt einheitlich auf Host",game.car.level==1)
 	finished+=1
@@ -1343,8 +1446,14 @@ func _party_join(slot:int) -> void:
 		_view(Vector3(-52,.05,.1),Carousel.PANEL+Vector3.UP)
 		await wait(.5)
 		game.ask("req_lever",[1])
+	elif slot==2:
+		_side_view(0)
+		await wait(.9)
+		game.ask("req_side_control",[0,1])
 	await until(func()->bool: return game.car.level==1,20)
 	check("Client %d sieht Hostfahrt"%slot,game.car.level==1)
+	await until(func()->bool:return game.side.states[0]["level"]==1,20)
+	check("Client %d sieht Nebenfahrt"%slot,game.side.states[0]["level"]==1)
 	await wait(4.0)
 	check("Client %d sieht gemeinsame Bewegung"%slot,game.car.omega>.1)
 	finished+=1
