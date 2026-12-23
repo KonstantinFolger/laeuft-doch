@@ -7,8 +7,8 @@ import json,copy,math
 HERE=Path(__file__).resolve().parent
 BASE=json.loads((HERE/'park_basis.json').read_text())
 COASTER=(54,12,-65); HAUNT=(11,2,-87); WHEEL=(133,-2,22)
-BOOTH_TARGETS=[(-30,0,20.5),(-31,0,4),(73,-2,8),(7,0,-36),(-49.5,0,22),(-65,0,20),(-61,2,-63),(29,12,-75),(80,12,-51)]
-LAMP_TARGETS=[(-42,0,-18),(-32,0,-5),(-52,0,15),(-43,2,-64),(-12,0,-31),(8,0,-33),(35,12,-58),(70,12,-49),(65,-2,4),(51,-2,10),(10,0,-28)]
+BOOTH_TARGETS=[(-30,0,20.5),(-31,0,4),(73,-2,8),(7,0,-36),(-57,0,22),(-65,0,20),(-67,2,-60),(29,12,-75),(80,12,-51)]
+LAMP_TARGETS=[(-42,0,-18),(-32,0,-5),(-52,0,15),(-43,2,-66),(-12,0,-28),(12,0,-34),(35,12,-53),(70,12,-49),(65,-2,4),(51,-2,10),(10,0,-28)]
 BOOTH_OFFSETS=[tuple(v[i]-(c['c'][i] if i!=1 else 0) for i in range(3)) for c,v in zip(BASE['colliders'][39:48],BOOTH_TARGETS)]
 def add(v,o):return [round(float(a+b),5) for a,b in zip(v,o)]
 def off(i):
@@ -18,7 +18,10 @@ def off(i):
   return (t[0]-p[0],t[1],t[2]-p[2])
  if 39<=i<=47:return BOOTH_OFFSETS[i-39]
  if 54<=i<=59:return COASTER
- if 60<=i<=64:return (9,0,-33)
+ if i==63:return (9,12,-33)
+ if i==64:return (-1,0,-33)
+ if i==66:return (-32,0,-2)
+ if 60<=i<=62:return (9,0,-33)
  if 65<=i<=67:return (-22,0,-2)
  if 68<=i<=81:return HAUNT
  if 84<=i<=87 or i==89:return WHEEL

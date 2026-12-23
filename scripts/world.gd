@@ -416,47 +416,72 @@ func _map_details() -> void:
 		post.rotation.y = .45
 		var text := label(h[1],.15,Color("ffe0a6"),post)
 		text.position = Vector3(0,1.51,.165)
-	# Holzplanken an der schmalen Brücke. Untergrund trägt exakt zur Fahrbahnoberkante.
-	for j in 17:
-		var x := -29.0+j*.65
-		var z := -63.0 + (x+24.0)*.10
-		var at := safe_ground(Vector3(x,0,z),.075)
-		var plank := BoxMesh.new()
-		plank.size = Vector3(.61,.10,4.0)
-		var mi := MeshInstance3D.new()
-		mi.mesh = plank
-		mi.position = at
-		var m := StandardMaterial3D.new()
-		m.albedo_color = Color("71533e") if j%2==0 else Color("8c684e")
-		m.roughness = .92
-		mi.material_override = m
-		add_child(mi)
-		if j%4==0:
-			for side in [-1,1]:
-				var foot := at + Vector3(0,.52,side*2.15)
-				var rail := BoxMesh.new()
-				rail.size = Vector3(.13,1.0,.13)
-				var holder := MeshInstance3D.new()
-				holder.mesh = rail
-				holder.material_override = m
-				holder.position = foot
-				add_child(holder)
-				solid_box(foot,rail.size)
-	# Holzklötze am Rand des Wurzelwegs: gut sichtbar und echte Kollisionskörper.
-	for j in 5:
-		var at := safe_ground(Vector3(-5.0+j*.85,0,-49.0-j*.7),.12)
-		var size := Vector3(.85,.24,.31)
-		var mi := MeshInstance3D.new()
-		var mesh := BoxMesh.new()
-		mesh.size = size
-		mi.mesh = mesh
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color("6b4c37")
-		mat.roughness = .95
-		mi.material_override = mat
-		add_child(mi)
-		mi.position = at
-		solid_box(at,size)
+	for z in Gelaende.CROSSINGS:
+		_bridge(z, 2.12 if z == -63.0 else 2.52)
+	_haunt_front()
+
+
+func _timber(p: Vector3, size: Vector3, tint: Color, solid := false, glow := false) -> MeshInstance3D:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.position = p
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = tint
+	if glow:
+		mat.emission_enabled = true
+		mat.emission = tint
+		mat.emission_energy_multiplier = 2.1
+	mi.material_override = mat
+	add_child(mi)
+	if solid:
+		solid_box(p,size)
+	return mi
+
+
+func _bridge(z: float, half: float) -> void:
+	var x := Gelaende.creek_x(z)
+	var wood := Color("75452f")
+	for i in 26:
+		_timber(Vector3(x-6.25+i*.5,-.05,z),Vector3(.485,.15,half*2),wood.lightened(.05*(i%3)))
+	for side in [-1,1]:
+		var edge: float = z+half*side
+		_timber(Vector3(x,.57,edge),Vector3(13,1.14,.11),Color("452b20"),true).visible = false
+		for h in [.18,.64,1.1]:
+			_timber(Vector3(x,h,edge),Vector3(13,.11,.14),wood)
+		for j in 7:
+			var at := Vector3(x-6.36+j*2.12,0,edge)
+			_timber(at+Vector3.UP*.47,Vector3(.19,1.59,.19),wood)
+			if j%3 == 0:
+				_timber(at+Vector3.UP*1.32,Vector3(.17,.18,.17),Color("ffb561"),false,true)
+				_dyn_omni(at+Vector3.UP*1.65,Color("ffc382"),1.35,5.6)
+
+
+func _haunt_front() -> void:
+	# Südgiebel mit beleuchtetem, gezacktem Geisterfries. Die beiden Seitentüren bleiben frei.
+	_timber(Vector3(-55,4.27,-62.76),Vector3(19.95,3.98,.16),Color("321e42"))
+	for s in [-1,1]:
+		var x: float = -55+s*7.35
+		for i in 17:
+			var dx := (i-8)*.21
+			var h := 1.4+sqrt(maxf(0,2.9-dx*dx))
+			var bottom := .28*cos(dx*7)
+			_timber(Vector3(x+dx,2.75+(h+bottom)*.5,-62.64),Vector3(.22,h-bottom,.08),Color("9dd5b8"))
+		for dx in [-.63,.63]:
+			_timber(Vector3(x+dx,4.85,-62.54),Vector3(.39,.54,.15),Color("180e25")).rotation.z=dx*.55
+			_timber(Vector3(x+dx,4.78,-62.44),Vector3(.13,.21,.08),Color("ff4a24"),false,true)
+		_timber(Vector3(x,3.9,-62.57),Vector3(.43,.64,.14),Color("180e25"))
+		_dyn_omni(Vector3(x,4,-60.9),Color("7cffe1"),1.4,5.4)
+	for h in [2.4,6.12]:
+		_timber(Vector3(-55,h,-62.61),Vector3(20,.16,.17),Color("b33042"))
+		for i in 32:
+			_timber(Vector3(-64.6+.62*i,h,-62.44),Vector3(.1,.11,.12),Color("ffac51"),false,true)
+	var sign := label("GEISTERBAHN",1.33,Color("ffd6a2"))
+	sign.position=Vector3(-55,4.79,-62.47)
+	var arrow := label("EINGANG    →",.55,Color("9affe1"))
+	arrow.position=Vector3(-55,3.48,-62.47)
+	_dyn_omni(Vector3(-55,5,-60),Color("ff7858"),2.4,7.0)
 
 
 func label(text: String, size: float, color: Color, parent: Node3D = self) -> Label3D:

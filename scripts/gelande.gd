@@ -4,18 +4,27 @@ extends Node3D
 const BOUNDS := Rect2(-81,-94,176,121)
 const GRID := Rect2(-85,-98,184,129)
 const ROUTES := [
-	[Vector2(-49,25),Vector2(-39,12),Vector2(-35,-16),Vector2(-28,-28),Vector2(-12,-32),Vector2(7,-32)],
-	[Vector2(7,-32),Vector2(20,-47),Vector2(36,-58),Vector2(60,-55),Vector2(73,-45),Vector2(73,-24),Vector2(65,-13),Vector2(40,-5),Vector2(19,-9),Vector2(7,-22),Vector2(7,-32)],
-	[Vector2(7,-32),Vector2(-4,-49),Vector2(-19,-62),Vector2(-29,-64),Vector2(-42,-60),Vector2(-55,-59),Vector2(-60,-43),Vector2(-45,-26),Vector2(-35,-16)],
+	[Vector2(-49,25),Vector2(-45,16),Vector2(-38,11),Vector2(-37,-16),Vector2(-30,-32),Vector2(-12,-32),Vector2(7,-32)],
+	[Vector2(7,-32),Vector2(16,-38),Vector2(21,-48),Vector2(30,-51),Vector2(37,-45),Vector2(52,-44),Vector2(67,-45),Vector2(75,-39),Vector2(73,-24),Vector2(65,-13),Vector2(40,-5),Vector2(19,-9),Vector2(2,-23),Vector2(1,-32),Vector2(7,-32)],
+	[Vector2(7,-32),Vector2(-3,-32),Vector2(-6,-49),Vector2(-14,-63),Vector2(-32,-63),Vector2(-42,-60),Vector2(-55,-59),Vector2(-60,-43),Vector2(-45,-26),Vector2(-37,-16)],
 	[Vector2(65,-13),Vector2(64,-3),Vector2(63,-1)],
-	[Vector2(-35,-16),Vector2(-36,4),Vector2(-41,12)]
+	[Vector2(-37,-16),Vector2(-36,4),Vector2(-41,12)]
 ]
 const PATHS := [
-	[Vector2(-46,-4),Vector2(-32,-7),Vector2(-20,-8),Vector2(-6,-18),Vector2(7,-32)],
-	[Vector2(7,-32),Vector2(14,-48),Vector2(30,-66),Vector2(43,-75)],
+	[Vector2(-46,-4),Vector2(-29,-10),Vector2(-9,-10),Vector2(-4,-21),Vector2(-2,-32),Vector2(7,-32)],
+	[Vector2(15,-38),Vector2(15,-50),Vector2(24,-66),Vector2(32,-69),Vector2(42,-67)],
 	[Vector2(7,-24),Vector2(30,-20),Vector2(47,-13),Vector2(62,-5)],
 	[Vector2(-55,-28),Vector2(-54,-44),Vector2(-53,-60)]
 ]
+const CROSSINGS := [-10.0,-32.0,-63.0]
+const WATER := -1.02
+
+
+static func bank(z: float) -> float:
+	var dist := minf(absf(z+10),minf(absf(z+32),absf(z+63)))
+	return smoothstep(2.6,7.8,dist)
+
+
 const HAZARDS := [
 	[Vector2(-24,-63),"WACKELBRÜCKE","bridge"],
 	[Vector2(-5,-48),"WURZELWEG","roots"],
@@ -47,12 +56,12 @@ static func raw_height(x: float, z: float) -> float:
 	# Der Hauptplatz und Betriebshof bleiben eben, damit das aktuelle Spiel funktioniert.
 	var flat := maxf(_terrace(p,Rect2(-78,-24,53,50),6.0),_terrace(p,Rect2(-3,-42,20,20),9.0))
 	h = lerpf(h,0.0,flat)
-	var crossing := minf(smoothstep(3.0,7.0,absf(z+32.0)),smoothstep(3.0,7.0,absf(z+63.0)))
-	var creek := (1.0-smoothstep(2.4,6.6,absf(x-creek_x(z))))*crossing
-	h -= creek*2.35
+	var crossing := bank(z)
+	var creek := (1.0-smoothstep(1.45,6.0,absf(x-creek_x(z))))*crossing
+	h -= creek*1.82
 	# Kleine echte Unebenheiten außerhalb der ebenen Attraktionsflächen.
 	var irregular := (1.0-flat)*(1.0-_terrace(p,Rect2(24,-87,60,40),6.0))*(1.0-_terrace(p,Rect2(-68,-84,29,25),3.0))*(1.0-_terrace(p,Rect2(44,-10,38,25),4.0))
-	h += sin(x*.24)*cos(z*.18)*.23*irregular
+	h += sin(x*.24)*cos(z*.18)*.23*irregular*crossing
 	# Der Zaun steht vollständig auf Bodenhöhe 0.
 	var edge := minf(minf(x-BOUNDS.position.x,BOUNDS.end.x-x), minf(z-BOUNDS.position.y,BOUNDS.end.y-z))
 	return h*smoothstep(0.0,5.0,edge)
@@ -119,6 +128,7 @@ func build() -> void:
 	mi.mesh = ground_mesh
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
 	mat.roughness = .97
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mi.material_override = mat
@@ -173,6 +183,7 @@ func _road_mesh(path: PackedVector2Array, half: float, col: Color) -> void:
 	m.mesh = st.commit()
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
 	mat.roughness = .87
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.material_override = mat
@@ -186,11 +197,11 @@ func _water() -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 	for z in range(-93,27):
 		var x := creek_x(z)
-		var flat := minf(smoothstep(3.0,7.0,absf(z+32.0)),smoothstep(3.0,7.0,absf(z+63.0)))
+		var flat := bank(z)
 		for i in [-1,1]:
-			var q: float = x+2.35*i*flat
+			var q: float = x+5.0*i
 			st.set_normal(Vector3.UP)
-			st.add_vertex(Vector3(q,-1.45,z))
+			st.add_vertex(Vector3(q,WATER,z))
 	var water := MeshInstance3D.new()
 	water.mesh = st.commit()
 	var m := StandardMaterial3D.new()
@@ -207,7 +218,7 @@ func _depot() -> void:
 	# Ein sichtbarer Cart-Pool; fahrbare Fahrzeuge werden im nächsten Teilschritt ergänzt.
 	_box(Vector3(7,.05,-32),Vector3(17,.08,15),Color("404c48"))
 	for i in 3:
-		var at := Vector3(1.0+i*4.5,.07,-27.5)
+		var at := Vector3(1.0+i*4.5,.10,-27.5)
 		_box(at,Vector3(3.6,.03,.11),Color("d4b452"))
 		_box(at+Vector3(0,0,-4),Vector3(3.6,.03,.11),Color("d4b452"))
 

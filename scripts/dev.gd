@@ -60,6 +60,8 @@ func _ready() -> void:
 			await _fig_shots(a.trim_prefix("fig-bilder="))
 		elif a == "parktest":
 			await _parktest()
+		elif a == "routentest":
+			await _routes()
 		elif a == "maptest":
 			await _maptest()
 		elif a == "carttest":
@@ -1236,3 +1238,85 @@ func _netjoin() -> void:
 		await wait(0.06)
 	await wait(0.5)
 	finished += 1
+
+
+# Jeder Abschnitt startet mit definiertem Stand. Danach nur Eingaben, keine Positionskorrekturen.
+func _travel(path: PackedVector2Array, driving: bool, haul := false) -> bool:
+	var me: Player = game.me()
+	var cart = game.carts[0]
+	var body: CharacterBody3D = cart if driving else me
+	var dir := path[1]-path[0]
+	var yaw := atan2(-dir.x,-dir.y)
+	var start: Vector3 = game.world.safe_ground(Vector3(path[0].x,0,path[0].y),.38)
+	game.time_left = game.DAY_TIME
+	if driving:
+		cart.reset()
+		cart.position=start
+		cart.heading=yaw
+		cart.rotation.y=yaw
+		me.place(cart.exit_pos(1),yaw)
+		game.ask("req_cart_enter",[0])
+	else:
+		me.place(start,yaw)
+	await wait(.25)
+	var guest: Actor = game.actors[0]
+	if haul:
+		guest.arrive(me.global_position)
+		guest.limp(Vector3.ZERO,true)
+		guest.ko=true
+		game.ask("req_grab",[guest.code()])
+	if not driving:
+		Input.action_press("forward")
+	var k := 1
+	var stalled := 0
+	var ok := false
+	for frame in 7200:
+		var p := Vector2(body.position.x,body.position.z)
+		var prev := k
+		while k < path.size()-1 and path[k].distance_to(p)<(3.1 if driving else 1.1):
+			k+=1
+		stalled = stalled+1 if prev==k else 0
+		if body.position.y<game.world.ground_height(p.x,p.y)-.35 or stalled>360 or (haul and game.held(1)!=guest.code()):
+			break
+		if k==path.size()-1 and p.distance_to(path[k])<.95:
+			ok=true
+			break
+		dir=path[k]-p
+		yaw=atan2(-dir.x,-dir.y)
+		if driving:
+			var turn := wrapf(cart.heading-yaw,-PI,PI)
+			game.ask("req_cart_drive",[0,Vector2(clampf(turn*2.7,-1,1),-.42),false])
+		else:
+			me.yaw=yaw
+		await get_tree().physics_frame
+	if not ok:
+		print("Abbruch ",body.position," → ",path[k]," k=",k," / ",path.size()," Griff ",game.held(1)," Boden ",game.world.ground_height(body.position.x,body.position.z))
+	if driving:
+		cart.speed=0
+		game.ask("req_cart_leave",[])
+	else:
+		Input.action_release("forward")
+	if haul:
+		game.ask("req_drop",[Vector3.ZERO])
+		guest.gone()
+	await get_tree().physics_frame
+	return ok
+
+
+func _routes() -> void:
+	game.quiet = true
+	game.start_solo("Strecke")
+	await wait(.45)
+	var terrain = game.world.gelaende
+	for i in terrain.routes.size():
+		check("Solo-Cart Straße %d"%i, await _travel(terrain.routes[i],true))
+	for i in terrain.PATHS.size():
+		check("Fußweg %d"%i, await _travel(terrain._smooth(terrain.PATHS[i]),false))
+	for z in [-78,-49,-20,7]:
+		var x: float = terrain.creek_x(z)
+		for side in [-1,1]:
+			var path = terrain._smooth([Vector2(x,z),Vector2(x+7*side,z)])
+			check("Cart vom Bach %d / %d"%[z,side],await _travel(path,true))
+			game.carts[0].reset()
+			check("Gast vom Bach %d / %d"%[z,side],await _travel(path,false,true))
+	finished+=1
