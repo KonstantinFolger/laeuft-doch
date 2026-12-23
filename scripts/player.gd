@@ -36,6 +36,10 @@ var _lamp: SpotLight3D
 var _wrench: Node3D
 var _grip_l: Node3D
 var _grip_r: Node3D
+var _carried_preview: Node3D
+var _carried_water: MeshInstance3D
+var _carried_code := 0
+var _masked_meshes := {}
 const HAND_STIL := preload("res://assets/models/kirmes/hand_schluessel.glb")
 const GRIFF_STIL := preload("res://assets/models/kirmes/hand_griff.glb")
 var _name_tag: Label3D
@@ -71,7 +75,10 @@ func setup(g: Node, peer: int, me: bool, display_name: String) -> void:
 	floor_snap_length = 0.3
 	_fig = Figure.new()
 	add_child(_fig)
-	_fig.setup(g.world)
+	_fig.setup(g.world, {}, "aushilfe")
+	var ids: Array = g.names.keys()
+	ids.sort()
+	_fig.set_worker_slot(maxi(ids.find(id),0))
 	_lamp = SpotLight3D.new()
 	_lamp.light_color = Color(1.0, 0.96, 0.88)
 	_lamp.light_energy = 4.6
@@ -94,6 +101,7 @@ func setup(g: Node, peer: int, me: bool, display_name: String) -> void:
 		_lamp.shadow_bias = 0.06
 		_wrench = g.world.style_model(HAND_STIL)
 		cam.add_child(_wrench)
+		_wrench.scale = Vector3.ONE * .71
 		_grip_r = g.world.style_model(GRIFF_STIL)
 		_grip_l = g.world.style_model(GRIFF_STIL)
 		cam.add_child(_grip_r)
@@ -539,6 +547,10 @@ func _work(delta: float, seconds: float) -> bool:
 func _process(delta: float) -> void:
 	if game == null:
 		return
+	var crew: Array = game.names.keys()
+	crew.sort()
+	_fig.set_worker_slot(maxi(crew.find(id),0))
+	_fig.face = Figure.Face.KO if ko_t > 0.0 else (Figure.Face.FEAR if state == RAG or (state == SEAT and game.car.omega > 1.2) else Figure.Face.NORMAL)
 	if is_me:
 		_camera(delta)
 	else:
@@ -586,10 +598,11 @@ func _camera(delta: float) -> void:
 	_wrench.visible = (state == WALK and game.held(id) == 0) or state == HANG
 	var w := sin(Time.get_ticks_msec() * 0.013) * 0.5 if working else 0.0
 	_wrench.rotation = Vector3(0.35, PI / 2 + 0.35, 0.2 + w * 0.6)
-	_wrench.position = Vector3(.17 - absf(w)*.1,-.15+sin(_phase*.5)*.008,-.60)
+	_wrench.position = Vector3(.27 - absf(w)*.1,-.23+sin(_phase*.5)*.008,-.63)
 	# Die getragenen Gegenstände sind echte Weltobjekte; die Hände dazu sind nur
 	# im lokalen Kameralayer sichtbar und erscheinen nie doppelt im Spiegel.
 	var carrying: bool = state == WALK and game.held(id) != 0
+	_preview_carried(game.held(id) if carrying else 0)
 	_grip_l.visible = carrying
 	_grip_r.visible = carrying
 	if carrying:
@@ -617,6 +630,56 @@ func net_state(pos: Vector3, qt: Quaternion, p: float, speed: float, flags: int)
 		_drop_doll()
 		state = WALK
 		global_transform = Transform3D(Basis(qt), pos)
+
+
+func _exit_tree() -> void:
+	for mi in _masked_meshes:
+		if is_instance_valid(mi):
+			mi.layers = _masked_meshes[mi]
+	_masked_meshes.clear()
+
+
+# Eine lokale Ego-Darstellung desselben Prop-Modells. Das Physikobjekt selbst
+# verschwindet nur aus dieser Hauptkamera, nicht aus Welt oder Spiegel.
+func _preview_carried(code: int) -> void:
+	if code != _carried_code:
+		for mi in _masked_meshes:
+			if is_instance_valid(mi):
+				mi.layers = _masked_meshes[mi]
+		_masked_meshes.clear()
+		if is_instance_valid(_carried_preview):
+			_carried_preview.queue_free()
+		_carried_preview = null
+		_carried_water = null
+		_carried_code = code
+		if code <= -101:
+			var p = game.prop(code)
+			if p:
+				# Eigene Kollision, Lage und Übertragung bleiben völlig unverändert.
+				_carried_preview = Node3D.new()
+				cam.add_child(_carried_preview)
+				for child in p.get_children():
+					if child is Node3D and not child is CollisionShape3D:
+						var copy := child.duplicate() as Node3D
+						_carried_preview.add_child(copy)
+						if child == p.water:
+							_carried_water = copy as MeshInstance3D
+				for mi: MeshInstance3D in p.find_children("*","MeshInstance3D",true,false):
+					_masked_meshes[mi] = mi.layers
+					mi.layers = LAYER_MIRROR
+				for mi: MeshInstance3D in _carried_preview.find_children("*","MeshInstance3D",true,false):
+					mi.layers = LAYER_HAND
+					mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				if p.kind == "bucket":
+					_carried_preview.position = Vector3(0,-.39,-.75)
+				elif p.kind == "barrow":
+					_carried_preview.position = Vector3(0,-.65,-1.03)
+					_carried_preview.scale = Vector3.ONE*.78
+				else:
+					_carried_preview.position = Vector3(0,-.38,-.88)
+					_carried_preview.scale = Vector3.ONE*.80
+	if _carried_water:
+		_carried_water.visible = game.bucket_full
 
 
 func _remote(delta: float) -> void:

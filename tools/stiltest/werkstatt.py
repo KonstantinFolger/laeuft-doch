@@ -40,6 +40,7 @@ M = I
 VERTS, FACES, MATS, SMOOTH = [], [], [], []
 VERTEX_BONES = []
 BONE = "torso"
+FACE_POINTS = {}
 
 
 @contextmanager
@@ -253,6 +254,7 @@ def star(mat, p, r, n=5, inside=.47, depth=.022):
 def start():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     MATERIAL.clear()
+    FACE_POINTS.clear()
 
 
 def finish(name):

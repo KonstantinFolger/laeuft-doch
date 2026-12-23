@@ -3,22 +3,25 @@ extends Node3D
 
 enum Pose { WALK, SIT, FLY, WORK, STIFF, LIMP, CHEER, HANDS_UP, SLUMP, CARRY }
 
-const OMA_RIG := preload("res://assets/models/figuren/oma_rig.glb")
-# Pro Figurtyp: Körpermitte, Gelenk, Kapselradius/-höhe, Masse, Schwenkbereich, Elternkörper.
-# Werte im Figurenraum (-Z nach vorne). Die Gesamtmasse bleibt wie beim bisherigen Gast.
-const OMA_BODY := {
-	"torso": [Vector3(0, .93, -.025), Vector3.ZERO, .215, .53, 32.0, 0.0, ""],
-	"head": [Vector3(0, 1.37, -.08), Vector3(0, 1.106, -.061), .19, .45, 5.0, .65, "torso"],
-	"arm_l": [Vector3(-.267, .883, -.012), Vector3(-.198, .98, -.012), .087, .29, 2.4, 1.35, "torso"],
-	"forearm_l": [Vector3(-.35, .675, -.025), Vector3(-.337, .786, -.012), .076, .29, 1.6, .95, "arm_l"],
-	"leg_l": [Vector3(-.115, .585, .007), Vector3(-.115, .74, 0), .079, .35, 5.0, 1.0, "torso"],
-	"shin_l": [Vector3(-.115, .28, .008), Vector3(-.115, .43, .015), .076, .37, 4.0, .85, "leg_l"],
-	"arm_r": [Vector3(.267, .883, -.012), Vector3(.198, .98, -.012), .087, .29, 2.4, 1.35, "torso"],
-	"forearm_r": [Vector3(.35, .675, -.025), Vector3(.337, .786, -.012), .076, .29, 1.6, .95, "arm_r"],
-	"leg_r": [Vector3(.115, .585, .007), Vector3(.115, .74, 0), .079, .35, 5.0, 1.0, "torso"],
-	"shin_r": [Vector3(.115, .28, .008), Vector3(.115, .43, .015), .076, .37, 4.0, .85, "leg_r"],
+enum Face { NORMAL, FEAR, SICK, ANGRY, KO }
+const GUEST_TYPES := ["oma", "kraft", "tourist", "anzug", "metaller", "junggeselle", "riesin", "maskottchen"]
+const MODELS := {
+	"oma": preload("res://assets/models/figuren/oma_rig.glb"),
+	"kraft": preload("res://assets/models/figuren/kraft_rig.glb"),
+	"tourist": preload("res://assets/models/figuren/tourist_rig.glb"),
+	"anzug": preload("res://assets/models/figuren/anzug_rig.glb"),
+	"metaller": preload("res://assets/models/figuren/metaller_rig.glb"),
+	"junggeselle": preload("res://assets/models/figuren/junggeselle_rig.glb"),
+	"riesin": preload("res://assets/models/figuren/riesin_rig.glb"),
+	"maskottchen": preload("res://assets/models/figuren/maskottchen_rig.glb"),
+	"aushilfe": preload("res://assets/models/figuren/aushilfe_rig.glb"),
 }
-
+static var _profiles: Dictionary = {}
+var face := Face.NORMAL
+var _worker_slot := -1
+var _hip := .74
+var _physical: Dictionary = {}
+var figure_height := 1.7
 var kind := "aushilfe"
 var _rig: Skeleton3D
 var _rig_parts := {}
@@ -37,53 +40,99 @@ var _model: Node3D
 var _phase := randf() * TAU
 
 
-func setup(world: Node, tint: Dictionary = {}, art := "aushilfe") -> void:
-	kind = art
-	if kind == "oma":
-		_setup_oma()
-		return
-	_model = world.load_model("inspector", true)
-	add_child(_model)
-	_model.rotation.y = PI / 2
-	for n in ["torso", "head", "arm_l", "arm_r", "leg_l", "leg_r"]:
-		_parts[n] = _model.find_child(n, true, false)
-		_rest[n] = _parts[n].transform
-	if tint.is_empty():
-		return
-	for mi: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
-		for i in mi.mesh.get_surface_count():
-			var src := mi.mesh.surface_get_material(i)
-			if src and tint.has(src.resource_name):
-				var m := StandardMaterial3D.new()
-				m.albedo_color = tint[src.resource_name]
-				m.roughness = 0.8
-				mi.set_surface_override_material(i, m)
-
-
-func _setup_oma() -> void:
-	_model = OMA_RIG.instantiate()
+func setup(_world: Node, _tint: Dictionary = {}, art := "aushilfe") -> void:
+	kind = art if MODELS.has(art) else "aushilfe"
+	if _profiles.is_empty():
+		_profiles = JSON.parse_string(FileAccess.get_file_as_string("res://assets/models/figuren/rig_profile.json"))
+	var profile: Dictionary = _profiles[kind]
+	_hip = float(profile["hip"])
+	figure_height = float(profile["height"])
+	for n in profile["parts"]:
+		var d: Array = profile["parts"][n].duplicate()
+		d[0] = Vector3(d[0][0],d[0][1],d[0][2])
+		d[1] = Vector3(d[1][0],d[1][1],d[1][2])
+		_physical[n] = d
+	_model = MODELS[kind].instantiate()
 	add_child(_model)
 	_model.rotation.y = PI
 	_rig = _model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
-	# Bis Etappe 2 weiterhin die vorhandenen dynamischen Lichtquellen benutzen.
-	# Großzügige Bounds für erhobene Arme und die Fallpose verhindern falsches Culling.
 	for mi: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
 		mi.layers = 2
-		mi.custom_aabb = AABB(Vector3(-1.3, -.4, -1.2), Vector3(2.6, 2.9, 2.4))
+		mi.custom_aabb = AABB(Vector3(-1.6,-.6,-1.5),Vector3(3.2,3.8,3.0))
 	for i in _rig.get_bone_count():
 		var n := _rig.get_bone_name(i)
-		var world_rest: Transform3D = _rig.global_transform * _rig.get_bone_global_rest(i)
-		var local_rest := global_transform.affine_inverse() * world_rest
+		var local_rest := global_transform.affine_inverse() * _rig.global_transform * _rig.get_bone_global_rest(i)
 		_rig_parts[n] = i
 		_rig_rest[n] = local_rest
 		_rig_rest_rot[n] = _rig.get_bone_rest(i).basis.get_rotation_quaternion()
 		_rig_axis[n] = local_rest.basis.inverse() * Vector3.RIGHT
-	# Die Abmessungen sind für jede Instanz gleich, Farben stecken in den Vertexfarben.
-	# Keine zusätzlichen Daten über das Netz.
 
 
 func ragdoll_profile() -> Dictionary:
-	return OMA_BODY if kind == "oma" else {}
+	return _physical
+
+
+func guest_variant(index: int) -> void:
+	# Je Typ bleiben Körper und Accessoire klar erkennbar, kleine Farbakzente
+	# werden auf jedem PC identisch aus dem Index gewählt.
+	var palette := [Color.WHITE, Color(1.0,.83,.88), Color(.82,1.,1.), Color(1.,.92,.76)]
+	var tint: Color = palette[int(index / GUEST_TYPES.size()) % palette.size()]
+	for mi: MeshInstance3D in _model.find_children("*","MeshInstance3D",true,false):
+		for i in mi.mesh.get_surface_count():
+			var base := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if base and (base.resource_name.ends_with("_Textil") or base.resource_name.ends_with("_Satin")):
+				var mat := base.duplicate() as StandardMaterial3D
+				mat.albedo_color = tint
+				mi.set_surface_override_material(i,mat)
+
+
+func set_worker_slot(slot: int) -> void:
+	if kind != "aushilfe" or slot == _worker_slot:
+		return
+	_worker_slot = slot
+	var palette := [Color("e3ee31"),Color("ff7b32"),Color("40d4ef"),Color("ff679d")]
+	for mi: MeshInstance3D in _model.find_children("*","MeshInstance3D",true,false):
+		for i in mi.mesh.get_surface_count():
+			var base := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if base and (base.resource_name.ends_with("_Weste") or base.resource_name.ends_with("_Helm")):
+				var mat := base.duplicate() as StandardMaterial3D
+				mat.albedo_color = palette[posmod(slot,4)]
+				mi.set_surface_override_material(i,mat)
+
+
+func _animate_face(delta: float) -> void:
+	var t := Time.get_ticks_msec()*.001 + _phase
+	var blink := fposmod(t,4.7) > 4.55
+	var eyes := 1.0
+	var mouth := .43
+	var tilt := 0.0
+	match face:
+		Face.FEAR:
+			eyes = 1.20
+			mouth = 1.65
+		Face.SICK:
+			eyes = .42
+			mouth = 1.10
+			tilt = .13
+		Face.ANGRY:
+			eyes = .56
+			mouth = .62
+			tilt = .22
+		Face.KO:
+			eyes = .055
+			mouth = .31
+	var k := minf(1.,delta*15.)
+	for n in ["eye_l","eye_r","mouth"]:
+		if not _rig_parts.has(n): continue
+		var i: int = _rig_parts[n]
+		var sy: float = mouth if n == "mouth" else (.06 if blink and face == Face.NORMAL else eyes)
+		var target := Vector3(1.,sy,1.)
+		_rig.set_bone_pose_scale(i, _rig.get_bone_pose_scale(i).lerp(target,k))
+		var base: Quaternion = _rig_rest_rot[n]
+		var rest_xf: Transform3D = _rig_rest[n]
+		var axis := rest_xf.basis.inverse()*Vector3.FORWARD
+		var a := tilt if n == "eye_l" else -tilt if n == "eye_r" else 0.
+		_rig.set_bone_pose_rotation(i,_rig.get_bone_pose_rotation(i).slerp(base*Quaternion(axis.normalized(),a),k))
 
 
 func prepare_ragdoll() -> void:
@@ -116,7 +165,7 @@ func _animate_rig(ll: float, lr: float, al: float, ar: float, hd: float, tm: flo
 			el = .55 if scream else .24
 			er = .55 if scream else .22
 			lean = -.03 if pose == Pose.SIT else .23
-			seat_offset = 1.0 / maxf(scale.y, .01) - .74
+			seat_offset = 1.0 / maxf(scale.y, .01) - _hip
 		Pose.FLY:
 			kl = -.55
 			kr = -.28
@@ -149,6 +198,13 @@ func _animate_rig(ll: float, lr: float, al: float, ar: float, hd: float, tm: flo
 			kr = 0.0
 			el = 0.0
 			er = 0.0
+	# Die beiden Fotomodelle bringen ihre ursprüngliche Handhaltung mit.
+	# Beim Laufen werden die vorgebeugten Unterarme zurückgenommen.
+	if kind == "kraft":
+		el -= 1.15
+	elif kind == "tourist":
+		el -= .65
+		er -= .65
 	_model.position.y = lerpf(_model.position.y, seat_offset, k)
 	_bone_turn("torso", lean, k)
 	_bone_turn("leg_l", ll, k)
@@ -171,35 +227,22 @@ func set_layers(mask: int, shadow := true) -> void:
 
 ## Ragdoll vorbei: Teile zurueck an ihre Gelenke
 func rest() -> void:
-	if _rig:
-		prepare_ragdoll()
-		return
-	for n in _parts:
-		_parts[n].transform = _rest[n]
+	prepare_ragdoll()
 
 
-## Lage eines Teils vom Ragdoll; xf ist die Figur, als stuende sie mit diesem Teil richtig
 func pose_part(n: String, xf: Transform3D) -> void:
-	if _rig:
-		var i: int = _rig_parts[n]
-		var rest_xf: Transform3D = _rig_rest[n]
-		_rig.set_bone_global_pose(i, _rig.global_transform.affine_inverse() * xf * rest_xf)
-		_rig.force_update_all_bone_transforms()
-		return
-	_parts[n].global_transform = xf * Transform3D(Basis(Vector3.UP, PI / 2), Vector3.ZERO) * _rel(n)
-
-
-func _rel(n: String) -> Transform3D:
-	var x: Transform3D = _rest[n]
-	var q: Node = _parts[n].get_parent()
-	while q != _model:
-		x = q.transform * x
-		q = q.get_parent()
-	return x
+	var i: int = _rig_parts[n]
+	var rest_xf: Transform3D = _rig_rest[n]
+	_rig.set_bone_global_pose(i, _rig.global_transform.affine_inverse() * xf * rest_xf)
+	_rig.force_update_all_bone_transforms()
 
 
 func _process(delta: float) -> void:
-	if doll or not is_visible_in_tree():
+	if not is_visible_in_tree():
+		return
+	if _rig:
+		_animate_face(delta)
+	if doll:
 		return
 	var tm := Time.get_ticks_msec() * 0.001 + _phase * 0.01
 	if speed > 0.3:
@@ -257,16 +300,4 @@ func _process(delta: float) -> void:
 			al = 2.9
 			ar = 2.9
 	var k := minf(1.0, delta * 18.0)
-	if _rig:
-		_animate_rig(ll, lr, al, ar, hd, tm, k)
-		return
-	_model.position.y = -0.28 if pose == Pose.WORK else 0.0
-	_turn("leg_l", ll, k)
-	_turn("leg_r", lr, k)
-	_turn("arm_l", al, k)
-	_turn("arm_r", ar, k)
-	_turn("head", hd, k)
-
-
-func _turn(n: String, a: float, k: float) -> void:
-	_parts[n].rotation.z = lerp_angle(_parts[n].rotation.z, a, k)
+	_animate_rig(ll, lr, al, ar, hd, tm, k)

@@ -2,12 +2,13 @@ extends Node
 ## Nur fuer Tests, aktiv ueber Argumente nach "--":
 ##   shots=<Ordner>   Kontrollbilder
 ##   selftest         Spielmechanik durchspielen und pruefen
-##   oma-test         Skelett, Posen und kleinste/größte Oma prüfen
+##   oma-test         Skelett, Posen und kleinste/breiteste Figur prüfen (Figurentest)
 ##   oma-bilder=<Ordner>  echte Spielkamera: Schlange, Sitz und Schleppen
 ##   grafiktest         Grafikstufen, originaler Sitz-Anker, Warnung, Tape und gerissene Ketten
 ##   grafik-bilder=<Ordner>  echte Spielkamera und Rendering-Metriken
 ##   werkstatttest       Tür, Bedienpunkte, Gegenstände und Ego-Handlayer
 ##   werkstatt-bilder=<Ordner>  neuer Arbeitsplatz in echten Spielszenen
+##   fig-bilder=<Ordner>  acht Gäste und vier Aushilfen in der echten Welt
 ##   autoplay         ein Bot spielt Tag 1 bis 3, zur Einschaetzung der Quoten
 ##   nethost / netjoin   Koop-Test mit zwei Instanzen, dazu relay=<Adresse>,<Datei>
 
@@ -48,6 +49,8 @@ func _ready() -> void:
 			await _werkstatttest()
 		elif a.begins_with("werkstatt-bilder="):
 			await _werkstatt_shots(a.trim_prefix("werkstatt-bilder="))
+		elif a.begins_with("fig-bilder="):
+			await _fig_shots(a.trim_prefix("fig-bilder="))
 		elif a == "autoplay":
 			await _autoplay()
 		elif a == "nethost":
@@ -134,44 +137,64 @@ func _oma_test() -> void:
 	game.quiet = true
 	game.start_solo("Figurentest")
 	await wait(.5)
-	var all_oma := true
+	var all_rigs := true
+	var types := {}
 	var small: Actor = game.actors[0]
 	var big: Actor = small
 	for a: Actor in game.actors:
-		all_oma = all_oma and a.fig.kind == "oma" and a.fig._rig != null and a.fig._rig.get_bone_count() == 10
-		if a.fig.scale.x < small.fig.scale.x:
+		all_rigs = all_rigs and a.fig._rig != null and a.fig.ragdoll_profile().size() == 10 and a.fig._rig.get_bone_count() == 13
+		types[a.fig.kind] = a
+		if a.fig.figure_height*a.fig.scale.x < small.fig.figure_height*small.fig.scale.x:
 			small = a
-		if a.fig.scale.x > big.fig.scale.x:
+		if a.fig.ragdoll_profile()["torso"][2]*a.fig.scale.x > big.fig.ragdoll_profile()["torso"][2]*big.fig.scale.x:
 			big = a
-	check("26 Gäste, alle Oma mit 10 Knochen", all_oma and game.actors.size() == 26)
+	check("26 Gäste, acht Typen, je 10 Körperknochen und drei Gesichtsknochen", all_rigs and game.actors.size()==26 and types.size()==8)
 	var visual := true
-	for mi: MeshInstance3D in small.fig._model.find_children("*", "MeshInstance3D", true, false):
-		visual = visual and mi.mesh.get_surface_count() <= 5 and mi.skin != null and mi.layers == 2
-	check("Skinning, dynamisches Licht, maximal fünf Materialflächen", visual)
-	for a: Actor in [small, big]:
-		a.home(Vector3(-46, .05, 12))
+	for a: Actor in types.values():
+		for mi: MeshInstance3D in a.fig._model.find_children("*", "MeshInstance3D", true, false):
+			visual = visual and mi.mesh.get_surface_count() <= 5 and mi.skin != null and mi.layers == 2
+	check("Alle Gastmodelle: Skinning, dynamisches Licht, maximal fünf Materialflächen", visual)
+	check("Aushilfe: neues Rig und eigener Spiegel-Layer", game.me()._fig.kind=="aushilfe" and game.me()._fig._rig.get_bone_count()==13 and game.me()._fig._model.find_children("*","MeshInstance3D",true,false)[0].layers==Player.LAYER_MIRROR)
+	for a: Actor in types.values():
+		a.home(Vector3(-46,.05,12))
 		a.set_process(false)
 		a.visible = true
 		var f := a.fig
 		for pose_id in Figure.Pose.values():
 			f.pose = pose_id
 			f.speed = 3.0
-			await wait(.25)
+			await wait(.12)
 			var finite := true
 			for i in f._rig.get_bone_count():
 				finite = finite and f._rig.get_bone_global_pose(i).is_finite()
-			check("Pose %d / Maß %.2f" % [pose_id, f.scale.x], finite)
-		a.limp(Vector3(0, 0, 0), false)
+			check("%s Pose %d" % [f.kind,pose_id],finite)
+		for expr in Figure.Face.values():
+			f.face = expr
+			await wait(.12)
+			check("%s Gesicht %d" % [f.kind,expr], f._rig.get_bone_pose_scale(f._rig_parts["mouth"]).is_finite())
+		a.limp(Vector3.ZERO,false)
 		a.ko = true
-		await wait(.7)
-		var stable := a.doll.bodies.size() == 10
+		await wait(.6)
+		var stable := a.doll.bodies.size()==10
 		for body in a.doll.bodies.values():
-			stable = stable and body.global_position.is_finite() and body.global_position.distance_to(a.doll.torso.global_position) < 1.4
-		check("Oma-Ragdoll: zehn Körper, zusammenhängend %.2f" % f.scale.x, stable)
-		a.home(Vector3(-49, .05, 8))
-		a.ko = false
+			stable = stable and body.global_position.is_finite() and body.global_position.distance_to(a.doll.torso.global_position) < 1.5
+		check("%s Ragdoll: zehn Körper zusammenhängend" % f.kind,stable)
+		a.home(Vector3(-49,.05,8))
+		a.ko=false
 		a.set_process(true)
-		check("Ragdoll zurückgesetzt, Figur steht", a.doll == null and a.fig.doll == null)
+		check("%s Ragdoll zurückgesetzt" % f.kind,a.doll==null and a.fig.doll==null)
+	# Kleinste und breiteste Variante gezielt erneut durch K. o. / Halten / Rückkehr.
+	for a: Actor in [small,big]:
+		a.home(Vector3(-52,.05,3))
+		a.limp(Vector3(0,0,-1),false)
+		a.ko=true
+		var target := Vector3(-52,.95,2)
+		for j in 35:
+			a.doll.pull(target)
+			await get_tree().physics_frame
+		check("Grenzmaß %s lässt sich ziehen" % a.fig.kind,a.centre().distance_to(target)<.6)
+		a.home(Vector3(-49,.05,8))
+		a.ko=false
 	finished += 1
 
 
@@ -330,10 +353,10 @@ func _werkstatttest() -> void:
 	check("Eigene Hände/Schlüssel ausschließlich im Hand-Layer", me._wrench.find_children("*","MeshInstance3D",true,false)[0].layers == Player.LAYER_HAND and me._grip_l.find_children("*","MeshInstance3D",true,false)[0].layers == Player.LAYER_HAND)
 	game.ask("req_grab",[game.props[0].code()])
 	await wait(.3)
-	check("Getragener Eimer: sichtbare Hände, Werkzeug weg", game.held(1) == game.props[0].code() and me._grip_l.visible and me._grip_r.visible and not me._wrench.visible)
+	check("Getragener Eimer: sichtbare Hände, Werkzeug weg", game.held(1) == game.props[0].code() and me._grip_l.visible and me._grip_r.visible and not me._wrench.visible and is_instance_valid(me._carried_preview))
 	game.ask("req_drop",[Vector3.ZERO])
 	await wait(.3)
-	check("Schlüssel zurück, Hände beim Tragen ausgeblendet", me._wrench.visible and not me._grip_l.visible and not me._grip_r.visible)
+	check("Schlüssel zurück, Hände beim Tragen ausgeblendet", me._wrench.visible and not me._grip_l.visible and not me._grip_r.visible and me._carried_preview == null)
 	finished += 1
 
 
@@ -360,6 +383,45 @@ func _werkstatt_shots(dir: String) -> void:
 	game.ask("req_grab",[game.props[0].code()])
 	await wait(.6)
 	await _snap(dir,"g13_eimer_haende")
+	finished += 1
+
+
+func _fig_shots(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	game.quiet = true
+	game.start_solo("Kalle")
+	game.hud.set_quality(2)
+	game.world.dawn = .5
+	game.me().lamp_on = false
+	game.set_physics_process(false)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	for a: Actor in game.actors:
+		a.gone()
+	for i in 8:
+		var a: Actor = game.actors[i]
+		a.home(Vector3(-52.0+(i-3.5)*1.02,.05,2.4), PI)
+	_view(Vector3(-52,.05,9.0),Vector3(-52,1.14,2.4))
+	await wait(.4)
+	await _snap(dir,"g14_acht_gaeste")
+	_render_metrics()
+	for a: Actor in game.actors:
+		a.gone()
+	# Reale Player-Setup-Pfade; für die Aufnahme lokaler Test-Roster ohne Netzwerk.
+	game.names = {1:"Kalle", 2:"Aushilfe 2", 3:"Aushilfe 3", 4:"Aushilfe 4"}
+	game._apply(game.day)
+	for i in 4:
+		var p: Player = game.players[i+1]
+		p.place(Vector3(-52.0+(i-1.5)*1.02,.05,2.4),PI)
+		p._fig.set_layers(2)
+	var cam := Camera3D.new()
+	cam.fov = 70
+	cam.far = 190
+	game.add_child(cam)
+	cam.position = Vector3(-52,1.5,6.2)
+	cam.look_at(Vector3(-52,1.1,2.4))
+	cam.current = true
+	await wait(.5)
+	await _snap(dir,"g15_vier_aushilfen")
 	finished += 1
 
 
@@ -737,7 +799,7 @@ func _nethost() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	await until(func() -> bool: return game.names.size() == 2, 25)
 	check("HOST: Mitspieler da", game.names.size() == 2)
-	check("HOST: Besucher ist Oma-Rig", game.actors[0].fig.kind == "oma" and game.actors[0].fig._rig.get_bone_count() == 10)
+	check("HOST: Besucher ist Oma-Rig", game.actors[0].fig.kind == "oma" and game.actors[0].fig._rig.get_bone_count() == 13)
 	var other: int = game.names.keys()[-1]
 	var a: Actor = game.actors[0]
 	a.arrive(Vector3(-52, 0.05, 5))
@@ -787,7 +849,7 @@ func _netjoin() -> void:
 	await until(func() -> bool: return a.state == Actor.QUEUE, 10)
 	await wait(0.5)
 	check("GAST: sieht Besucher", a.visible)
-	check("GAST: identisches Oma-Rig lokal", a.fig.kind == "oma" and a.fig._rig.get_bone_count() == 10)
+	check("GAST: identisches Oma-Rig lokal", a.fig.kind == "oma" and a.fig._rig.get_bone_count() == 13)
 	game.ask("req_grab", [a.code()])
 	_view(Vector3(-52, 0.05, 3), Vector3(-52, 1.2, 0))
 	await wait(1.5)

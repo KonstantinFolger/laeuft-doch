@@ -1256,6 +1256,19 @@ func fx(kind: String, pos: Vector3, k: int) -> void:
 			sfx.at("splash", pos, 2.0, 1.0, 35.0)
 			_droplets(pos)
 		"puke":
+			# Lokaler Ausdruck aus dem vorhandenen Effekt und Sitzstatus, kein zusätzliches Netzwerkfeld.
+			var naechster: Actor
+			var dist := INF
+			for gast: Actor in actors:
+				if gast.state != Actor.RIDE:
+					continue
+				var q := car.seat_pos(gast.link)
+				var d := Vector2(q.x-pos.x,q.z-pos.z).length_squared()
+				if d < dist:
+					naechster = gast
+					dist = d
+			if naechster and dist < 6.25:
+				naechster.sick_t = 3.2
 			sfx.at("vomit", pos + Vector3.UP * 2.0, 3.0, randf_range(0.85, 1.2), 40.0)
 			_puddle(pos)
 		_:

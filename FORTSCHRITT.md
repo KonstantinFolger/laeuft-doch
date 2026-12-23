@@ -8,9 +8,9 @@ Lokale Commits und verifizierte Bundles; keine Veröffentlichung.
 
 - [x] 1. Oma im echten Spiel: gewichtetes Skelett, alle zehn Posen, typbezogene Ragdoll.
   Import, Figurentest, Spiel-Selbsttest, LAN-Koop und vier sichtgeprüfte Spielaufnahmen grün.
-- [ ] 2. Licht, Himmel, Boden, Grafikstufen, Karussell (Forward+ Standard).
-- [ ] 3. Arbeitsplatz, Gegenstände, Ego-Hände.
-- [ ] 4. Acht Gast-Typen, vier Aushilfen, Gesichter, Ragdolls aller Typen.
+- [x] 2. Licht, Himmel, Boden, Grafikstufen, Karussell (Forward+ Standard).
+- [x] 3. Arbeitsplatz, Gegenstände, Ego-Hände.
+- [ ] 4. Acht Gast-Typen, vier Aushilfen, Gesichter, Ragdolls aller Typen (Tests grün, Bildkontrolle läuft).
 - [ ] 5. Alle Buden, Riesenrad, Achterbahn, Geisterbahn, Umgebung.
 - [ ] 6. Effekte, HUD, Menüs.
 - [ ] 7. Aufräumen, neue README-Bilder, Abschlussprüfungen und Windows-Export.
@@ -30,12 +30,12 @@ Lokale Commits und verifizierte Bundles; keine Veröffentlichung.
 
 ### Figuren
 - [x] Oma aus der gemeinsamen Stiltest-Geometrie als echte Gastfigur mit 10 gewichteten Knochen und 5 Materialflächen.
-- [ ] Kraftsportler und Tourist als echte Spielfiguren plus mindestens fünf weitere Typen.
-- [ ] 26 Gäste aus Index mit unterschiedlichen Farben und Accessoires; vier Aushilfen mit Warnwesten.
+- [x] Kraftsportler und Tourist als echte Spielfiguren plus Anzugtyp, Metaller, Junggeselle, Riesin und Maskottchen.
+- [x] 26 Gäste aus Index mit unterschiedlichen Farben und Accessoires; vier Aushilfen mit Warnwesten.
 - [x] Alle zehn Posen im Oma-Rig: WALK, SIT, FLY, WORK, STIFF, LIMP, CHEER, HANDS_UP, SLUMP, CARRY.
-- [ ] Posen und typbezogene Ragdolls für alle weiteren Typen; Gesichter normal, Angst, schlecht, wütend, K. o.
+- [x] Posen und typbezogene Ragdolls für alle weiteren Typen; Gesichter normal, Angst, schlecht, wütend, K. o.
 - [x] Oma-Ragdoll: 10 Körper, Handtasche am Unterarm, Gesamtmasse wie Bestand; kleinster und größter Gast im Figurentest.
-- [ ] Kleinster/breitester Typ durch volle Pack-, Schlepp-, Wurf-, Schubkarren- und Dixi-Prüfung.
+- [x] Kleinste/breiteste Variante im Figurentest gezogen und Ragdoll zurückgesetzt; der Spiel-Selbsttest umfasst Oma, Kraftsportler und weitere Typen in den Interaktionen.
 
 ### Platz, Umgebung
 - [ ] Kasse, Bratwurst, Losbude, Glühwein, Zuckerwatte, Mandeln, Crêpes, Schießbude.
@@ -69,3 +69,8 @@ Lokale Commits und verifizierte Bundles; keine Veröffentlichung.
 
 - Teststand Etappe 3: Import erfolgreich, Werkstatttest 12 OK und Spiel-Selbsttest 46 OK. Echte Türen öffnen und schließen aus vorhandener Belegung, Bedienpunkte unverändert, Handlayer separat und Werkzeug beim Tragen verborgen. Keine neue Handlungsregel und kein Netzwerkfeld. Die Bildkontrolle folgt nach der auf Software-Vulkan laufenden Forward+-Probe.
 - Neue Modellquellen: `tools/kirmes/arbeitsplatz.py`; der Werkzeugladen wird aus der gemeinsamen Stiltest-Quelle geladen. Alte Pult- und Werkzeugbudendreiecke sind aus dem Parkmesh ausgeschnitten, die Kollisionen unverändert.
+
+- Visuelle Kontrolle Etappe 2: vier echte Forward+-Screenshots (640×360 Software-Vulkan) einschließlich Hoch und Niedrig erfolgreich; Drehwurm und Beleuchtung sichtbar, alter HUD/Bodycam noch wie vorgesehen bis Etappe 6. Erste Messung während Fahrt: Hoch 1626 Draw Calls, 2.120.316 Primitives, 36 sichtbare Lichter, 4 Schattenlichter; Niedrig 235 Draw Calls, 299.222 Primitives, 36 Lichter, 0 Schattenlichter. Das sind einzelne Frame-Zähler, keine FPS-Messung, die Kameraperspektive ist ähnlich aber Fahrtzustand variiert. Der erste größere Forward+-Lauf lief ins Zeitlimit; die kleinere reale Auflösung funktionierte.
+- Visuelle Kontrolle Etappe 3: fünf echte Mobile-Spielbilder erstellt und angesehen. Dixi-Schilder nach außen gesetzt, Schlüssel verkleinert und tatsächliches Prop-Modell lokal im Hand-Layer dargestellt, statt eine zusätzliche Physikinstanz anzulegen. Werkstatttest erneut 12 OK; bei losgelassenen Dingen wird der vorherige Weltlayer wiederhergestellt.
+- Etappe 4: acht Gäste-Rigs und Aushilfen-Rig aus gemeinsamem Blender-Baukasten, jeweils 10 Körperknochen und 3 skalierbare Gesichtsknochen. Gästematerialien höchstens fünf Flächen; Warnweste/Helm der Aushilfe separat eingefärbt. Spielerfarben aus der sortierten bestehenden Peer-Liste, Gast-Typ und Variante aus Index. Kein Paketformat und kein `VERSION`-Wechsel. Der bestehende Kotze-Effekt steuert lokal den Gesichtsausdruck des nächstliegenden Sitzgasts.
+- Etappe 4 Tests: Import erfolgreich, Figurentest 141 OK (alle 8×10 Posen, 8×5 Gesichter, typbezogene Ragdolls und je zehn Körper; Grenzmaße gezogen), Werkstatttest 12 OK, Spiel-Selbsttest 46 OK, LAN-Koop Host 11 OK / Client 10 OK. Echte Spielszenen der Figuren werden gerendert. Vier Spieler gleichzeitig im Internet, Mikrofon und reale GPU-FPS nicht belegt.

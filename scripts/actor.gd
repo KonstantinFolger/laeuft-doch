@@ -30,6 +30,7 @@ var _stuck := 0.0
 var _last := Vector3.ZERO
 var _speed := 0.0
 var _cheer := 0.0
+var sick_t := 0.0
 
 
 func setup(g: Node, i: int) -> void:
@@ -52,7 +53,8 @@ func setup(g: Node, i: int) -> void:
 	var shirt := Color.from_hsv(rng.randf(), rng.randf_range(0.45, 0.85), rng.randf_range(0.35, 0.8))
 	var hair: Color = pick.call([Color(0.06, 0.04, 0.03), Color(0.22, 0.12, 0.05), Color(0.55, 0.38, 0.14), Color(0.4, 0.4, 0.4), Color(0.45, 0.1, 0.04)])
 	fig.setup(g.world, {"vest": shirt, "reflex": shirt * 0.8, "cloth": Color.from_hsv(rng.randf(), 0.35, rng.randf_range(0.10, 0.32)), "helmet": hair,
-		"skin": pick.call([Color(0.75, 0.53, 0.42), Color(0.45, 0.28, 0.19), Color(0.62, 0.42, 0.30), Color(0.26, 0.16, 0.11)]), "yellow": Color(0.62, 0.42, 0.32)}, "oma")
+		"skin": pick.call([Color(0.75, 0.53, 0.42), Color(0.45, 0.28, 0.19), Color(0.62, 0.42, 0.30), Color(0.26, 0.16, 0.11)]), "yellow": Color(0.62, 0.42, 0.32)}, Figure.GUEST_TYPES[i % Figure.GUEST_TYPES.size()])
+	fig.guest_variant(i)
 	fig.scale = Vector3.ONE * rng.randf_range(0.86, 1.08)
 	visible = false
 
@@ -83,6 +85,7 @@ func home(pos: Vector3, yaw := 0.0, st := QUEUE) -> void:
 ## frisch eingetroffen
 func arrive(pos: Vector3) -> void:
 	ko = false
+	sick_t = 0.0
 	hard = false
 	grumpy = false
 	paid = false
@@ -224,6 +227,8 @@ func _process(delta: float) -> void:
 	if game == null:
 		return
 	visible = state != HIDDEN
+	sick_t = maxf(0.0,sick_t-delta)
+	fig.face = Figure.Face.KO if ko else (Figure.Face.SICK if sick_t > 0 else (Figure.Face.ANGRY if state == ANGRY else (Figure.Face.FEAR if state == RAG or (state == RIDE and game.car.omega > 1.2) else Figure.Face.NORMAL)))
 	if not visible or state == RAG:
 		return
 	var before := global_position

@@ -171,6 +171,7 @@ func set_graphics_quality(i: int) -> void:
 	get_viewport().msaa_3d = Viewport.MSAA_4X if high else (Viewport.MSAA_2X if graphics_quality == 1 else Viewport.MSAA_DISABLED)
 	get_viewport().positional_shadow_atlas_size = [0, 1024, 2048, 4096][graphics_quality]
 	get_viewport().use_debanding = high
+	get_viewport().mesh_lod_threshold = [3.0, 1.8, 1.0, .65][graphics_quality]
 	_moon.shadow_enabled = graphics_quality >= 2
 	for lamp in _shadow_lights:
 		lamp.shadow_enabled = high or (graphics_quality == 1 and lamp.has_meta("wichtig"))

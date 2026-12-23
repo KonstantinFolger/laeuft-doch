@@ -40,3 +40,11 @@ Alle neuen Arbeitsplatz-, Sanitär-, Werkzeug- und Ego-Handmodelle wurden
 für dieses Projekt mit `tools/kirmes/arbeitsplatz.py` erzeugt. Die Werkzeugbude
 verwendet unverändert den freigegebenen Blender-Baukasten und die Originalpreise
 aus dem Spiel. Keine fremden Modelle oder Markenlogos.
+
+## Gäste und Aushilfen (Grafik-Etappe 4)
+
+Eigenproduktion: Oma, Kraftsportler und Tourist verwenden die gemeinsamen
+Modellierquellen des freigegebenen Stiltests. Die zusätzlichen Gäste und
+Aushilfen sind aus `tools/figuren/varianten.py` und `rig_baukasten.py`
+regenerierbar. Anatomische Profile werden beim Export mit erzeugt.
+Vertexfarben, Gesichtsgewichte und die Zeichenformen sind selbst erstellt.
