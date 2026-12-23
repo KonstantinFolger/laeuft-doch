@@ -145,7 +145,7 @@ func _ready() -> void:
 
 func _input_map() -> void:
 	var keys := {"forward": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT],
-		"run": [KEY_SHIFT], "jump": [KEY_SPACE], "use": [KEY_E], "alt": [KEY_R], "lamp": [KEY_F], "talk": [KEY_V]}
+		"run": [KEY_SHIFT], "jump": [KEY_SPACE], "use": [KEY_E], "alt": [KEY_R], "lamp": [KEY_F], "talk": [KEY_V], "winch":[KEY_Q]}
 	for a in keys:
 		if InputMap.has_action(a):
 			continue
@@ -375,6 +375,8 @@ func _apply(was: int) -> void:
 	if fresh and phase == Phase.WORK and players.has(my_id):
 		me().place(_spawn(my_id), 0.0)
 		me().ko_t = 0.0
+		me().wet=0
+		me().current_t=0
 		me().cam.current = true
 		_clear_puddles()
 		hud.show_game()
@@ -1395,6 +1397,11 @@ func _physics_process(delta: float) -> void:
 		return
 	car.tick(delta)
 	for cart in carts:
+		cart.tow_velocity=Vector3.ZERO
+	for cart in carts:
+		if cart.owner_id:
+			cart.reel(delta)
+	for cart in carts:
 		cart.tick(delta)
 	_guests_tick(delta)
 	_barrow_tick(delta)
@@ -1679,3 +1686,36 @@ func river_push(flow: Vector3, splash: bool) -> void:
 			player.wet=8.0
 			hud.toast("Verdammt! Sogar die Socken sind nass!")
 			hud.glitch(.42)
+
+# Positiv = registrierter Baum/Fels, negativ = anderer Wagen, 0 = lösen.
+# Der Client sendet keine Weltposition und keine Zugkraft.
+@rpc("any_peer","call_remote","reliable")
+func req_winch(index: int, hook: int) -> void:
+	var id:=_sender()
+	if not is_server() or _busy() or not players.has(id) or index<0 or index>=carts.size():
+		return
+	var cart:=carts[index]
+	if hook==0:
+		if cart.owner_id==id or (cart.owner_id and cart.driver==id):
+			cart.detach()
+		return
+	if cart.owner_id or held(id)!=0 or cart.passenger==id:
+		return
+	if cart.driver!=id and (cart.driver or cart_for(id) or not _cart_near(id,index) or players[id].state!=Player.WALK):
+		return
+	if hook>world.ufer.anchors.size() or hook< -carts.size() or hook==-index-1:
+		return
+	for other in carts:
+		if other.owner_id==id or other.hook_id==-index-1 or (hook<0 and (other.hook_id==hook or (other.idx==-hook-1 and other.owner_id))):
+			return
+	var target:=cart.anchor(hook)
+	if not cart.can_attach(hook,target):
+		say_to(id,"Kein freier Zugweg. Versuch einen anderen Haken.")
+		return
+	cart.owner_id=id
+	cart.hook_id=hook
+	cart.reel_left=8
+	cart.last_gap=cart.global_position.distance_to(target)
+	cart.no_progress=0
+	effect("ratchet",cart.global_position)
+	push()

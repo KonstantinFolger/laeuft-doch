@@ -24,6 +24,13 @@ var _net_yaw := 0.0
 var _net_roll := 0.0
 var _spawn := Vector3.ZERO
 var _lamp: OmniLight3D
+var owner_id:=0
+var hook_id:=0
+var reel_left:=0.0
+var no_progress:=0.0
+var last_gap:=0.0
+var tow_velocity:=Vector3.ZERO
+var cable:=MeshInstance3D.new()
 
 
 func setup(g: Node, i: int, p: Vector3) -> void:
@@ -51,10 +58,38 @@ func setup(g: Node, i: int, p: Vector3) -> void:
 	_lamp.light_energy = .75
 	_lamp.position = Vector3(0,.65,-1.45)
 	add_child(_lamp)
+	var line:=BoxMesh.new()
+	line.size=Vector3(.048,.048,1)
+	var mat:=StandardMaterial3D.new()
+	mat.albedo_color=Color("f7ad36")
+	mat.emission_enabled=true
+	mat.emission=Color("ef6509")
+	mat.emission_energy_multiplier=.45
+	cable.mesh=line
+	cable.material_override=mat
+	cable.visible=false
+	cable.top_level=true
+	add_child(cable)
+	for side in [-1,1]:
+		var drum:=CylinderMesh.new()
+		drum.top_radius=.12
+		drum.bottom_radius=.12
+		drum.height=.49
+		drum.radial_segments=12
+		var part:=MeshInstance3D.new()
+		part.mesh=drum
+		part.material_override=mat
+		part.rotation.z=PI*.5
+		part.position=Vector3(0,.46,side*1.54)
+		_model.add_child(part)
 	reset()
 
 
 func reset() -> void:
+	owner_id=0
+	hook_id=0
+	tow_velocity=Vector3.ZERO
+	cable.visible=false
 	driver = 0
 	passenger = 0
 	cargo = 0
@@ -146,8 +181,8 @@ func tick(delta: float) -> void:
 	rotation.y = heading
 	forward = -Basis(Vector3.UP,heading).z
 	var old_speed := speed
-	velocity.x = forward.x*speed
-	velocity.z = forward.z*speed
+	velocity.x = forward.x*speed+tow_velocity.x
+	velocity.z = forward.z*speed+tow_velocity.z
 	velocity.y = maxf(velocity.y-15.5*delta,-15)
 	move_and_slide()
 	if not game.world.within_park(global_position):
@@ -193,7 +228,7 @@ func tick(delta: float) -> void:
 
 
 func pack() -> Array:
-	return [driver,passenger,cargo,stuck,tipped,global_position,heading]
+	return [driver,passenger,cargo,stuck,tipped,global_position,heading,owner_id,hook_id]
 
 
 func unpack(a: Array) -> void:
@@ -204,6 +239,8 @@ func unpack(a: Array) -> void:
 	cargo = int(a[2])
 	stuck = bool(a[3])
 	tipped = bool(a[4])
+	owner_id=int(a[7])
+	hook_id=int(a[8])
 	if changed or global_position.distance_to(a[5])>12:
 		_net_pos = a[5]
 		_net_yaw = float(a[6])
@@ -220,6 +257,14 @@ func motion(data: Array) -> void:
 
 
 func _process(delta: float) -> void:
+	cable.visible=hook_id!=0
+	if hook_id:
+		var b:=anchor(hook_id)
+		var a:=global_position+Vector3.UP*.61
+		var direction:=(b-a).normalized()
+		a+=direction*minf(1.48,.78+.7*absf(global_basis.z.dot(direction)))
+		if a.distance_to(b)>.1:
+			cable.global_transform=Transform3D(Basis.looking_at(b-a,Vector3.UP).scaled_local(Vector3(1,1,a.distance_to(b))),(a+b)*.5)
 	if game==null or game.is_server():
 		return
 	var f := minf(1,delta*16)
@@ -229,3 +274,52 @@ func _process(delta: float) -> void:
 	roll=lerpf(roll,_net_roll,f)
 	_align_axles(roll)
 	_lamp.visible = driver!=0
+
+func anchor(hook: int) -> Vector3:
+	if hook>0:
+		return game.world.ufer.anchors[hook-1]
+	return game.carts[-hook-1].global_position+Vector3.UP*.61
+
+
+func can_attach(hook: int,p: Vector3) -> bool:
+	var a:=global_position+Vector3.UP*.61
+	if a.distance_to(p)>19 or a.distance_to(p)<(3.55 if hook<0 else 2.45):
+		return false
+	var ray:=PhysicsRayQueryParameters3D.create(a,p,1,[get_rid()])
+	var hit:=get_world_3d().direct_space_state.intersect_ray(ray)
+	if hit.is_empty():
+		return true
+	if hook<0:
+		return hit.collider==game.carts[-hook-1]
+	return hit.position.distance_to(p)<2.3 and hit.collider in game.world.ufer.solids.values()
+
+
+func detach() -> void:
+	owner_id=0
+	hook_id=0
+	game.effect("clack",global_position)
+	game.push()
+
+
+func reel(dt: float) -> void:
+	reel_left-=dt
+	var target:=anchor(hook_id)
+	var dist:=global_position.distance_to(target)
+	if dist<last_gap-.12:
+		no_progress=0
+		last_gap=dist
+	else:
+		no_progress+=dt
+	if not game.players.has(owner_id) or reel_left<=0 or dist>21 or no_progress>1.3 or dist<(3.55 if hook_id<0 else 2.5):
+		detach()
+		return
+	var pulled=self if hook_id>0 else game.carts[-hook_id-1]
+	var toward:=target-global_position if hook_id>0 else global_position-target
+	toward.y=0
+	if pulled.stuck or pulled.tipped:
+		pulled.stuck=false
+		pulled.tipped=false
+		pulled.bog=0.0
+		pulled.wobble=0.0
+		game.push()
+	pulled.tow_velocity=toward.normalized()*2.75

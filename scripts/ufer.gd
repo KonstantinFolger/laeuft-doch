@@ -5,6 +5,7 @@ var world: Node
 var terrain: Land
 var rng := RandomNumberGenerator.new()
 var anchors: Array[Vector3] = []
+var anchor_types: Array[String] = []
 var buckets := {}
 var solids := {}
 var meshes := {}
@@ -138,6 +139,7 @@ func _place(kind: String, p: Vector2, size: Vector3, radius:=0.0, lean:=0.0) -> 
 		world._shape(solids[cell],shape,Transform3D(Basis.IDENTITY,pos+Vector3.UP*(height-.62)*.5))
 		if height>.68:
 			anchors.append(pos+Vector3.UP*minf(height*.72,1.05))
+			anchor_types.append("Baum" if kind=="fichte" else "Fels")
 
 
 func _protected(p: Vector2) -> bool:
@@ -152,6 +154,10 @@ func build(w: Node) -> void:
 	world=w
 	terrain=w.gelaende
 	rng.seed=73921
+	# Freier Zugkorridor zum Rand der Schlammwiese.
+	_place("fichte",Vector2(57,-16),Vector3.ONE*7.8,.24)
+	_place("fels3",Vector2(60,-20),Vector3(1.13,1.48,1.04),1.02)
+	rng.seed=73921
 	for i in 11500:
 		var p:=Vector2(rng.randf_range(-79,93),rng.randf_range(-92,25))
 		var d:=terrain.margins(p)
@@ -161,7 +167,7 @@ func build(w: Node) -> void:
 			continue
 		var h:=Land.height_at(p.x,p.y)
 		var pick:=rng.randf()
-		var big:=d.x>3.32 and d.y>2.42 and river>7.5
+		var big:=d.x>3.32 and d.y>2.42 and river>7.5 and not Rect2(55,-22,14,12).has_point(p)
 		if river<6 and Land.bank(p.y)<.48:
 			continue
 		if river<4.2 and h<-.44:

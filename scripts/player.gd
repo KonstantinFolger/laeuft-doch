@@ -232,6 +232,8 @@ func _physics_process(delta: float) -> void:
 	_leaving = maxf(0.0, _leaving - delta)
 	ko_t = maxf(0.0, ko_t - delta)
 	_sync_place()
+	if state==WALK or state==CART:
+		_winch()
 	match state:
 		WALK:
 			_walk(delta)
@@ -794,3 +796,37 @@ func _remote(delta: float) -> void:
 		_fig.pose = Figure.Pose.WORK if working else (Figure.Pose.CARRY if game.held(id) != 0 else Figure.Pose.WALK)
 	_fig.speed = pace_now
 	_fig.pitch = pitch
+
+
+func _winch() -> void:
+	if not Input.is_action_just_pressed("winch") or not controls:
+		return
+	var source=game.cart_for(id)
+	var best:=3.8
+	for cart in game.carts:
+		if cart.owner_id==id:
+			game.ask("req_winch",[cart.idx,0])
+			return
+		var d:=global_position.distance_to(cart.global_position)
+		if state==WALK and d<best and not cart.driver:
+			source=cart
+			best=d
+	if not source or (state==CART and source.driver!=id):
+		game.hud.toast("Für die Winde neben einen freien Cart stellen oder einsteigen.")
+		return
+	var hook:=0
+	var score:=.90
+	for i in range(-game.carts.size(),game.world.ufer.anchors.size()+1):
+		if i==0 or i==-source.idx-1:
+			continue
+		var point: Vector3=source.anchor(i)
+		if point.distance_squared_to(source.global_position)>19*19:
+			continue
+		var aim: float=-cam.global_basis.z.dot((point-cam.global_position).normalized())
+		if aim>score and source.can_attach(i,point):
+			score=aim
+			hook=i
+	if hook==0:
+		game.hud.toast("Baum, Fels oder anderen Cart anvisieren. Maximal 19 m.")
+		return
+	game.ask("req_winch",[source.idx,hook])

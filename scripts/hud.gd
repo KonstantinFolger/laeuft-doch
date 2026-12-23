@@ -525,6 +525,14 @@ func _process(delta: float) -> void:
 	_bar.visible = p.progress > 0.01 or hanging
 	_bar.value = p.progress if p.progress > 0.01 else p.grip
 	_prompt.text = _prompt_text(p)
+	for cart in game.carts:
+		if cart.owner_id==p.id:
+			var dest: String="Cart" if cart.hook_id<0 else game.world.ufer.anchor_types[cart.hook_id-1]
+			_prompt.text+="\nWinde · %s · [Q] Lösen"%dest
+			break
+		elif cart.driver==p.id or (p.state==p.WALK and not cart.driver and cart.position.distance_to(p.position)<3.8 and not game.held(p.id)):
+			_prompt.text+="\n[Q] Winde · Baum, Fels oder Cart anvisieren"
+			break
 
 
 func _prompt_text(p: Node) -> String:

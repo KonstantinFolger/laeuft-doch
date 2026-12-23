@@ -62,6 +62,12 @@ func _ready() -> void:
 			await _parktest()
 		elif a.begins_with("talbilder="):
 			await _valley_shots(a.trim_prefix("talbilder="))
+		elif a == "windentest":
+			await _winch_test()
+		elif a == "talnethost":
+			await _valley_host()
+		elif a == "talnetjoin":
+			await _valley_join()
 		elif a == "bachtest":
 			await _river_test()
 		elif a == "routentest":
@@ -1408,4 +1414,114 @@ func _river_test() -> void:
 	me.place(Vector3(land.creek_x(-10),.12,-10),0)
 	await wait(.4)
 	check("Keine Strömung auf dem Steg",me.current_t==0 and absf(me.position.z+10)<.1)
+	finished+=1
+
+
+func _park_cart(n: int,x: float,z: float) -> void:
+	var cart=game.carts[n]
+	cart.reset()
+	cart.position=game.world.safe_ground(Vector3(x,0,z),.33)
+	cart.heading=PI*.5
+	cart.rotation.y=cart.heading
+	cart._align_axles(0)
+
+
+func _winch_test() -> void:
+	game.quiet=true
+	game.start_solo("Windentest")
+	var cart=game.carts[0]
+	_park_cart(0,64,-16)
+	await wait(.6)
+	game.ask("req_winch",[0,1])
+	check("Fernbedienung aus der Ferne abgelehnt",cart.owner_id==0)
+	game.me().place(cart.exit_pos(1),0)
+	game.ask("req_cart_enter",[0])
+	await wait(.4)
+	cart.stuck=true
+	var start: Vector3=cart.position
+	Input.action_press("winch")
+	await wait(.14)
+	Input.action_release("winch")
+	check("Taste Q verbindet den Baum",cart.owner_id==1 and cart.hook_id==1 and cart.cable.visible)
+	await wait(2.6)
+	print("DIAG Baum ",start," → ",cart.position)
+	check("Eigenbergung und automatisches Lösen",start.x-cart.position.x>3 and not cart.stuck and cart.owner_id==0)
+	game.ask("req_cart_leave",[])
+	_park_cart(0,64,-16)
+	await wait(.38)
+	game.me().place(cart.exit_pos(1),0)
+	game.ask("req_winch",[0,2])
+	await wait(.48)
+	check("Fels zieht Wagen vom Stand",cart.hook_id==2 and cart.position.z< -16.4)
+	game.ask("req_winch",[0,0])
+	check("Abbruch am Fels",cart.owner_id==0)
+	# Die zweite Probe findet auf freier Hoffläche statt.
+	_park_cart(0,1,-32)
+	_park_cart(1,11,-32)
+	await wait(.5)
+	game.me().place(cart.exit_pos(1),0)
+	game.carts[1].stuck=true
+	game.ask("req_winch",[0,-2])
+	await wait(1.38)
+	check("Zweiter Cart wird geborgen",game.carts[1].position.x<8.7 and not game.carts[1].stuck and cart.position.x<1.2)
+	game.ask("req_winch",[0,0])
+	game.ask("req_winch",[0,-1])
+	game.ask("req_winch",[0,999999])
+	check("Selbstverbindung und ungültiger Haken abgewiesen",cart.owner_id==0)
+	finished+=1
+
+
+func _valley_host() -> void:
+	game.quiet=true
+	game.start_host("TalHost")
+	_park_cart(0,64,-16)
+	var cart=game.carts[0]
+	cart.stuck=true
+	await until(func() -> bool: return game.names.size()==2,30)
+	check("Tal Host verbunden",game.names.size()==2)
+	if game.names.size()!=2: return
+	var id: int=game.names.keys()[-1]
+	var guest: Actor=game.actors[0]
+	guest.arrive(Vector3(game.world.gelaende.creek_x(-78),-1.5,-78))
+	guest.ko=true
+	guest.limp(Vector3.ZERO)
+	game.service_crate().appear(Transform3D(Basis.IDENTITY,Vector3(game.world.gelaende.creek_x(5),-1.25,5)))
+	game.push()
+	await until(func() -> bool: return game.river.active.has(id),12)
+	check("Host erkennt Client im Wasser",game.river.active.has(id))
+	await until(func() -> bool: return not game.river.active.has(id),8)
+	var p: Vector3=game.players[id].global_position
+	check("Client am Ufer auf dem Host",p.z> -45.6 and p.y>-.8 and p.z< -40)
+	check("Gast und Ladung auf dem Host",guest.centre().z> -75.9 and game.service_crate().position.z>7.5)
+	check("Unberechtigte Winde blieb aus",cart.stuck and cart.owner_id==0)
+	await until(func() -> bool: return cart.owner_id==id,14)
+	check("Client darf lokale Winde nutzen",cart.owner_id==id and cart.hook_id==1)
+	await until(func() -> bool: return cart.owner_id==0,9)
+	check("Host sieht Bergung",not cart.stuck and cart.position.x<61)
+	await wait(1.2)
+	finished+=1
+
+
+func _valley_join() -> void:
+	game.start_join("TalGast","127.0.0.1")
+	await until(func() -> bool: return game.me()!=null,25)
+	check("Tal Client verbunden",game.me()!=null)
+	if not game.me(): return
+	var cart=game.carts[0]
+	game.ask("req_winch",[0,1])
+	var me: Player=game.me()
+	me.place(Vector3(game.world.gelaende.creek_x(-48),-1.6,-48),0)
+	await until(func() -> bool: return me.wet>0,7)
+	check("Client erhält Strömung vom Host",me.wet>0)
+	await wait(4.5)
+	check("Client erreicht Ufer",me.position.z> -45.6 and me.position.y>-.8)
+	check("Gast und Ladung repliziert",game.actors[0].centre().z> -75.9 and game.service_crate().active and game.service_crate().position.z>7.5)
+	check("Fremde Fernbedienung abgelehnt",cart.stuck and cart.owner_id==0)
+	me.place(cart.exit_pos(me.id),0)
+	await wait(.68)
+	game.ask("req_winch",[0,1])
+	await until(func() -> bool: return cart.owner_id==me.id,4)
+	check("Seil auf dem Client sichtbar",cart.hook_id==1 and cart.cable.visible)
+	await until(func() -> bool: return cart.owner_id==0,8)
+	check("Bergung am Client repliziert",not cart.stuck and cart.position.x<61)
 	finished+=1

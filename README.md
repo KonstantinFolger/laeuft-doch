@@ -44,6 +44,12 @@ zwei am Betriebshof. Der Host entscheidet über Fahrzeuge und Ladung.
   können die Ladung abwerfen; im Schlamm kann der Cart festfahren.
 - **E** am festgefahrenen oder umgekippten Cart: schieben/aufrichten.
 
+- **Q** vom Fahrersitz oder neben einem freien Wagen aktiviert die Winde. Mit leeren Händen einen Baum oder großen Fels in bis zu 19 m Entfernung anvisieren, um den eigenen Wagen heranzuziehen. Einen zweiten Wagen anvisieren, um ihn zu bergen. Erneut **Q** löst das Seil. Bei blockiertem Zugweg schaltet die Winde ab.
+- Die breite Lichterbrücke verbindet Drehwurm und Hof. Im Bach treiben auch Gäste und lose Ladung ein Stück flussabwärts. Die Strömung trägt dich ans Ufer, seitliches Steuern hilft.
+- Für Koop müssen alle Netzwerkversion 6 verwenden.
+
+Die neuen Prüfungen laufen mit `-- routentest`, `-- bachtest` und `-- windentest`. Für die gemeinsame Bergungsprobe zuerst `-- talnethost` starten und in der zweiten Instanz `-- talnetjoin`.
+
 Technische Tests: `-- maptest`, `-- carttest`, sowie in zwei Instanzen
 `-- cartnethost` und `-- cartnetjoin`. Die visuelle Abnahme erfolgt auf einem Spieler-PC.
 

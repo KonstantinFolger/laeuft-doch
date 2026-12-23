@@ -45,3 +45,8 @@ Die finale Bildprüfung zeigt die Leitpfosten am Abhang und den Blick auf Drehwu
 
 - Der Schlusslauf von map-04 bestand 58/58 Prüfungen einschließlich aller 27 Auflagepunkte, 2360 Strahlen und 30 Bewegungsproben.
 - Der Host erkennt Spieler, freie Gäste und Ladung im Wasser und gibt die Drift und den Uferausstieg vor. Gehaltene und verladene Objekte bleiben beim Träger oder Cart. Der neue bachtest bestand alle sechs Prüfungen einschließlich eines bewusstlosen Gasts und einer Servicekiste. Netzwerkversion 6.
+
+## Bergung
+
+- Die Winde nutzt nur registrierte Felsen, Bäume und andere Dienstcarts. Der Host prüft Nähe, Belegung, freie Sicht und Reichweite und berechnet die Bewegung mit der normalen Cart-Kollision. Im Solotest zog der Baum den Wagen rund fünf Meter aus dem Schlamm. Alle sieben Prüfungen einschließlich Fels, zweitem Cart und ungültigen Haken bestanden.
+- LAN über zwei Godot-Prozesse auf demselben Rechner bestand 7 Host- und 7 Clientprüfungen für Flussfahrt, Gast, Kiste, Ablehnung einer Fernbedienung aus der Ferne und anschließende Bergung. Keine optionale dritte Mechanik.
