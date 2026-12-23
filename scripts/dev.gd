@@ -851,6 +851,7 @@ func _riders() -> int:
 
 
 func _shots(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
 	await wait(1.5)
 	await _snap(dir, "n00_menue")
 	game.start_solo("Kalle")
@@ -916,6 +917,16 @@ func _shots(dir: String) -> void:
 	_view(Vector3(-41, 0.05, 17.6), Vector3(-41, 1.5, 21))
 	await wait(0.4)
 	await _snap(dir, "n12_bude")
+	for bild in [
+		["n14_riesenrad",Vector3(-63,.05,1),Vector3(-66,5,-12)],
+		["n15_achterbahn",Vector3(-1,.05,-14),Vector3(10,4,-10)],
+		["n16_geisterbahn",Vector3(-46,.05,13),Vector3(-55,2.7,16.5)],
+		["n17_budengasse",Vector3(-45,.05,15),Vector3(-45,1.8,22)],
+		["n18_eingang",Vector3(11.8,.05,21),Vector3(11.8,2.5,27)]]:
+		_view(bild[1],bild[2])
+		await wait(.4)
+		await _snap(dir,bild[0])
+	_render_metrics()
 	game.time_left = 0.1
 	await wait(0.8)
 	await _snap(dir, "n13_abrechnung")

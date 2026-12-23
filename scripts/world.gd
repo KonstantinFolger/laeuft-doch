@@ -9,50 +9,6 @@ const FICHTE := preload("res://assets/models/kirmes/fichte.glb")
 const BOLT_NEU := preload("res://assets/models/kirmes/bolt_neu.glb")
 const TORFLUEGEL := preload("res://assets/models/kirmes/torfluegel.glb")
 
-const BAKED := {
-	"steel": {"tint": Color(0.52, 0.13, 0.09), "rust": 0.44, "rough": 0.5},
-	"rail": {"tint": Color(0.46, 0.45, 0.44), "rust": 0.30, "rough": 0.32, "metal": 0.6},
-	"frame": {"tint": Color(0.52, 0.53, 0.52), "rust": 0.34, "rough": 0.5, "metal": 0.3},
-	"wood": {"tint": Color(0.60, 0.57, 0.54), "rust": 0.0, "rough": 0.62, "detail": "wood", "uv": 0.5},
-	"panel_a": {"tint": Color(0.60, 0.09, 0.08), "rust": 0.28, "rough": 0.42},
-	"panel_b": {"tint": Color(0.80, 0.76, 0.66), "rust": 0.28, "rough": 0.45},
-	"concrete": {"tint": Color(0.55, 0.54, 0.51), "rust": 0.0, "rough": 0.9},
-	"yellow": {"tint": Color(0.86, 0.62, 0.08), "rust": 0.34, "rough": 0.45},
-	"dark": {"tint": Color(0.18, 0.18, 0.19), "rust": 0.12, "rough": 0.6},
-	"haunt": {"tint": Color(0.34, 0.17, 0.42), "rust": 0.2, "rough": 0.7, "detail": "wood", "uv": 0.42},
-	"white": {"tint": Color(0.80, 0.80, 0.77), "rust": 0.14, "rough": 0.35},
-	"glass": {"tint": Color(0.05, 0.06, 0.08), "rust": 0.0, "rough": 0.14},
-	"paper": {"tint": Color(0.72, 0.69, 0.60), "rust": 0.0, "rough": 0.9},
-}
-const GLOW := {
-	"bulb": [Color(1.0, 0.62, 0.27), 1.9, 0.35],
-	"lamp": [Color(1.0, 0.74, 0.46), 2.0, 0.0],
-	"tube": [Color(0.78, 1.0, 0.89), 2.0, 0.12],
-	"neon": [Color(1.0, 0.17, 0.12), 2.0, 0.2],
-}
-const DYN := {
-	"car_paint": [Color(0.05, 0.19, 0.45), 0.28, 0.0],
-	"chrome": [Color(0.40, 0.40, 0.42), 0.34, 0.6],
-	"seat": [Color(0.06, 0.05, 0.05), 0.6, 0.0],
-	"vest": [Color(0.72, 0.84, 0.05), 0.75, 0.0],
-	"reflex": [Color(0.95, 0.95, 0.95), 0.3, 0.0],
-	"cloth": [Color(0.06, 0.08, 0.14), 0.9, 0.0],
-	"skin": [Color(0.72, 0.50, 0.40), 0.6, 0.0],
-	"helmet": [Color(0.90, 0.88, 0.82), 0.35, 0.0],
-	"dark": [Color(0.04, 0.04, 0.045), 0.5, 0.0],
-	"frame": [Color(0.40, 0.40, 0.40), 0.45, 0.5],
-	"yellow": [Color(0.80, 0.55, 0.06), 0.6, 0.0],
-	"bulb": [Color(1.0, 0.72, 0.40), 0.3, 0.0],
-	"neon": [Color(1.0, 0.15, 0.10), 0.3, 0.0],
-	"eye": [Color(0.85, 1.0, 0.35), 0.3, 0.0],
-	"panel_a": [Color(0.55, 0.05, 0.045), 0.4, 0.0],
-	"panel_b": [Color(0.80, 0.75, 0.62), 0.45, 0.0],
-	"fur": [Color(0.17, 0.15, 0.13), 0.95, 0.0],
-	"fur_d": [Color(0.035, 0.032, 0.03), 0.8, 0.0],
-	"sheet": [Color(0.30, 0.32, 0.30), 0.9, 0.0],
-	"glass": [Color(0.05, 0.06, 0.08), 0.1, 0.0],
-}
-
 var data: Dictionary
 var track: Track
 var env: Environment
@@ -84,7 +40,6 @@ var haunt_rect: Rect2
 var _rain_check := 0.0
 var _neon_labels: Array = []
 var _mats := {}
-var _tex := {}
 var _t := 0.0
 
 
@@ -98,8 +53,6 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	for n in ["asphalt", "asphalt_n", "grunge", "grunge_n", "wood", "wood_n", "ground_light"]:
-		_tex[n] = load("res://assets/textures/%s.png" % n)
 	_environment()
 	_static_models()
 	_lights()
@@ -188,75 +141,20 @@ func set_graphics_quality(i: int) -> void:
 
 
 # ------------------------------------------------------------------ Material
-func baked_mat(mat_name: String) -> Material:
-	var key := "b_" + mat_name
-	if _mats.has(key):
-		return _mats[key]
-	var m: Material
-	if GLOW.has(mat_name):
-		m = ShaderMaterial.new()
-		m.shader = load("res://shaders/bulb.gdshader")
-		m.set_shader_parameter("color", GLOW[mat_name][0])
-		m.set_shader_parameter("energy", GLOW[mat_name][1])
-		m.set_shader_parameter("flicker", GLOW[mat_name][2])
-	elif BAKED.has(mat_name):
-		var c: Dictionary = BAKED[mat_name]
-		m = ShaderMaterial.new()
-		m.shader = preload("res://shaders/kirmes/park_lack.gdshader")
-		var palette := {"steel": Color("6f343f"), "rail": Color("bbd0d5"), "frame": Color("184b53"), "wood": Color("73513b"), "panel_a": Color("ac2d51"), "panel_b": Color("e8d2a0"), "yellow": Color("e8a43d"), "concrete": Color("5d676c"), "haunt": Color("51445f"), "dark": Color("182837"), "white": Color("e5d6b7")}
-		m.set_shader_parameter("farbe", palette.get(mat_name, c["tint"]))
-		m.set_shader_parameter("rauheit", c["rough"])
-		m.set_shader_parameter("metall", c.get("metal", 0.0))
-		m.set_shader_parameter("verschleiss", minf(.14, c["rust"] * .30))
-		m.set_shader_parameter("holz", 1.0 if c.has("detail") else 0.0)
-	else:
-		m = StandardMaterial3D.new()
-		m.albedo_color = Color("142337") if mat_name == "tree" else Color(0.10, 0.09, 0.08)
-		m.roughness = 1.0
-		m.metallic_specular = 0.0
-	_mats[key] = m
-	return m
-
-
 func dyn_mat(mat_name: String) -> Material:
 	var key := "d_" + mat_name
 	if not _mats.has(key):
-		var c: Array = DYN.get(mat_name, [Color(0.5, 0.5, 0.5), 0.6, 0.0])
 		var m := StandardMaterial3D.new()
-		m.albedo_color = c[0]
-		m.roughness = c[1]
-		m.metallic = c[2]
-		if mat_name == "car_paint":
-			m.cull_mode = BaseMaterial3D.CULL_DISABLED
-			m.roughness_texture = _tex["grunge"]
-			m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
-			m.roughness = 0.75
-		if mat_name in ["vest", "reflex"]:
-			m.emission_enabled = true
-			m.emission = c[0]
-			m.emission_energy_multiplier = 0.05 if mat_name == "vest" else 0.12
-		if mat_name in ["panel_a", "panel_b"]:
-			m.albedo_texture = null
-			m.roughness_texture = _tex["grunge"]
-			m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
-			m.roughness = 0.9
-		if mat_name in ["bulb", "neon", "eye"]:
-			m.emission_enabled = true
-			m.emission = c[0]
-			m.emission_energy_multiplier = 2.0
+		if mat_name == "glass":
+			m.albedo_color = Color(.22,.48,.56)
+			m.metallic = .25
+			m.roughness = .12
+		else:
+			m.albedo_color = Color("184b53")
+			m.roughness = .45
+			m.metallic = .38
 		_mats[key] = m
 	return _mats[key]
-
-
-func load_model(model: String, dynamic: bool) -> Node3D:
-	var root: Node3D = load("res://assets/models/%s.glb" % model).instantiate()
-	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
-		mi.layers = LAYER_DYNAMIC if dynamic else LAYER_STATIC
-		for i in mi.mesh.get_surface_count():
-			var src := mi.mesh.surface_get_material(i)
-			var nm := src.resource_name if src else ""
-			mi.set_surface_override_material(i, dyn_mat(nm) if dynamic else baked_mat(nm))
-	return root
 
 
 func style_model(vorlage: PackedScene, dynamic := true) -> Node3D:
@@ -516,16 +414,12 @@ func _signs() -> void:
 	for s in data["signs"]:
 		if s["name"] == "WERKZEUG":
 			continue # Schild ist jetzt Teil des neuen Budenmodells.
-		var l := label("TÜV" if s["name"] == "TÜFF" else s["name"], s.get("s", 0.56), Color("f5e1b5") if s.get("paint", false) else Color(1.42,1.15,.72))
-		l.position = v3(s["pos"]) + Basis(Vector3.UP, s["yaw"]) * Vector3(0, 0, 0.06)
+		var title: String = {"TÜFF":"TÜV","CREPES":"CRÊPES","SCHIESSBUDE":"SCHIEẞBUDE","WILLKOMMEN":"KIRMES · EINTRITT FREI"}.get(s["name"],s["name"])
+		var l := label(title, .43 if s["name"] == "WILLKOMMEN" else s.get("s", 0.56), Color("f5e1b5") if s.get("paint", false) else Color(1.42,1.15,.72))
+		l.position = v3(s["pos"]) + Basis(Vector3.UP, s["yaw"]) * Vector3(0, 0, .16 if s["name"] == "WILLKOMMEN" else .06)
 		if not s.get("paint", false):
 			_neon_labels.append([l, l.modulate])
 		l.rotation.y = s["yaw"]
-	var gate_mid := (v3(data["gate"][0]) + v3(data["gate"][1])) * .5
-	var entry := label("KIRMES · EINTRITT FREI", .43, Color(1.34,1.10,.65))
-	entry.position = gate_mid + Vector3(0,3.78,-.22)
-	entry.rotation.y = PI
-	_neon_labels.append([entry,entry.modulate])
 	var h := label("WILDE HILDE", 1.45, Color(1.6, 1.15, 0.55))
 	h.position = v3(data["roof_sign"]) + Vector3(0, 0, .21)
 	_neon_labels.append([h, h.modulate])
@@ -798,17 +692,6 @@ func _reflection() -> void:
 	refl_cam.current = true
 	ground_mat.set_shader_parameter("spiegelbild", refl_vp.get_texture())
 	set_graphics_quality(graphics_quality)
-
-
-## Lauflicht auf alle Gluehbirnen eines Modells legen
-func chase(root: Node3D, flat_ring: bool) -> void:
-	var m := ShaderMaterial.new()
-	m.shader = load("res://shaders/chase.gdshader")
-	m.set_shader_parameter("flat_ring", 1.0 if flat_ring else 0.0)
-	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
-		for i in mi.mesh.get_surface_count():
-			if mi.mesh.surface_get_material(i).resource_name in ["bulb", "neon"]:
-				mi.set_surface_override_material(i, m)
 
 
 ## Anvisierbare Stelle: fester Ort oder Node plus Versatz

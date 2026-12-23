@@ -1,17 +1,15 @@
 # Stiltest · Läuft doch!
 
 Die Fotoprobe liegt außerhalb des Spielablaufs. F5 und die normalen
-Spielbefehle starten das unveränderte Spiel.
+Spielbefehle starten das echte Spiel mit dem neuen Look.
 
 ## Ansehen
 
-Aus dem Projektordner einmal die Modelle importieren, dann eine der beiden
-Szenen starten.
+Aus dem Projektordner einmal die Modelle importieren, dann die freigegebene Fotoprobe starten.
 
 ```sh
 godot --headless --path . --import
 godot --path . --rendering-method forward_plus res://stiltest/stiltest.tscn
-godot --path . --rendering-method mobile res://stiltest/vorher.tscn
 ```
 
 Die Tasten **1–4** zeigen Platz, Gäste, Karussell und Werkzeugbude.
@@ -24,17 +22,13 @@ vier PNGs und beendet sich. Hinter `--` kann zusätzlich `motiv=platz`,
 
 ```sh
 godot --path . --rendering-method forward_plus --resolution 1920x1080 --fixed-fps 30 res://stiltest/stiltest.tscn -- bilder=../vergleich
-godot --path . --rendering-method mobile --resolution 1920x1080 --fixed-fps 30 res://stiltest/vorher.tscn -- bilder=../vergleich
 ```
 
-„Vorher“ ist eine Nachstellung mit Bestandsmodellen und -beleuchtung bei
-Abendlicht. Damit beide Motive auf ein Bild passen, steht die Werkzeugbude
-neben dem Karussell. Das Fass an dieser Stelle ist ausgeblendet. Die drei
-Gäste stehen auf festen Marken. Bei den Detailansichten 3 und 4 ist das
-neue Trio ausgeblendet, damit die Kamera nicht im Hut des Touristen steckt.
-Beide Ansichten lassen HUD und Bodycam aus.
-Für die ursprünglichen Spielszenen bleibt `godot --path . -- shots=../spielbilder`
-mit vorher angelegtem Zielordner verfügbar.
+Das historische Vorher-Motiv ist weiterhin im freigegebenen Stiltest-Commit
+`4877fa2` enthalten; es wurde aus dem aktuellen Spiel entfernt, weil die
+damaligen Modell- und Lichtdateien ersetzt sind. Die Nachher-Fotoprobe bleibt
+als Referenz erhalten. Die realen Spielszenen lassen sich mit
+`godot --path . -- shots=../spielbilder` aufnehmen.
 
 ## Beleuchtung
 
@@ -62,8 +56,7 @@ Für eine einzelne Gruppe `-- karussell`, `-- bude`, `-- gaeste` oder `-- schmuc
 Alle Maßangaben sind in Metern. Lokales -Y in Blender zeigt nach +Z in Godot.
 Das Sitzmodell hat seinen Ursprung zwischen den oberen Kettengelenken.
 Für die Studie liegt der Kranz 45 cm tiefer als im Spiel. Die Gäste sind
-Standmodelle ohne Rig. Weder Sitzpositionen noch Ragdolls des Spiels werden
-auf diese Proportionen umgestellt.
+Standmodelle ohne Rig. Das echte Spiel verwendet unabhängig davon gewichtete Figuren und typbezogene Ragdolls.
 
 ## Prüfungen
 
