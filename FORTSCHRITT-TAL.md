@@ -50,3 +50,7 @@ Die finale Bildprüfung zeigt die Leitpfosten am Abhang und den Blick auf Drehwu
 
 - Die Winde nutzt nur registrierte Felsen, Bäume und andere Dienstcarts. Der Host prüft Nähe, Belegung, freie Sicht und Reichweite und berechnet die Bewegung mit der normalen Cart-Kollision. Im Solotest zog der Baum den Wagen rund fünf Meter aus dem Schlamm. Alle sieben Prüfungen einschließlich Fels, zweitem Cart und ungültigen Haken bestanden.
 - LAN über zwei Godot-Prozesse auf demselben Rechner bestand 7 Host- und 7 Clientprüfungen für Flussfahrt, Gast, Kiste, Ablehnung einer Fernbedienung aus der Ferne und anschließende Bergung. Keine optionale dritte Mechanik.
+
+## Abschluss map-05
+- 201/201 Prüfungen bestanden. 116 bisherige, 58 zu Gelände und Wegen, sechs zum Bach, sieben zur Winde und vierzehn zum neuen LAN-Ablauf. Testnamen und Einzelresultate in PRUEFUNG-MAP-05.md.
+- Shader und Spiegelaktualisierung mit dem Ausgangsstand verglichen. Die bekannten Meldungen zu ObjectDB und belegten Ressourcen beim Beenden bleiben offen. Keine gemessenen FPS, kein Export und keine Internet- oder Vier-Spieler-Prüfung.
