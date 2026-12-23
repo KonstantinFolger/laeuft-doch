@@ -438,7 +438,7 @@ func _walk(delta: float) -> void:
 		if side != _step_side:
 			_step_side = side
 			game.sfx.at("step%d" % randi_range(0, 2), global_position, -13.0 if pace_now < 4 else -8.0, 1.0, 16.0)
-		if pace_now > 2.5 and _slip_t <= 0.0 and game.in_puddle(global_position):
+		if run and pace_now > 4.3 and _slip_t <= 0.0 and game.in_puddle(global_position):
 			_slip_t = 4.0
 			game.sfx.at("splash", global_position, -4.0, 0.8, 20.0)
 			rag(velocity * 1.3 + Vector3.UP * 2.5, false)

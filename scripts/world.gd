@@ -336,10 +336,14 @@ func _night_insects() -> void:
 	multi.transform_format=MultiMesh.TRANSFORM_3D
 	multi.mesh=mesh
 	multi.instance_count=points.size()
-	for k in points.size(): multi.set_instance_transform(k,Transform3D(Basis.IDENTITY,points[k]))
+	var cpu_bounds:=AABB(points[0],Vector3.ZERO)
+	for k in points.size():
+		multi.set_instance_transform(k,Transform3D(Basis.IDENTITY,points[k]))
+		cpu_bounds=cpu_bounds.expand(points[k])
 	_fireflies=MultiMeshInstance3D.new()
 	_fireflies.name="Gluehwuermchen"
 	_fireflies.multimesh=multi
+	_fireflies.set_meta("cpu_bounds",cpu_bounds.grow(1.))
 	_fireflies.layers=16
 	_fireflies.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_fireflies)
@@ -356,6 +360,7 @@ func _build_forest(r: Array) -> void:
 	shape_builder.free()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 102
+	var cpu_bounds:=AABB()
 	for i in multi.instance_count:
 		var side := i % 4
 		var layer := floorf(i / 76.0)
@@ -369,9 +374,13 @@ func _build_forest(r: Array) -> void:
 		var h := rng.randf_range(4.0,9.5) + layer
 		var width := h*rng.randf_range(.83,1.10)
 		var b := Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(width,h,width))
-		multi.set_instance_transform(i,Transform3D(b,Vector3(x,ground_height(x,z)-.025,z)))
+		var xf:=Transform3D(b,Vector3(x,ground_height(x,z)-.025,z))
+		multi.set_instance_transform(i,xf)
+		var bound:AABB=xf*multi.mesh.get_aabb()
+		cpu_bounds=bound if i==0 else cpu_bounds.merge(bound)
 	var wald := MultiMeshInstance3D.new()
 	wald.multimesh = multi
+	wald.set_meta("cpu_bounds",cpu_bounds)
 	wald.layers = LAYER_STATIC
 	wald.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(wald)
@@ -1038,10 +1047,15 @@ func _festoon(a: Vector3,b: Vector3) -> void:
 		multi.transform_format=MultiMesh.TRANSFORM_3D
 		multi.mesh=mesh
 		multi.instance_count=bulb_groups[c].size()
+		var cpu_bounds:=AABB()
 		for k in multi.instance_count:
-			multi.set_instance_transform(k,Transform3D(Basis.IDENTITY,bulb_groups[c][k]))
+			var xf:=Transform3D(Basis.IDENTITY,bulb_groups[c][k])
+			multi.set_instance_transform(k,xf)
+			var bound:=xf*mesh.get_aabb()
+			cpu_bounds=bound if k==0 else cpu_bounds.merge(bound)
 		var group:=MultiMeshInstance3D.new()
 		group.name="Rundbirnen"
+		group.set_meta("cpu_bounds",cpu_bounds)
 		group.multimesh=multi
 		group.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(group)

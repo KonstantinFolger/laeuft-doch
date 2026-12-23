@@ -50,6 +50,21 @@ func _ready() -> void:
 			await _oma_shots(a.trim_prefix("oma-bilder="))
 		elif a.begins_with("zonen-bilder="):
 			await _zone_shots(a.trim_prefix("zonen-bilder="))
+		elif a.begins_with("nachtprobe="):
+			var params:=a.trim_prefix("nachtprobe=").split(",")
+			var probe=preload("res://scripts/nachtprobe.gd").new()
+			add_child(probe)
+			await probe.run(game,float(params[0]),int(params[1]) if params.size()>1 else 20261224,float(params[2]) if params.size()>2 else 1.)
+			probe.queue_free()
+			finished+=1
+		elif a == "meshbudget":
+			var budget=preload("res://scripts/meshbudget.gd").new()
+			add_child(budget)
+			await budget.run(game)
+			budget.queue_free()
+			finished+=1
+		elif a == "fluss-test":
+			await _flow_test()
 		elif a == "politurtest":
 			await _polish_test()
 		elif a == "tontest":
@@ -431,6 +446,67 @@ func _buy_view(item:String)->void:
 			return
 
 
+func _flow_test()->void:
+	game.quiet=true
+	game.start_solo("Spielfluss")
+	await wait(.2)
+	for i in 3:
+		var a:Actor=game.actors[i]
+		a.arrive(game.car.seat_foot(i))
+		a.board(i)
+		a.paid=i<2
+		game.seats[i]=a.code()
+	game.board_next()
+	check("Beide bezahlten Gäste steigen sofort aus",game.seats[0]==0 and game.seats[1]==0 and game.actors[0].state==Actor.LEAVE and game.actors[1].state==Actor.LEAVE)
+	check("Noch nicht bezahlter Gast bleibt sitzen",game.seats[2]==game.actors[2].code() and game.actors[2].state==Actor.RIDE)
+	var guest:Actor=game.actors[2]
+	game.car.omega=1.05
+	guest.pot=0.
+	guest.ridden=0.
+	game.crew_peak=1
+	game.car.tick(1.)
+	var solo:float=guest.pot
+	guest.pot=0.
+	guest.ridden=0.
+	game.crew_peak=4
+	game.car.tick(1.)
+	check("Soloschicht verdient pro Fahrgast mehr, Crewquote bleibt",solo>guest.pot*1.2 and game.quota_for(1)==300)
+	game.crew_peak=1
+	var thief:Actor=game.actors[3]
+	thief.arrive(Vector3(-45.6,.05,1.))
+	thief.wait=20.
+	thief.behavior_clock=0.
+	game.money=100
+	_view(Vector3(-59,.05,4),Vector3(-59,1.2,0))
+	await wait(.1)
+	game._guest_macke(thief,0.)
+	var loss:int=100-game.money
+	check("Dieb bleibt lustig, leert aber nicht die Kasse",loss>0 and loss<=10 and thief.stole_this_day)
+	thief.arrive(Vector3(-45.6,.05,1.))
+	thief.wait=20.
+	thief.behavior_clock=0.
+	game._guest_macke(thief,0.)
+	check("Derselbe Gast klaut nur einmal pro Tag",game.money==100-loss)
+	check("Erster Zwischenfall ist ein Einstieg, kein Stromausfall",game.events.deck[0] in [2,6] and game.events.deck.size()==8)
+	game.new_day()
+	check("Diebstahlgrenze wird am nächsten Tag zurückgesetzt",not thief.stole_this_day)
+	var safe:=Vector3(-44,.05,12.)
+	_view(safe,safe+Vector3(0,1.62,-2.))
+	game._puddle(safe+Vector3(0,0,-.45))
+	Input.action_press("forward")
+	await wait(.22)
+	Input.action_release("forward")
+	check("Vorsichtiges Gehen durch Pfütze ist möglich",game.me().state==Player.WALK)
+	_view(safe,safe+Vector3(0,1.62,-2.))
+	Input.action_press("forward")
+	Input.action_press("run")
+	await wait(.28)
+	Input.action_release("forward")
+	Input.action_release("run")
+	check("Sprint durch Pfütze bleibt riskant",game.me().state==Player.RAG)
+	finished+=1
+
+
 func _polish_test()->void:
 	var h=game.hud
 	h.show_menu("")
@@ -503,10 +579,10 @@ func _sound_test()->void:
 	check("Alle sechs Parkviertel haben räumliche Musik",sound.radios.size()==8 and sound.radios[0].bus=="Musik")
 	check("Separat regelbare Musik, Effekte und Stimmen",AudioServer.get_bus_index("Musik")>=0 and AudioServer.get_bus_index("Effekte")>=0 and AudioServer.get_bus_index("Stimmen")>=0)
 	var valid:=true
-	for i in 10:
+	for i in 11:
 		var sample:AudioStream=game.sfx.stream("chef_pa%d"%i)
 		valid=valid and sample!=null and sample.get_length()>2.0
-	check("Zehn deutsche Chef-Durchsagen",valid)
+	check("Elf deutsche Chef-Durchsagen",valid)
 	check("Schichtbeginn löst Durchsage aus",sound.last_announcement==0)
 	check("Bach an sechs Positionen",sound.streams.size()==6 and sound.streams[0].stream.get_length()>2.)
 	game.side.states[0]["level"]=2
@@ -515,7 +591,7 @@ func _sound_test()->void:
 	game.events.begin(0)
 	await wait(1.)
 	check("Stromausfall stoppt Musik und Fahrgeräusch",sound.radios[0].volume_db<-60. and sound.machinery[0].volume_db<-60.)
-	check("Host-Stromausfall löst passende Chef-Durchsage aus",sound.last_announcement==1)
+	check("Host-Stromausfall löst passende Chef-Durchsage aus",sound.last_announcement==10)
 	game.events.finish(true)
 	await wait(1.)
 	check("Musik kehrt nach Sicherung zurück",sound.radios[0].volume_db>-25.)
@@ -661,7 +737,7 @@ func _event_test()->void:
 	e.begin(1)
 	game.lying=2
 	e.finish(false)
-	check("TÜV zieht sichtbare Strafe ab",game.money==40)
+	check("TÜV zieht sichtbare Solostrafen ab (2 Gäste, 30 €)",game.money==70)
 	e.begin(2)
 	check("JGA bringt echte Besucher",game._line.size()>=4)
 	e.finish(false)
@@ -702,6 +778,18 @@ func _event_test()->void:
 	check("Materialermüdung lockert echte zwei Sitze",loose>=2)
 	e.finish(false)
 	check("Acht Zwischenfälle gezählt",e.triggered==8)
+	e.begin(0)
+	check("Soloschicht hat lokale Notsicherung",e.active_action(3) and e.local_fuse.visible)
+	_event_view(3)
+	await wait(.12)
+	game.ask("req_event_action",[3])
+	check("Notsicherung am Drehwurm repariert",e.current==-1 and game.world.power==1.)
+	game.crew_peak=2
+	game.money=100
+	e.begin(1)
+	game.lying=2
+	e.finish(false)
+	check("Zweiercrew hat ursprüngliche TÜV-Strafe (2 Gäste, 60 €)",game.money==40)
 	finished+=1
 
 
@@ -713,6 +801,7 @@ func _event_host()->void:
 	game.events.begin(0)
 	check("Host bestimmt Stromausfall",game.world.power<.2)
 	check("Host spielt Stromausfall-Durchsage",game.parkton.last_announcement==1)
+	check("Koop hat keinen Solo-Notknopf",not game.events.active_action(3) and not game.events.local_fuse.visible)
 	await until(func()->bool:return game.events.current==-1,18)
 	check("Host sieht durch Client reparierte Sicherung",game.world.power==1. and game.events.current==-1)
 	await wait(3.)

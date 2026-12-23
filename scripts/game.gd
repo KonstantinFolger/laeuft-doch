@@ -16,7 +16,7 @@ const Dev := preload("res://scripts/dev.gd")
 
 enum Phase { MENU, WORK, RESULT }
 
-const VERSION := "laeuft-doch-12" # Durchsagen und neue Effekt-Kennungen.
+const VERSION := "laeuft-doch-13" # Faire Soloschicht und Notsicherung.
 var parkton:Node
 var river := preload("res://scripts/stroemung.gd").new()
 const PORT := 24817
@@ -622,6 +622,7 @@ func new_day() -> void:
 	bonus_today=0
 	event_fines_today=0
 	daily_stats.clear()
+	for a in actors:a.stole_this_day=false
 	lying = 0
 	fired = false
 	_warned = 0
@@ -718,15 +719,17 @@ func ride_over() -> void:
 	push()
 
 
-## Einer raus, einer rein
+## Bezahlte Gäste steigen sofort aus, anschließend einzeln neue einsteigen.
+## Sonst versperren bezahlte Gäste minutenlang Sitzplätze ohne Fahrgeld.
 func board_next() -> void:
+	var exited:=false
 	for i in Carousel.SEATS:
 		var a := guest_on(i)
 		if a and a.paid and not a.ko:
 			seats[i] = 0
 			a.home(car.seat_foot(i), 0.0, Actor.LEAVE)
-			push()
-			break
+			exited=true
+	if exited:push()
 	if _line.is_empty() or quiet:
 		return
 	var free := _free_seat()
@@ -1475,9 +1478,10 @@ func _guest_macke(a:Actor,delta:float)->void:
 	a.behavior_clock=13.+float((a.idx+day)%5)*2.
 	var persona:Dictionary=a.persona()
 	if a.state==Actor.QUEUE and not a.misbehaved:
-		if a.fig.kind=="anzug" and a.wait>15. and money>=10 and not someone_near(a.global_position,4.0):
+		if a.fig.kind=="anzug" and not a.stole_this_day and a.wait>15. and money>=12 and not someone_near(a.global_position,4.0):
 			a.misbehaved=true
-			a.stolen_cash=mini(money,15+day*2)
+			a.stole_this_day=true
+			a.stolen_cash=mini(maxi(4,money/3),9+day)
 			money-=a.stolen_cash
 			stolen_today+=a.stolen_cash
 			a.state=Actor.THIEF
@@ -1511,7 +1515,7 @@ func _guests_tick(delta: float) -> void:
 			lying += 1
 	_spawn_t -= delta
 	if _spawn_t <= 0.0 and not quiet:
-		_spawn_t = maxf(2.2, 4.2 - day * 0.3) * (1.0 + 0.6 * lying)
+		_spawn_t = maxf(2.2, 3.5 - day * 0.25) * (1.0 + 0.5 * lying)
 		if _line.size() < QUEUE_MAX:
 			for a in actors:
 				if a.state == Actor.HIDDEN:

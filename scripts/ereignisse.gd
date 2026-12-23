@@ -2,7 +2,7 @@ extends Node3D
 ## Acht unterschiedliche, vom Host gewählte Zwischenfälle pro vollständigem Tag.
 const NAMES=["STROMAUSFALL","TÜV-KONTROLLE","JUNGGESELLENABSCHIED","WILDSCHWEIN","STURM","WARTUNGSBONUS","TAPE-KISTE","MATERIALERMÜDUNG"]
 const TIMES=[20.,62.,104.,146.,188.,230.,272.,314.]
-const ACTIONS: Array[Vector3]=[Vector3(8.7,0,-38.5),Vector3(-47,0,20),Vector3(5.5,0,-39.2)]
+const ACTIONS: Array[Vector3]=[Vector3(8.7,0,-38.5),Vector3(-47,0,20),Vector3(5.5,0,-39.2),Vector3(-56.8,0,1.8)]
 var game:Node
 var world:Node
 var current:=-1
@@ -18,6 +18,7 @@ var boar:Node3D
 var inspector:Node3D
 var tape_box:Node3D
 var fuse:Node3D
+var local_fuse:Node3D
 var local_time:=0.
 
 func setup(g:Node)->void:
@@ -32,6 +33,11 @@ func setup(g:Node)->void:
 	fuse_mat.roughness=.72
 	fuse_body.material_override=fuse_mat
 	world.add_spot("event_action",0,fuse,Vector3(0,1.05,.12),.75,3.)
+	local_fuse=_marker(ACTIONS[3],"NOTSICHERUNG · SOLO")
+	var emergency_body:MeshInstance3D=world.prim(fuse_mesh,"metal",local_fuse,Vector3(0,.55,0))
+	emergency_body.material_override=fuse_mat
+	world.add_spot("event_action",3,local_fuse,Vector3(0,1.05,.12),.75,3.)
+	local_fuse.hide()
 	inspector=_marker(ACTIONS[1],"TÜV · KONTROLLE")
 	var fig:=preload("res://scripts/figure.gd").new()
 	inspector.add_child(fig)
@@ -93,6 +99,12 @@ func reset()->void:
 	deck=[]
 	for i in 8:deck.append(i)
 	deck.shuffle()
+	# The first playable minute is an introduction, not a walk to a fuse
+	# across the map. All eight events still occur once in the day.
+	if game.day==0:
+		var first:int=[2,6].pick_random()
+		deck.erase(first)
+		deck.push_front(first)
 	hits.clear()
 	world.power=1.
 	world.raining=false
@@ -101,6 +113,7 @@ func reset()->void:
 func _show()->void:
 	if not fuse:return
 	fuse.visible=current==0
+	local_fuse.visible=current==0 and game.names.size()==1
 	inspector.visible=current==1
 	tape_box.visible=current==6
 	boar.visible=current==3
@@ -108,10 +121,10 @@ func _show()->void:
 	world.raining=current==4
 
 func active_action(index:int)->bool:
-	return (index==0 and current==0) or (index==1 and current==1) or (index==2 and current==6)
+	return (index==0 and current==0) or (index==1 and current==1) or (index==2 and current==6) or (index==3 and current==0 and game.names.size()==1)
 
 func hint(index:int)->String:
-	return ["[E] Hauptsicherung wieder einschalten","[E] Prüfer bestechen · 25 €","[E] Zwei Streifen Tape retten"][index]
+	return ["[E] Hauptsicherung wieder einschalten","[E] Prüfer bestechen · 25 €","[E] Zwei Streifen Tape retten","[E] Notsicherung am Drehwurm einschalten"][index]
 
 func state_pack()->Array:
 	return [current,remaining,duration,triggered]
@@ -152,14 +165,14 @@ func begin(index:int)->void:
 	base_earned=game.earned
 	gust_time=1.
 	hits.clear()
-	game.effect("pa",Vector3.ZERO,index+1)
+	game.effect("pa",Vector3.ZERO,10 if index==0 and game.names.size()==1 else index+1)
 	match index:
 		0:
 			game.effect("sicherung",ACTIONS[0]+Vector3.UP)
 			game.car.level=0
 			game.car.stop_t=maxf(game.car.stop_t,4.)
 			for s in game.side.states:s["level"]=0
-			game.shout("STROM WEG. Hauptsicherung am Hof! Bis dahin: improvisieren.")
+			game.shout("STROM WEG. Notsicherung am Drehwurm!" if game.names.size()==1 else "STROM WEG. Hauptsicherung am Hof! Bis dahin: improvisieren.")
 		1:game.shout("TÜV AUF DEM PLATZ! Entfernt offen liegende Gäste oder überzeugt den Prüfer.")
 		2:
 			var added:=_party_guests()
@@ -187,7 +200,7 @@ func action(id:int,index:int)->void:
 	if not game.is_server() or not active_action(index) or not game.players.has(id) or game.held(id)!=0:return
 	var p=game.players[id]
 	if p.state!=p.WALK or p.global_position.distance_to(ACTIONS[index])>3.1:return
-	if index==0:
+	if index in [0,3]:
 		game.shout("Sicherung gewechselt. Es funkt nur ein bisschen.")
 		finish(true)
 	elif index==1 and game.money>=25:
@@ -203,7 +216,8 @@ func action(id:int,index:int)->void:
 func finish(resolved:bool)->void:
 	if not game.is_server() or current<0:return
 	if current==1 and not resolved:
-		var fine:=mini(120,game.lying*30)
+		var beginner:bool=game.day==1 and game.crew_peak==1
+		var fine:=mini(45 if beginner else 120,game.lying*(15 if beginner else 30))
 		game.money-=fine
 		game.event_fines_today+=fine
 		if fine>0:game.shout("TÜV: %d € Strafe für die herumliegenden Gäste."%fine)
@@ -255,6 +269,7 @@ func tick(delta:float)->void:
 	if remaining<=0.:finish(false)
 
 func _process(delta:float)->void:
+	if local_fuse:local_fuse.visible=current==0 and game.names.size()==1
 	if not game:return
 	if not game.is_server() and current>=0:remaining=maxf(0.,remaining-delta)
 	if current==3:

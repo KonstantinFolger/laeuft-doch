@@ -136,6 +136,7 @@ LINES = [
     "Kostenloses Panzertape am Hof. Das ist nicht vom Laster gefallen.",
     "Zwei Sitze sind locker. Kann passieren. Dürfte nicht passieren.",
     "Feierabend. Zur Abrechnung. Die guten Ausreden könnt ihr gleich mitbringen.",
+    "Stromausfall. Notsicherung beim Drehwurm. Das schafft ihr auch alleine.",
 ]
 
 def speech(executable):

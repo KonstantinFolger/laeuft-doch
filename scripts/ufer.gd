@@ -408,6 +408,13 @@ func build(w: Node) -> void:
 		multi.instance_count=buckets[key].size()
 		for k in multi.instance_count:
 			multi.set_instance_transform(k,buckets[key][k])
+		# Explicit source bounds survive headless RenderingServer (MultiMesh.get_aabb()
+		# returns an empty box there). Also keep near/mid bounds identical.
+		var source_bounds:=AABB()
+		for k in multi.instance_count:
+			var bound:AABB=buckets[key][k]*multi.mesh.get_aabb()
+			source_bounds=bound if k==0 else source_bounds.merge(bound)
+		group.set_meta("cpu_bounds",source_bounds)
 		group.multimesh=multi
 		group.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		group.set_meta("detail",key[2])
@@ -430,12 +437,14 @@ func build(w: Node) -> void:
 			near_multi.mesh=_model(near_key)
 			near_multi.instance_count=multi.instance_count
 			for k in near_multi.instance_count:
-				near_multi.set_instance_transform(k,multi.get_instance_transform(k))
+				near_multi.set_instance_transform(k,buckets[key][k])
 			var shared_box:=AABB()
 			var base_bounds:=multi.mesh.get_aabb().merge(near_multi.mesh.get_aabb())
 			for k in multi.instance_count:
 				var instance_bounds: AABB=buckets[key][k]*base_bounds
 				shared_box=instance_bounds if k==0 else shared_box.merge(instance_bounds)
+			group.set_meta("cpu_bounds",shared_box)
+			near_group.set_meta("cpu_bounds",shared_box)
 			multi.custom_aabb=shared_box
 			near_multi.custom_aabb=shared_box
 			near_group.multimesh=near_multi

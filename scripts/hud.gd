@@ -715,7 +715,16 @@ func _process(delta: float) -> void:
 	_cd.add_theme_color_override("font_color", Color(1.0, 0.3, 0.2) if t < 60.0 and fmod(_blink, 1.0) < 0.6 else Color(0.93, 0.96, 0.93))
 	_cash.text = "%s / %s" % [euro(game.money), euro(game.quota)]
 	_qbar.value = clampf(float(game.money) / game.quota, 0.0, 1.0)
-	_list.text = "" if game.lying == 0 else "%d BEWUSSTLOSE SICHTBAR\nweniger Gäste, je %d € Strafe" % [game.lying, game.KO_FINE]
+	var waiting_riders:=0
+	var paid_riders:=0
+	for k in game.seats:
+		var guest=game.guest(k)
+		if guest:
+			if guest.paid:paid_riders+=1
+			elif not guest.ko:waiting_riders+=1
+	_list.text="DREHWURM · %d Gäste bereit"%waiting_riders
+	if paid_riders>0:_list.text+=" · %d bezahlt"%paid_riders
+	if game.lying>0:_list.text+="\n%d BEWUSSTLOSE SICHTBAR · je %d € Strafe"%[game.lying,game.KO_FINE]
 	_bl.text = "Panzertape: %d%s" % [game.tape, "\nEimer: voll" if game.held(p.id) == game.props[0].code() and game.bucket_full else ""]
 	_buff.text = ("KLATSCHNASS  ·  %d s\n" % ceili(p.wet) if p.wet>0 else "") + ("● MIKRO\n" if p.talking else "") + game.service_text()
 	if game.side:

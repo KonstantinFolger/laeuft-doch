@@ -43,6 +43,7 @@ var _speed := 0.0
 var _cheer := 0.0
 var sick_t := 0.0
 var stolen_cash:=0
+var stole_this_day:=false
 var behavior_clock:=0.0
 var misbehaved:=false
 var lost_target:=Vector3.ZERO

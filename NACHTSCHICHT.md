@@ -56,3 +56,16 @@ Forward+ und echte GPU-Metriken am Cloud-PC bislang nicht verfügbar; lokale Dis
 ## Etappe 09 – Politur und Einstieg
 - Sieben zustandsabhängige Einweisungsschritte (Bewegen, Gast, Sitz, Bügel, Hebel, Abfahrt/Abrechnung, Pannen), abschaltbar mit F1. Hauptmenü und Pause mit separaten gespeicherten Reglern für Musik, Effekte, Stimmen, Sichtfeld, Mausempfindlichkeit und Kamerabewegung. Grundlegende Controller-Eingaben für Bewegung, Blick und Aktionen. Geschwindigkeitsabhängige Cart-Radpartikel und grafikstufenabhängige Spritzer.
 - Netzwerkformat unverändert (Version 12). 106 Prüfungen grün: Einstellungen/Einweisung/UI 24, Selbsttest 47, Carttest 14, Viererparty 21. UI-Layout bei 1280×720 geprüft; physischer Controller und GPU-Bild noch nicht verifiziert.
+
+## Verbesserungsrunde 01 – echte Spielzeit und Spielfluss
+- Eingabe-Spielprobe ohne Teleports oder manipulierte Einnahmen: 601 Sekunden, zwölf Fahrten, erster Tag gescheitert (150 € Fahrgeld, 4 € vor Quote, acht Zwischenfälle). 23 Stürze unterwegs und viermal zu weit entfernte Sicherung. Kein menschliches Spielen oder GPU-Bild vorgetäuscht.
+- Drei Schwachstellen behandelt: Bezahlte Gäste verlassen die Sitze zusammen, schnellere Solo-Besetzung und faire Solo-Einnahmen/Diebstahl/TÜV; vorsichtiges Gehen durch Kotze ist möglich, Sprint bleibt riskant; Solo-Notsicherung am Drehwurm mit eigener elfter Durchsage und sanfterem ersten Ereignis. Koop behält die Hauptsicherung am Hof.
+- CPU-Geometrieabschätzung an acht Standorten korrigiert (MultiMesh-Quellgrenzen statt leerer Dummy-Renderer-AABB): auf Hoch maximal etwa 1,58 Mio. sichtbare Mesh-Dreiecke ohne GPU-Render-/Schatten-/Spiegelstatistik. Das Dreiecks- und Draw-Call-Ziel ist laut neuer Nutzeranweisung aufgehoben.
+- Netzwerkversion 13. 143 Prüfungen grün: Fokus 66, Selbsttest 47, Event-Koop 9, Viererparty 21. Beim Schließen einzelne bekannte Ressourcen-/ENet-Warnungen. Vollständige Spielprobe nach den Fixes folgt nach den neu priorisierten Blöcken A–D.
+
+## Neue Reihenfolge ab 00:32
+- [ ] A Grafik: subtileres Bachufer, dichte Wegrandflächen, wärmere Buden und Hof, runde Lampen, freie Budenkamera.
+- [ ] B Glücksspiel ausschließlich mit fiktiver Kirmeskasse.
+- [ ] C Fiktives Rauchen, Cartoonbrände und TÜV.
+- [ ] D Roboteransager-Spruch und seltene Versprecher.
+- [ ] E Wiederholte vollständige Solo- und Koop-Tage; jeweils drei Schwächen verbessern.
