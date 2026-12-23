@@ -2,9 +2,9 @@ shader_type canvas_item;
 // Bodycam: Tonnenverzerrung, Farbsaeume, Sensorrauschen, Vignette, Stoerungen bei Treffern
 uniform sampler2D screen : hint_screen_texture, filter_linear, repeat_disable;
 uniform float glitch = 0.0;
-uniform float barrel = 0.16;
-uniform float grain = 0.05;
-uniform float strength = 1.0;
+uniform float barrel = 0.075;
+uniform float grain = 0.026;
+uniform float strength = 0.16;
 uniform float sick = 0.0;
 uniform float drunk = 0.0;
 
@@ -23,7 +23,7 @@ void fragment() {
 	uv += vec2(sin(TIME * 1.7 + UV.y * 5.0), cos(TIME * 1.3 + UV.x * 4.0)) * 0.012 * (sick + drunk);
 	float row = floor(UV.y * 90.0);
 	float t = floor(TIME * 24.0);
-	uv.x += glitch * 0.035 * (hash(vec2(row, t)) - 0.5) * step(0.72, hash(vec2(row * 0.31, t + 3.0)));
+	uv.x += glitch * 0.014 * (hash(vec2(row, t)) - 0.5) * step(0.72, hash(vec2(row * 0.31, t + 3.0)));
 	vec2 ca = c * r2 * (0.0055 + glitch * 0.02) * strength;
 	vec3 col = vec3(texture(screen, uv + ca).r, texture(screen, uv).g, texture(screen, uv - ca).b);
 	float lum = dot(col, vec3(0.30, 0.59, 0.11));

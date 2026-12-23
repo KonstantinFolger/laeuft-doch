@@ -9,6 +9,7 @@ extends Node
 ##   werkstatttest       Tür, Bedienpunkte, Gegenstände und Ego-Handlayer
 ##   werkstatt-bilder=<Ordner>  neuer Arbeitsplatz in echten Spielszenen
 ##   fig-bilder=<Ordner>  acht Gäste und vier Aushilfen in der echten Welt
+##   uitest             HUD-Geometrie, Bodycam-Schalter und Abrechnung
 ##   parktest           neue Welt, Schienenpfad, Tor und Riesenrad
 ##   park-bilder=<Ordner>  neue Budengasse und Fahrgeschäfte
 ##   autoplay         ein Bot spielt Tag 1 bis 3, zur Einschaetzung der Quoten
@@ -55,6 +56,8 @@ func _ready() -> void:
 			await _fig_shots(a.trim_prefix("fig-bilder="))
 		elif a == "parktest":
 			await _parktest()
+		elif a == "uitest":
+			await _uitest()
 		elif a.begins_with("park-bilder="):
 			await _park_shots(a.trim_prefix("park-bilder="))
 		elif a == "autoplay":
@@ -466,6 +469,43 @@ func _fig_shots(dir: String) -> void:
 	cam.current = true
 	await wait(.5)
 	await _snap(dir,"g15_vier_aushilfen")
+	finished += 1
+
+
+func _uitest() -> void:
+	var hud = game.hud
+	hud.show_menu("")
+	await wait(.3)
+	check("Hauptmenü und Bodycam-Schalter vorhanden",hud._menu.visible and hud._cam_toggle.visible)
+	hud.set_quality(2)
+	hud.set_bodycam(false)
+	check("Bodycam aus: Render-Overlay unsichtbar",not hud._post_rect.visible)
+	var cfg := ConfigFile.new()
+	cfg.load("user://einstellungen.cfg")
+	check("Bodycam-Einstellung gespeichert",not cfg.get_value("grafik","bodycam",true))
+	hud.set_bodycam(true)
+	check("Bodycam auf Hoch dezent",hud._post_rect.visible and absf(hud._post.get_shader_parameter("strength")-.16)<.001)
+	hud.set_quality(0)
+	check("Auf Niedrig kein Bodycam-Overlay",not hud._post_rect.visible)
+	hud.set_quality(2)
+	game.start_solo("UI-Test")
+	await wait(.5)
+	var size := get_viewport().get_visible_rect().size
+	var cash: Rect2 = hud._cash.get_global_rect()
+	var prompt: Rect2 = hud._prompt.get_global_rect()
+	check("Kasse links oben, freie Bildmitte",cash.position.x < size.x*.25 and cash.position.y< size.y*.25)
+	check("Benutzen-Hinweis unten",prompt.position.y > size.y*.7)
+	hud.toggle_pause()
+	await wait(.2)
+	check("Pause mit eigenem Bodycam-Schalter",hud._pause.visible and hud._pause_cam.is_visible_in_tree())
+	hud.toggle_pause()
+	game._puddle(Vector3(-52,0,2))
+	check("Neue Pfütze hat ursprünglichen Spielradius",game.in_puddle(Vector3(-52.45,0,2)) and not game.in_puddle(Vector3(-52.62,0,2)))
+	game._droplets(Vector3(-52,1,2))
+	game._droplets(Vector3(-52,1,2),true)
+	hud.show_result("TAG GESCHAFFT",[["Fahrgeld",400],["Abzüge",-50]],350,true,1)
+	await wait(.3)
+	check("Tageskasse sichtbar",hud._result != null and hud._result.visible)
 	finished += 1
 
 

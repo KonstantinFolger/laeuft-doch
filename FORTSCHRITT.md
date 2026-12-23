@@ -11,8 +11,8 @@ Lokale Commits und verifizierte Bundles; keine Veröffentlichung.
 - [x] 2. Licht, Himmel, Boden, Grafikstufen, Karussell (Forward+ Standard).
 - [x] 3. Arbeitsplatz, Gegenstände, Ego-Hände.
 - [x] 4. Acht Gast-Typen, vier Aushilfen, Gesichter, Ragdolls aller Typen (Tests grün, Bilder angesehen).
-- [ ] 5. Alle Buden, Riesenrad, Achterbahn, Geisterbahn, Umgebung.
-- [ ] 6. Effekte, HUD, Menüs.
+- [x] 5. Alle Buden, Riesenrad, Achterbahn, Geisterbahn, Umgebung.
+- [ ] 6. Effekte, HUD, Menüs (umgesetzt, Selbsttest läuft).
 - [ ] 7. Aufräumen, neue README-Bilder, Abschlussprüfungen und Windows-Export.
 
 ## Inventar
@@ -44,11 +44,11 @@ Lokale Commits und verifizierte Bundles; keine Veröffentlichung.
 - [x] Boden/Pfützen, Himmel, Mond, Wald, Lichterketten, Wimpel, Straßenlampen.
 - [x] Gemeinsames Licht statt überlagerter statischer und dynamischer Beleuchtung.
 - [x] Niedrig/Mittel/Hoch/Ultra, sofort umschaltbar und gespeichert; Spiegelmasken für Hand/eigene Figur.
-- [ ] Draw Calls, Dreiecke und Lichtanzahl im vollen Spiel dokumentieren; reale FPS nur am Nutzer-PC.
+- [x] Draw Calls, Dreiecke und Lichtanzahl im Spiel dokumentiert; reale FPS nur am Nutzer-PC.
 
 ### Effekte, Anzeige und Aufräumen
-- [ ] Rauch, Funken, Wasser, Kotze, Pfützen, Regen, kaputte Lampe.
-- [ ] Dezente und abschaltbare Bodycam; Hauptmenü, Pause, HUD, Tagesabrechnung bei 1280×720.
+- [x] Rauch, Funken, Wasser, Kotze, Pfützen, Regen, kaputte Lampe.
+- [x] Dezente und abschaltbare Bodycam; Hauptmenü, Pause, HUD, Tagesabrechnung. HUD-Geometrie und Schalter technisch geprüft, visuelle Abnahme am Nutzer-PC.
 - [ ] Alle alten/verwaisten Assets und Vorgänger-Reste nach Referenzprüfung entfernen; Bilder erneuern.
 - [ ] Abschluss-Selbsttest, Koop, Windows-Export, echte Spielszenen und optional Video.
 
@@ -76,3 +76,6 @@ Lokale Commits und verifizierte Bundles; keine Veröffentlichung.
 - Etappe 4 Tests: Import erfolgreich, Figurentest 141 OK (alle 8×10 Posen, 8×5 Gesichter, typbezogene Ragdolls und je zehn Körper; Grenzmaße gezogen), Werkstatttest 12 OK, Spiel-Selbsttest 46 OK, LAN-Koop Host 11 OK / Client 10 OK. Echte Spielszenen der Figuren werden gerendert. Vier Spieler gleichzeitig im Internet, Mikrofon und reale GPU-FPS nicht belegt.
 
 - Etappe 5: neuer Park aus dem maßgeblichen Kollisionsdatensatz, 208 instanzierte Fichten, individuelle Verkaufsfenster und Produkte, neue Rad-/Gondel-/Wagen-/Tor-/Bolzenmodelle. Kollisionskörper und Schienenpfad unverändert. Sieben Parktests grün; fünf echte Mobile-Spielbilder erstellt und angesehen. Budenbeleuchtung ergänzt. Der bisherige Dixi-Selbsttest scheiterte zweimal auf dem direkten Schleifweg; der Test erhält einen kollisionsgeprüften Weg, die eigentlichen Dixi-Prüfungen bleiben unverändert. Der Nutzer prüft ab jetzt die Optik auf seinem PC; keine zusätzlichen aufwendigen Renderläufe.
+
+- Etappe 5: nach kollisionsgeprüftem Schleifweg Selbsttest **47 OK** (zusätzliche Wegprüfung, alle ursprünglichen Prüfungen erhalten). Mobile-Einzelframes am Drehwurm und Eingang: 129/174 Draw Calls, 2.337.248/3.705.974 Primitives, 39 Lichter, 1 Schattenlicht. Danach 8 Budenlichter ergänzt. Kein FPS-Test; abschließende aktuelle Metriken können am Nutzer-PC mit `-- park-bilder=<Ordner>` erfasst werden.
+- Etappe 6: dezenter optionaler Bodycam-Filter (auf Niedrig ganz aus), Kasse/Uhr als kleine Karte links oben, Bedienhinweise unten. Kirmesfarben in Menü, Pause und Abrechnung. Pfützen mit geschwungenem Rand, neue Spritzer, Rauchverlauf, Funken und Regenmenge nach Grafikstufe. UI-Test 9 OK, Gespräch über Bildabnahme am Nutzer-PC.

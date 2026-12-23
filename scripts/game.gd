@@ -1270,12 +1270,13 @@ func fx(kind: String, pos: Vector3, k: int) -> void:
 			if naechster and dist < 6.25:
 				naechster.sick_t = 3.2
 			sfx.at("vomit", pos + Vector3.UP * 2.0, 3.0, randf_range(0.85, 1.2), 40.0)
+			_droplets(pos + Vector3.UP * 1.35,true)
 			_puddle(pos)
 		_:
 			sfx.at(kind, pos, 0.0, 1.0, 40.0)
 
 
-func _droplets(pos: Vector3) -> void:
+func _droplets(pos: Vector3, puke := false) -> void:
 	var p := CPUParticles3D.new()
 	var m := SphereMesh.new()
 	m.radius = 0.035
@@ -1283,20 +1284,23 @@ func _droplets(pos: Vector3) -> void:
 	m.radial_segments = 6
 	m.rings = 3
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.45, 0.55, 0.65)
+	mat.albedo_color = Color(.48,.53,.12) if puke else Color(0.48, 0.76, 0.88, .80)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.roughness = 0.1
 	mat.emission_enabled = true
-	mat.emission = Color(0.10, 0.13, 0.17)
+	mat.emission = Color(.08,.09,.015) if puke else Color(0.10, 0.18, 0.25)
 	m.material = mat
 	p.mesh = m
-	p.amount = 90
-	p.lifetime = 0.9
+	p.amount = 38 if puke else 90
+	p.lifetime = 0.7 if puke else 0.9
 	p.one_shot = true
 	p.explosiveness = 0.95
 	p.direction = Vector3.UP
 	p.spread = 80.0
 	p.initial_velocity_min = 1.0
-	p.initial_velocity_max = 4.5
+	p.initial_velocity_max = 2.2 if puke else 4.5
+	p.scale_amount_min = .4
+	p.scale_amount_max = 1.35
 	add_child(p)
 	p.global_position = pos
 	p.emitting = true
@@ -1305,14 +1309,27 @@ func _droplets(pos: Vector3) -> void:
 
 func _puddle(pos: Vector3) -> void:
 	var n := MeshInstance3D.new()
-	var c := CylinderMesh.new()
-	c.top_radius = 0.55
-	c.bottom_radius = 0.6
-	c.height = 0.012
-	n.mesh = c
+	# Unregelmäßige nasse Fläche, die Spielflächenprüfung bleibt ein Radius von .55.
+	var surf := SurfaceTool.new()
+	surf.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 48:
+		var a := i*TAU/48.0
+		var b := (i+1)*TAU/48.0
+		var ra := .55 + .045*sin(a*7.0) + .035*cos(a*3.0)
+		var rb := .55 + .045*sin(b*7.0) + .035*cos(b*3.0)
+		surf.set_normal(Vector3.UP)
+		surf.add_vertex(Vector3.ZERO)
+		surf.set_normal(Vector3.UP)
+		surf.add_vertex(Vector3(cos(b)*rb,0,sin(b)*rb))
+		surf.set_normal(Vector3.UP)
+		surf.add_vertex(Vector3(cos(a)*ra,0,sin(a)*ra))
+	n.mesh = surf.commit()
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.36, 0.38, 0.05)
-	m.roughness = 0.12
+	m.albedo_color = Color(.43,.48,.12)
+	m.roughness = 0.19
+	m.clearcoat_enabled = true
+	m.clearcoat = .85
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	n.material_override = m
 	add_child(n)
 	n.global_position = Vector3(pos.x, 0.012, pos.z)

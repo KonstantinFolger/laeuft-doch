@@ -175,6 +175,8 @@ func set_graphics_quality(i: int) -> void:
 	get_viewport().msaa_3d = Viewport.MSAA_4X if high else (Viewport.MSAA_2X if graphics_quality == 1 else Viewport.MSAA_DISABLED)
 	get_viewport().positional_shadow_atlas_size = [0, 1024, 2048, 4096][graphics_quality]
 	get_viewport().use_debanding = high
+	if rain:
+		rain.amount_ratio = [0.26,0.55,0.85,1.0][graphics_quality]
 	get_viewport().mesh_lod_threshold = [3.0, 1.8, 1.0, .65][graphics_quality]
 	_moon.shadow_enabled = graphics_quality >= 2
 	for lamp in _shadow_lights:
@@ -521,7 +523,7 @@ func _signs() -> void:
 		l.rotation.y = s["yaw"]
 	var gate_mid := (v3(data["gate"][0]) + v3(data["gate"][1])) * .5
 	var entry := label("KIRMES · EINTRITT FREI", .43, Color(1.34,1.10,.65))
-	entry.position = gate_mid + Vector3(0,3.04,-.22)
+	entry.position = gate_mid + Vector3(0,3.78,-.22)
 	entry.rotation.y = PI
 	_neon_labels.append([entry,entry.modulate])
 	var h := label("WILDE HILDE", 1.45, Color(1.6, 1.15, 0.55))
@@ -602,7 +604,7 @@ func pose_bolt(i: int, k: int, loose: bool, shake: float) -> void:
 func spark(pos: Vector3, amount := 70, power := 6.0) -> void:
 	var p := CPUParticles3D.new()
 	var m := BoxMesh.new()
-	m.size = Vector3(0.016, 0.16, 0.016)
+	m.size = Vector3(0.012, 0.24, 0.012)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.vertex_color_use_as_albedo = true
@@ -610,7 +612,7 @@ func spark(pos: Vector3, amount := 70, power := 6.0) -> void:
 	m.material = mat
 	p.mesh = m
 	p.amount = amount
-	p.lifetime = 1.3
+	p.lifetime = 1.0
 	p.one_shot = true
 	p.explosiveness = 0.75
 	p.direction = Vector3.UP
@@ -622,7 +624,7 @@ func spark(pos: Vector3, amount := 70, power := 6.0) -> void:
 	p.scale_amount_min = 0.4
 	p.scale_amount_max = 1.1
 	var g := Gradient.new()
-	g.colors = PackedColorArray([Color(1, 0.95, 0.75), Color(1, 0.5, 0.12), Color(0.35, 0.04, 0.0)])
+	g.colors = PackedColorArray([Color(1.7, 1.35, 0.65), Color(1.15, 0.42, 0.06), Color(0.10, 0.025, 0.0)])
 	g.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
 	p.color_ramp = g
 	add_child(p)
@@ -717,13 +719,13 @@ func _rain() -> void:
 	pm.gravity = Vector3.ZERO
 	rain.process_material = pm
 	var q := QuadMesh.new()
-	q.size = Vector2(0.008, 0.42)
+	q.size = Vector2(0.012, 0.47)
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
 	m.billboard_keep_scale = true
-	m.albedo_color = Color(0.62, 0.66, 0.74, 0.17)
+	m.albedo_color = Color(0.64, 0.76, 0.87, 0.22)
 	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
 	m.distance_fade_min_distance = 1.6
 	m.distance_fade_max_distance = 4.5
