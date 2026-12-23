@@ -400,6 +400,30 @@ func build(w: Node) -> void:
 			var q:=p+Vector2(rng.randf_range(-.32,.32),rng.randf_range(-.32,.32))
 			if terrain.margins(q).x<1.93:continue
 			_place("gras",q,Vector3.ONE*rng.randf_range(.19,.50))
+	# Ganze Grasinseln statt einzelner Halme: entlang der Wegränder und
+	# auf den freien Wiesen, nicht auf Fahrspuren, Brücken oder Attraktionen.
+	rng.seed=123067
+	for p in terrain.road_points:
+		for side in [-1,1]:
+			var angle:=rng.randf()*TAU
+			var centre:=p+Vector2(cos(angle),sin(angle))*rng.randf_range(2.6,4.8)
+			var margins:=terrain.margins(centre)
+			if _protected(centre) or margins.x<2.1 or margins.x>5.2 or margins.y<1.10:continue
+			if Land.height_at(centre.x,centre.y)<Land.WATER+.16:continue
+			for i in 12:
+				var spread:=Vector2(rng.randf_range(-.72,.72),rng.randf_range(-.72,.72))
+				var q:=centre+spread
+				var d:=terrain.margins(q)
+				if _protected(q) or d.x<1.96 or d.y<1.03:continue
+				_place("gras",q,Vector3.ONE*rng.randf_range(.27,.58))
+	for k in 1700:
+		var p:=Vector2(rng.randf_range(-79,93),rng.randf_range(-92,25))
+		var d:=terrain.margins(p)
+		if _protected(p) or d.x<2.4 or d.y<1.25 or Land.height_at(p.x,p.y)<Land.WATER+.12:continue
+		if sin(p.x*.22+p.y*.07)*cos(p.y*.17)<-.12:continue
+		for i in 4:
+			var q:=p+Vector2(rng.randf_range(-.46,.46),rng.randf_range(-.46,.46))
+			if terrain.margins(q).x>2.05 and not _protected(q):_place("gras",q,Vector3.ONE*rng.randf_range(.26,.55))
 	for key in buckets:
 		var group:=MultiMeshInstance3D.new()
 		var multi:=MultiMesh.new()
@@ -466,7 +490,7 @@ func build(w: Node) -> void:
 func quality(level: int) -> void:
 	for group in batches:
 		var high:=level>=2
-		var near_end:=25.0 if level==2 else 37.0
+		var near_end:=32.0 if level==2 else 44.0
 		if group.get_meta("near"):
 			group.visible=high
 			group.visibility_range_begin=0.0
@@ -482,6 +506,7 @@ func quality(level: int) -> void:
 		elif group.get_meta("kind") in ["gras","busch"]:
 			var kind: String = group.get_meta("kind")
 			group.multimesh.mesh=meshes[kind+"_nah"] if high else meshes[kind]
+			if kind=="gras":group.multimesh.visible_instance_count=-1 if high else ceili(group.multimesh.instance_count*(.45 if level==0 else .7))
 		# Nahgruppen werfen Schatten, die mittlere Geometrie nicht zusätzlich.
 		group.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		group.visibility_range_end=([13,23,36,51] if group.get_meta("detail") else ([50,65,86,115] if group.get_meta("tree") else [47,67,86,115]))[level]

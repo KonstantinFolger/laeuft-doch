@@ -63,6 +63,8 @@ func _ready() -> void:
 			await budget.run(game)
 			budget.queue_free()
 			finished+=1
+		elif a == "nacht-a-test":
+			await _night_a_test()
 		elif a == "fluss-test":
 			await _flow_test()
 		elif a == "politurtest":
@@ -419,7 +421,7 @@ func _zone_shots(dir:String)->void:
 		["01-riesenrad",Vector3(53,2.1,10),Vector3(63,5.4,4)],
 		["02-wilde-hilde",Vector3(50,2.1,-43),Vector3(54,16.3,-50)],
 		["03-geisterbahn",Vector3(-55,2.0,-52),Vector3(-55,4.,-63)],
-		["04-buden",Vector3(-51,1.9,14),Vector3(-57,1.7,21)],
+		["04-buden",Vector3(-60.5,2.3,14.4),Vector3(-60.8,1.8,20.9)],
 		["05-betriebshof",Vector3(-2,2.4,-24),Vector3(8,1.2,-32)],
 		["06-eingang",Vector3(-49,1.9,20),Vector3(-49,2.5,27)]]
 	for entry in views:
@@ -444,6 +446,47 @@ func _buy_view(item:String)->void:
 			var side:Vector3=sp["node"].global_basis.z
 			_view(game.world.safe_ground(pos+side*1.25,.04),pos)
 			return
+
+
+func _night_a_test()->void:
+	game.quiet=true
+	game.start_solo("Nachtgrafik")
+	await wait(.2)
+	var w=game.world
+	var grass:=0
+	var grass_low:=0
+	var round_lamps:=0
+	for n in w.find_children("*","MeshInstance3D",true,false):
+		if n.get_meta("runde_lampe",false) and n.mesh is SphereMesh:round_lamps+=1
+	for group in w.ufer.batches:
+		if group.get_meta("kind","")=="gras":grass+=group.multimesh.instance_count
+	check("Runde Brücken- und Geisterbahnfrontlampen (%d)"%round_lamps,round_lamps>=82)
+	check("Dichte Grasflächen, %d Büschel"%grass,grass>3000)
+	game.hud.set_quality(0)
+	for group in w.ufer.batches:
+		if group.get_meta("kind","")=="gras":grass_low+=group.multimesh.visible_instance_count
+	check("Niedrig dünnt Gras zugunsten älterer Rechner aus",grass_low>0 and grass_low<grass*.7)
+	game.hud.set_quality(2)
+	var river:MeshInstance3D=w.gelaende.find_child("BachOberflaeche",false,false)
+	check("Bach hat schmalen transparenten Uferrand",river!=null and river.material_override.shader.code.contains("ALPHA=mix(.97,.18") and river.material_override.shader.code.contains("smoothstep(.91,.966,edge)"))
+	var booths:Node=w.zone_decor.zones["BudenDekor"]
+	var depot:Node=w.zone_decor.zones["BetriebshofDekor"]
+	check("Buden haben belebte Theken",booths.find_children("*","MeshInstance3D",true,false).size()>100)
+	check("Betriebshof hat zusätzliche Ausrüstung",depot.find_children("*","MeshInstance3D",true,false).size()>25)
+	var warm:=0
+	for entry in w.grid_lights:
+		var l:Light3D=entry[0]
+		var at:Vector3=l.global_position
+		if l is OmniLight3D and l.light_color.r>l.light_color.b*1.25 and ((at.x>-68 and at.x<-40 and at.z>13 and at.z<24) or (at.x>-2 and at.x<16 and at.z>-40 and at.z<-24)):
+			warm+=1
+	check("Warme Laufweg-Beleuchtung bei Buden und Hof (%d)"%warm,warm>=6)
+	var origin:=Vector3(-60.5,2.3,14.4)
+	var target:=Vector3(-60.8,1.8,20.9)
+	var query:=PhysicsRayQueryParameters3D.create(origin,origin.lerp(target,.52),1)
+	var hit:Dictionary=game.me().get_world_3d().direct_space_state.intersect_ray(query)
+	check("Budenkamera nicht mehr hinter einem Mast",hit.is_empty())
+	check("Spiegel-Schichten unverändert",w.refl_cam.cull_mask&8!=0 and w.refl_cam.cull_mask&4==0 and w.refl_cam.cull_mask&16==0)
+	finished+=1
 
 
 func _flow_test()->void:

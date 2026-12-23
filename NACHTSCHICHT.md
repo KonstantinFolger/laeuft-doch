@@ -64,8 +64,14 @@ Forward+ und echte GPU-Metriken am Cloud-PC bislang nicht verfügbar; lokale Dis
 - Netzwerkversion 13. 143 Prüfungen grün: Fokus 66, Selbsttest 47, Event-Koop 9, Viererparty 21. Beim Schließen einzelne bekannte Ressourcen-/ENet-Warnungen. Vollständige Spielprobe nach den Fixes folgt nach den neu priorisierten Blöcken A–D.
 
 ## Neue Reihenfolge ab 00:32
-- [ ] A Grafik: subtileres Bachufer, dichte Wegrandflächen, wärmere Buden und Hof, runde Lampen, freie Budenkamera.
+- [x] A Grafik: subtileres Bachufer, dichte Wegrandflächen, wärmere Buden und Hof, runde Lampen, freie Budenkamera.
 - [ ] B Glücksspiel ausschließlich mit fiktiver Kirmeskasse.
 - [ ] C Fiktives Rauchen, Cartoonbrände und TÜV.
 - [ ] D Roboteransager-Spruch und seltene Versprecher.
 - [ ] E Wiederholte vollständige Solo- und Koop-Tage; jeweils drei Schwächen verbessern.
+
+## Block A – Grafikfeedback vom echten PC
+- Bach: deutlich schmalerer, unterbrochener, dunklerer Schaum an den Kanten, transparent auslaufende Randzone, weniger glitzernde Spitzlichter. Pfützen-, Bodycam- und Material-Glitzerfix unverändert.
+- Dichte zusammenhängende Wegrand- und Wiesenbüschel, Hoch mit größerer Nahdetailreichweite; Niedrig/Mittel dünnen nur visuelle Grasinstanzen aus. 13.181 Grasbüschel im gesamten Park, keine neuen Graskollisionen.
+- Budentheken mit Bechern, Verpackungen und passenden kleinen Waren; zusätzliche Werkstattkisten, Reifen und Werkzeug am Betriebshof, 16 warme Lichtquellen in den überprüften Laufbereichen. Geisterbahnfront und Brückenpfosten mit 82 runden, stromabhängigen Kugellampen. Kontrollkamera 04-buden versetzt, freie Raycast-Linie zum Motiv.
+- 184 Prüfungen grün: Fokus (Grafik A, Wald, Look, Zonen, Map, Service) 58, Selbsttest 47, kompletter Routentest 58 mit fünf Straßen zu Fuß/Cart, allen Fußwegen und Bachbergungen, Viererparty 21. Netzwerkformat unverändert. Tatsächlicher Forward+-Bildvergleich weiterhin auf Nutzer-PC nötig, nicht vorgetäuscht.

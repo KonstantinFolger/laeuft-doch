@@ -200,6 +200,32 @@ func _booths() -> void:
 		# Kleines Angebotsbrett direkt an der vorhandenen Thekenfront.
 		_board(z,p+basis*Vector3(0,-.59,.23),yaw,title[0],title[1],minf(2.40,float(sign["w"])*.66),Color("654a36"))
 		world._dyn_omni(p+basis*Vector3(.55,1.15,.42),colors[n],1.2,3.25)
+		# Warm light on the pavement, not just inside the booth.
+		var walkway:=p+basis*Vector3(0,1.48,1.32)
+		world._dyn_omni(walkway,Color("ffd19d"),3.2,5.6)
+		_counter_details(z,p,basis,float(sign["w"]),n)
+
+func _counter_details(z:Node3D,p:Vector3,b:Basis,w:float,kind:String)->void:
+	# All pieces sit on the counter; no added collider in the player's path.
+	var left:=p+b*Vector3(-w*.26,.08,-.06)
+	var right:=p+b*Vector3(w*.24,.09,-.09)
+	_box(z,left,Vector3(.42,.055,.28),Color("473b2d"),b.get_euler().y,true)
+	for j in 3:
+		var cup:=left+b*Vector3((j-1)*.12,.105,-.018)
+		_cyl(z,cup,.046,.16,Color("eadaa7") if j%2==0 else Color("ad8051"))
+		_cyl(z,cup+Vector3.UP*.075,.052,.025,Color("e4c28a"))
+	if kind in ["BRATWURST","CREPES","MANDELN"]:
+		_box(z,right,Vector3(.45,.065,.30),Color("8f9690"),b.get_euler().y,true)
+		for j in 4:_cyl(z,right+b*Vector3((j-1.5)*.084,.055,0),.040,.095,Color("a96d37"))
+	elif kind in ["LOSBUDE","SCHIESSBUDE","ZUCKERWATTE"]:
+		for j in 3:
+			var at:=right+b*Vector3((j-1)*.14,.095,0)
+			_box(z,at,Vector3(.10,.18,.10),[Color("c54e45"),Color("eac263"),Color("4e938f")][j],b.get_euler().y,true)
+	else:
+		_box(z,right,Vector3(.37,.14,.23),Color("654c41"),b.get_euler().y,true)
+		_box(z,right+Vector3.UP*.085,Vector3(.33,.025,.18),Color("a9a18b"),b.get_euler().y)
+	# Paper signs and little packaging make counters look lived-in.
+	for j in 3:_box(z,p+b*Vector3((j-1)*.17,.029,-.12),Vector3(.13,.009,.08),Color("cab98d"),b.get_euler().y+.12*j)
 
 func _depot() -> void:
 	var z:=_zone("BetriebshofDekor")
@@ -214,6 +240,23 @@ func _depot() -> void:
 		_visual(z,mesh,Vector3(14.55,1.22+k*.15,-38.9),_mat(Color("30332f"),.84))
 	_board(z,Vector3(9.4,1.62,-37.72),PI,"ERSATZTEILE","Wenn es passt, ist es richtig.",2.1,Color("704b2e"))
 	_wash(z,Vector3(13.75,.25,-38.15),Vector3(7,1.6,-32),Color("ffc77c"),13.5,3.4)
+	# Light across the walking lanes, deliberately no new pole in the cart route.
+	for at in [Vector3(2.2,2.9,-36.8),Vector3(11.9,3.05,-31.0),Vector3(6.6,3.2,-26.0)]:
+		world._dyn_omni(at,Color("ffca88"),3.3,9.)
+	for p in [Vector3(14.5,0,-36.9),Vector3(-.6,0,-36.9),Vector3(14.7,0,-23.9),Vector3(-.7,0,-24.3)]:
+		_crate(z,p,.61,.12)
+	# Spare wheels and tool cases against the fence, no invisible barriers.
+	for k in 4:
+		var at:=Vector3(13.95+.56*k,.24,-39.4)
+		var m:=TorusMesh.new()
+		m.inner_radius=.13
+		m.outer_radius=.26
+		m.rings=24
+		m.ring_segments=12
+		var wheel:=_visual(z,m,at,_mat(Color("303331"),.83))
+		wheel.rotation.x=PI*.5
+	for k in 3:
+		_box(z,Vector3(9.7+.31*k,.36,-39.4),Vector3(.29,.27,.25),Color("68483b"),.18*k,true)
 
 func _entry() -> void:
 	var z:=_zone("EingangDekor")

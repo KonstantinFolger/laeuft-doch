@@ -584,6 +584,28 @@ func _timber(p: Vector3, size: Vector3, tint: Color, solid := false, glow := fal
 	return mi
 
 
+func _round_globe(at:Vector3,color:Color,radius:float)->MeshInstance3D:
+	var mesh:=SphereMesh.new()
+	mesh.radius=radius
+	mesh.height=radius*2.15
+	mesh.radial_segments=18
+	mesh.rings=9
+	var globe:=MeshInstance3D.new()
+	globe.name="RundeKirmeslampe"
+	globe.set_meta("runde_lampe",true)
+	globe.mesh=mesh
+	var glow:=ShaderMaterial.new()
+	glow.shader=preload("res://shaders/kirmes/fahrlicht.gdshader")
+	glow.set_shader_parameter("farbe",color)
+	glow.set_shader_parameter("strahlkraft",1.65)
+	glow.set_shader_parameter("lauf",false)
+	globe.material_override=glow
+	globe.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(globe)
+	globe.position=at
+	return globe
+
+
 func _bridge(z: float, half: float) -> void:
 	var x := Gelaende.creek_x(z)
 	var wood := Color("946a49")
@@ -599,7 +621,7 @@ func _bridge(z: float, half: float) -> void:
 			var at := Vector3(x-6.36+j*2.12,0,edge)
 			_bridge_finish(_timber(at+Vector3.UP*.47,Vector3(.19,1.59,.19),wood),wood.darkened(.12),false)
 			if j%3 == 0:
-				_timber(at+Vector3.UP*1.32,Vector3(.17,.18,.17),Color("ffb561"),false,true)
+				_round_globe(at+Vector3.UP*1.32,Color("ffb561"),.11)
 				_dyn_omni(at+Vector3.UP*1.65,Color("ffc382"),1.35,5.6)
 
 
@@ -671,7 +693,7 @@ func _haunt_front() -> void:
 	for h in [2.4,6.12]:
 		_timber(Vector3(-55,h,-62.61),Vector3(20,.16,.17),Color("b33042"))
 		for i in 32:
-			_timber(Vector3(-64.6+.62*i,h,-62.44),Vector3(.1,.11,.12),Color("ffac51"),false,true)
+			_round_globe(Vector3(-64.6+.62*i,h,-62.44),Color("ffac51"),.065)
 	var sign := label("GEISTERBAHN",1.16,Color("ffdfaf"))
 	sign.position=Vector3(-55,4.70,-62.47)
 	sign.outline_size=5
