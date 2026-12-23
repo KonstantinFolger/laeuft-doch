@@ -1,0 +1,224 @@
+extends Node3D
+## Rein sichtbare Kulisse an den bestehenden Attraktionsstandorten.
+## Große Dekostücke nur außerhalb der Fahr- und Fußwege; keine neuen Benutzen-Punkte.
+var world: Node
+var zones: Dictionary={}
+var materials: Dictionary={}
+var meshes: Dictionary={}
+
+func build(w: Node) -> void:
+	world=w
+	_wheel()
+	_coaster()
+	_haunt()
+	_booths()
+	_depot()
+	_entry()
+
+func _zone(name: String) -> Node3D:
+	var node:=Node3D.new()
+	node.name=name
+	add_child(node)
+	zones[name]=node
+	return node
+
+func _mat(c: Color, rough:=.65, metal:=0.) -> StandardMaterial3D:
+	var key: String="%s:%s:%s"%[c,rough,metal]
+	if not materials.has(key):
+		var m:=StandardMaterial3D.new()
+		m.albedo_color=c
+		m.roughness=rough
+		m.metallic=metal
+		materials[key]=m
+	return materials[key]
+
+func _visual(parent:Node3D, mesh:Mesh, pos:Vector3, mat:Material) -> MeshInstance3D:
+	var mi:=MeshInstance3D.new()
+	mi.mesh=mesh
+	mi.material_override=mat
+	mi.position=pos
+	mi.layers=1
+	parent.add_child(mi)
+	return mi
+
+func _box(parent:Node3D,pos:Vector3,size:Vector3,color:Color,yaw:=0.,rounded:=false) -> MeshInstance3D:
+	var key: String="%s:%s"%[size,rounded]
+	if not meshes.has(key):
+		if rounded:
+			meshes[key]=world._beveled_box(size)
+		else:
+			var mesh:=BoxMesh.new()
+			mesh.size=size
+			meshes[key]=mesh
+	var mi:=_visual(parent,meshes[key],pos,_mat(color))
+	mi.rotation.y=yaw
+	return mi
+
+func _cyl(parent:Node3D,pos:Vector3,r:float,h:float,col:Color,metal:=0.) -> MeshInstance3D:
+	var key: String="cyl:%s:%s"%[r,h]
+	if not meshes.has(key):
+		var mesh:=CylinderMesh.new()
+		mesh.top_radius=r
+		mesh.bottom_radius=r
+		mesh.height=h
+		mesh.radial_segments=16
+		meshes[key]=mesh
+	return _visual(parent,meshes[key],pos,_mat(col,.48,metal))
+
+func _board(parent:Node3D,pos:Vector3,yaw:float,title:String,sub:String,w:float,col:Color) -> void:
+	var plate:=Node3D.new()
+	plate.position=pos
+	plate.rotation.y=yaw
+	parent.add_child(plate)
+	_box(plate,Vector3.ZERO,Vector3(w,.64,.09),col,0,true)
+	_box(plate,Vector3(0,0,.052),Vector3(w-.09,.55,.018),Color("292b2d"))
+	var text:Label3D=world.label(title,minf(.19,w/(title.length()*.67+1)),Color("ffe6b4"),plate)
+	text.position=Vector3(0,.12,.071)
+	text.outline_size=3
+	var small:Label3D=world.label(sub,minf(.105,w/(sub.length()*.67+1)),Color("ded4b6"),plate)
+	small.position=Vector3(0,-.135,.071)
+
+func _stand_board(parent: Node3D,pos:Vector3,yaw:float,title:String,sub:String,w:float,col:Color) -> void:
+	_board(parent,pos,yaw,title,sub,w,col)
+	var ground_y:float=world.ground_height(pos.x,pos.z)
+	var h:=maxf(.10,pos.y-ground_y-.26)
+	var base:=Basis(Vector3.UP,yaw)
+	for side in [-1,1]:
+		var p:=Vector3(pos.x,ground_y+h*.5,pos.z)+base*Vector3(w*.32*side,0,0)
+		_box(parent,p,Vector3(.095,h,.095),Color("5b5140"),yaw,true)
+
+
+func _clutter_safe(p: Vector3)->bool:
+	var margin: Vector2=world.gelaende.margins(Vector2(p.x,p.z))
+	return margin.x>3.1 and margin.y>1.65
+
+
+func _crate(parent:Node3D,p:Vector3,s:float,yaw:=0.) -> void:
+	if not _clutter_safe(p): return
+	p.y=world.ground_height(p.x,p.z)+.015
+	var root:=Node3D.new()
+	root.position=p
+	root.rotation.y=yaw
+	parent.add_child(root)
+	_box(root,Vector3(0,s*.38,0),Vector3(s,s*.76,s*.82),Color("72523b"),0,true)
+	for k in [-1,1]:
+		_box(root,Vector3(k*s*.32,s*.38,s*.43),Vector3(s*.10,s*.76,.035),Color("473c33"))
+		_box(root,Vector3(k*s*.32,s*.38,-s*.43),Vector3(s*.10,s*.76,.035),Color("473c33"))
+	_box(root,Vector3(0,.64*s,.43*s),Vector3(s*.87,.045,.02),Color("ae8854"))
+	var shape:=BoxShape3D.new()
+	shape.size=Vector3(s,s*.76,s*.82)
+	world._shape(world._solid,shape,Transform3D(Basis(Vector3.UP,yaw),p+Vector3.UP*s*.38))
+
+func _drum(parent:Node3D,p:Vector3,col:Color) -> void:
+	if not _clutter_safe(p):return
+	p.y=world.ground_height(p.x,p.z)+.015
+	_cyl(parent,p+Vector3.UP*.43,.29,.86,col,.32)
+	for h in [.16,.72]: _cyl(parent,p+Vector3.UP*h,.303,.065,Color("343e3b"),.55)
+	_cyl(parent,p+Vector3.UP*.865,.28,.02,Color("6c716a"),.5)
+	_cyl(parent,p+Vector3(.10,.886,0),.06,.023,Color("b29b65"),.7)
+	var shape:=CylinderShape3D.new()
+	shape.radius=.30
+	shape.height=.86
+	world._shape(world._solid,shape,Transform3D(Basis.IDENTITY,p+Vector3.UP*.43))
+
+func _wash(parent:Node3D,pos:Vector3,target:Vector3,col:Color,range_m:float,energy:float) -> void:
+	# Sichtbare Fluter; Licht läuft über dasselbe Stromnetz.
+	var bulb:=_box(parent,pos,Vector3(.31,.22,.21),Color("26312f"),0.,true)
+	var aim:=target-pos
+	if aim.length_squared()>.01: bulb.look_at(target)
+	var lens:=_box(bulb,Vector3(0,0,-.119),Vector3(.24,.15,.035),col)
+	var m:=ShaderMaterial.new()
+	m.shader=preload("res://shaders/kirmes/fahrlicht.gdshader")
+	m.set_shader_parameter("farbe",col)
+	m.set_shader_parameter("strahlkraft",1.7)
+	m.set_shader_parameter("lauf",false)
+	lens.material_override=m
+	var light:=SpotLight3D.new()
+	light.light_color=col
+	light.light_energy=energy
+	light.spot_range=range_m
+	light.spot_angle=42.0
+	light.spot_angle_attenuation=.72
+	light.light_volumetric_fog_energy=.22
+	parent.add_child(light)
+	light.position=pos
+	light.look_at(target)
+	world.grid_lights.append([light,energy])
+
+func _wheel() -> void:
+	var z:=_zone("RiesenradDekor")
+	# Dekoration innerhalb der Stützen-/Sockelfläche, außerhalb der Laufwege.
+	var hub:Vector3=world.v3(world.data["wheel"])
+	var g: float=world.ground_height(hub.x,hub.z)
+	for side in [-1,1]:
+		var pos:=Vector3(hub.x+float(side)*5.3,g+.35,hub.z+2.6)
+		_wash(z,pos,hub+Vector3(0,3.8,0),Color("ffc36d") if side<0 else Color("63d5ce"),24.,4.7)
+	var p:=Vector3(71,-1.92,12.3)
+	_crate(z,p,.58,.23)
+	_crate(z,p+Vector3(.68,0,0),.45,-.18)
+	_drum(z,Vector3(72,-1.92,11.8),Color("585c53"))
+	_stand_board(z,Vector3(64.5,-.33,9.85),PI,"HÖHENANGST?","Bitte erst oben melden.",2.5,Color("79372e"))
+
+func _coaster() -> void:
+	var z:=_zone("AchterbahnDekor")
+	var roof:Vector3=world.v3(world.data["roof_sign"])
+	_wash(z,roof+Vector3(-5,-1.4,1.1),roof+Vector3(0,.2,0),Color("ff9865"),13.,3.8)
+	_wash(z,roof+Vector3(5,-1.4,1.1),roof+Vector3(0,.2,0),Color("72d8d0"),13.,3.2)
+	_board(z,Vector3(58.5,13.85,-49.39),0.,"WILDE HILDE","Festhalten. Beschwerden unten.",2.8,Color("a24732"))
+	for k in 3:
+		_drum(z,Vector3(60.2+k*.63,12.05,-53.7),[Color("385c62"),Color("754f39"),Color("313d40")][k])
+	_crate(z,Vector3(61.5,12.05,-54.4),.75,.12)
+	# Warnstreifen am stationären Wartungsblock.
+	for k in 6:
+		_box(z,Vector3(60.0+k*.22,12.64,-53.3),Vector3(.10,.21,.03),Color("b89747"),-.23)
+
+func _haunt() -> void:
+	var z:=_zone("GeisterbahnDekor")
+	for side in [-1,1]:
+		var x:float=-55+side*7.9
+		_wash(z,Vector3(x,2.38,-62.2),Vector3(x,5.5,-62.55),Color("8cceaa"),8.,2.8)
+	_board(z,Vector3(-44.1,3.8,-67.3),PI*.5,"GARANTIERT GRUSELIG","Rückerstattung: HA HA.",1.9,Color("5b3956"))
+	for k in 3:
+		_crate(z,Vector3(-64.5+k*.58,2.05,-62.2),.48,.15*k)
+	_drum(z,Vector3(-64.1,2.05,-61.8),Color("676152"))
+	# Dekorative Grabtafel an der Wand, kein neues Hindernis im Eingang.
+	var plaque:=_box(z,Vector3(-63.8,3.30,-62.45),Vector3(.63,1.05,.10),Color("625d60"),0,true)
+	var t:Label3D=world.label("R.I.P.\nTÜV",.19,Color("b3b0a7"),plaque)
+	t.position.z=.06
+
+func _booths() -> void:
+	var z:=_zone("BudenDekor")
+	var menu:Dictionary={"KASSE":["TAGESKASSE","Schwarzgeld? Nur Kartenzahlung."],"BRATWURST":["WURST 4,50 €","Fast durchgegart."],"LOSBUDE":["HAUPTGEWINN","Wurde gestern gewonnen."],"GLÜHWEIN":["GLÜHWEIN 5 €","Mit oder ohne Schuss."],"ZUCKERWATTE":["ZUCKERWATTE","Zähne sind Privatsache."],"MANDELN":["MANDELN 3,50 €","Kann Spuren von Nüssen enthalten."],"CREPES":["CRÊPES 5 €","Heute einmal nicht verbrannt."],"SCHIESSBUDE":["TREFFEN ERLAUBT","Waffe schießt daneben."]}
+	var colors:Dictionary={"KASSE":Color("eec687"),"BRATWURST":Color("f9a564"),"LOSBUDE":Color("f1a4b8"),"GLÜHWEIN":Color("f5b689"),"ZUCKERWATTE":Color("f4afd7"),"MANDELN":Color("eeb582"),"CREPES":Color("fff2ad"),"SCHIESSBUDE":Color("8cd9e5")}
+	for sign in world.data["signs"]:
+		var n:String=sign["name"]
+		if not menu.has(n):continue
+		var yaw:float=sign["yaw"]
+		var basis:=Basis(Vector3.UP,yaw)
+		var p: Vector3=world.v3(sign["counter"])
+		var title:Array=menu[n]
+		# Kleines Angebotsbrett direkt an der vorhandenen Thekenfront.
+		_board(z,p+basis*Vector3(0,-.59,.23),yaw,title[0],title[1],minf(2.40,float(sign["w"])*.66),Color("654a36"))
+		world._dyn_omni(p+basis*Vector3(.55,1.15,.42),colors[n],1.2,3.25)
+
+func _depot() -> void:
+	var z:=_zone("BetriebshofDekor")
+	for k in 3: _drum(z,Vector3(13.55+k*.71,.04,-39.55),[Color("715e39"),Color("385c62"),Color("754f39")][k])
+	for k in 2: _crate(z,Vector3(-.2+k*.81,.05,-38.9),.67,k*.2)
+	for k in 4:
+		var mesh:=TorusMesh.new()
+		mesh.inner_radius=.22
+		mesh.outer_radius=.37
+		mesh.rings=20
+		mesh.ring_segments=10
+		_visual(z,mesh,Vector3(14.55,1.22+k*.15,-38.9),_mat(Color("30332f"),.84))
+	_board(z,Vector3(9.4,1.62,-37.72),PI,"ERSATZTEILE","Wenn es passt, ist es richtig.",2.1,Color("704b2e"))
+	_wash(z,Vector3(13.75,.25,-38.15),Vector3(7,1.6,-32),Color("ffc77c"),13.5,3.4)
+
+func _entry() -> void:
+	var z:=_zone("EingangDekor")
+	for i in [-1,1]:
+		var x:float=-49+i*3.4
+		_wash(z,Vector3(x,.23,26.8),Vector3(x,3.9,27.1),Color("ffbb72") if i<0 else Color("8fe1cd"),7.,3.)
+	_stand_board(z,Vector3(-52.75,1.35,27.18),0.,"KIRMESREGELN","Betreten auf eigene Gefahr.",1.6,Color("80543b"))
+	_stand_board(z,Vector3(-45.15,1.35,27.18),0.,"KEIN UMTAUSCH","Auch nicht für gute Laune.",1.6,Color("80543b"))

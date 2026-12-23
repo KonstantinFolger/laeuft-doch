@@ -94,3 +94,8 @@ werden als RG plus Rauheit im B-Kanal gepackt (`tools/kirmes/polyhaven_materiali
 Blattwerk, Grashalme, Ufer-Schaum, runde Lichter und Glühwürmchen sind neu
 selbst erzeugte Geometrie und Shader (`scripts/ufer.gd`, `scripts/world.gd`,
 `scripts/gelande.gd`, `shaders/kirmes/gluehwuermchen.gdshader`).
+
+## Nachtschicht: Orte
+
+Eigenproduktion: Szenendekor, Werbe- und Hinweistafeln, Wartungskisten,
+Fässer, Reifen und Fluter werden prozedural in `scripts/zonenbild.gd` erstellt.

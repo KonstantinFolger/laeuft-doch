@@ -4,7 +4,7 @@ Basis: `fe78530` (grafik-pbr-fix, verifiziert aus dem Nutzer-Bundle). Branch `na
 
 ## Reihenfolge
 - [x] 1 Wald: Blattbüsche, dichter Bewuchs, Schaum am Ufer, runde Lampen, warmes Licht, Bodennebel, Glühwürmchen. Hoch Ziel 2,5 Mio. Dreiecke.
-- [ ] 2 Orte: Riesenrad, Achterbahn, Geisterbahn, Budengasse, Betriebshof, Eingang optisch aufwerten.
+- [x] 2 Orte: Riesenrad, Achterbahn, Geisterbahn, Budengasse, Betriebshof, Eingang optisch aufwerten.
 - [ ] 3 Fahrgeschäfte: eigene Pannen, Reparaturen, Tempo/Geld/ausfliegende Teile/Gäste, Koop.
 - [ ] 4 Gasttypen/Reaktionen: Macken, Sprüche, klauen, verlaufen, ausflippen, kotzen.
 - [ ] 5 Mindestens acht echte Zufallsereignisse pro Spiel.
@@ -21,3 +21,8 @@ Forward+ und echte GPU-Metriken am Cloud-PC bislang nicht verfügbar; lokale Dis
 - Blattbüsche mit eigener Nahform, gebogene Grashalme und zusätzlicher Bewuchs ohne neue Kollisionskörper. Weicher Bachrand mit Schaum, runde Strom-Lichter, warmes Uferlicht, zusätzliche Nebelbänke, instanzierte Glühwürmchen.
 - 95 Prüfungen grün: Wald 8, Selbsttest 47, Maptest 13, Bachtest 6, LAN-Host 11 / LAN-Client 10. Kein Netzwerkformat geändert.
 - Forward+-Spielbilder und tatsächliches Dreiecksbudget nicht verifiziert (kein Grafikdisplay). Asset-Vergleich tatsächlich aus exportierten Spielmeshes.
+
+## Etappe 02 – Orte
+- Sechs eigenständig gestaltete Dekorzonen: Riesenrad mit warmen/kalten Flutern, Achterbahn mit Wartungskram, Geisterbahn mit grüner Fassade/Tafeln, alle acht Buden mit eigenen Angeboten und Lichtfarben, Betriebshof mit Werkzeugkisten/Reifen, Eingang mit Schildern und Flutern. Große neue Dekostücke nur außerhalb der Wege mit passender Kollision.
+- 147 Prüfungen grün: Zonen 9, Selbsttest 47, Maptest 13, Routentest 58, Service 7, Vier-Spieler-LAN 13 (Host + 3 echte Clients). Keine neuen Benutzen-Punkte oder Paketänderungen.
+- Neue Kameras: `-- zonen-bilder=<Ordner>`; echte GPU-Bilder noch nicht möglich. Die bekannten Ressourcenwarnungen am Ende einzelner Tests bleiben.

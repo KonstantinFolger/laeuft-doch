@@ -44,6 +44,7 @@ var _t := 0.0
 var _mist: Array[FogVolume] = []
 var _fireflies: MultiMeshInstance3D
 var _festoon_lamps := 0
+var zone_decor: Node3D
 var _bevel_parts: Array = []
 var _bevel_meshes := {}
 
@@ -70,6 +71,9 @@ func _ready() -> void:
 	_approaches()
 	_local_mist()
 	_night_insects()
+	zone_decor=preload("res://scripts/zonenbild.gd").new()
+	add_child(zone_decor)
+	zone_decor.build(self)
 	_signs()
 	_bolts()
 	_gate()

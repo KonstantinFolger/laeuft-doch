@@ -48,6 +48,10 @@ func _ready() -> void:
 			await _oma_test()
 		elif a.begins_with("oma-bilder="):
 			await _oma_shots(a.trim_prefix("oma-bilder="))
+		elif a.begins_with("zonen-bilder="):
+			await _zone_shots(a.trim_prefix("zonen-bilder="))
+		elif a == "zonentest":
+			await _zone_test()
 		elif a == "waldtest":
 			await _forest_test()
 		elif a == "looktest":
@@ -94,6 +98,10 @@ func _ready() -> void:
 			await _park_shots(a.trim_prefix("park-bilder="))
 		elif a == "autoplay":
 			await _autoplay()
+		elif a == "partyhost":
+			await _party_host()
+		elif a.begins_with("partyjoin="):
+			await _party_join(int(a.trim_prefix("partyjoin=")))
 		elif a == "nethost":
 			await _nethost()
 		elif a == "netjoin":
@@ -353,6 +361,55 @@ func _grafiktest() -> void:
 	for j in 3:
 		c.seat[j] = Carousel.OK
 	finished += 1
+
+
+func _zone_shots(dir:String)->void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	game.quiet=true
+	game.start_solo("Zonenkamera")
+	game.hud._ui.hide()
+	game.me().lamp_on=false
+	game.hud.set_quality(2)
+	game.time_left=game.DAY_TIME*.28
+	game.world.dawn=.17
+	var views:Array=[
+		["01-riesenrad",Vector3(53,2.1,10),Vector3(63,5.4,4)],
+		["02-wilde-hilde",Vector3(50,2.1,-43),Vector3(54,16.3,-50)],
+		["03-geisterbahn",Vector3(-55,2.0,-52),Vector3(-55,4.,-63)],
+		["04-buden",Vector3(-51,1.9,14),Vector3(-57,1.7,21)],
+		["05-betriebshof",Vector3(-2,2.4,-24),Vector3(8,1.2,-32)],
+		["06-eingang",Vector3(-49,1.9,20),Vector3(-49,2.5,27)]]
+	for entry in views:
+		var cam:=Camera3D.new()
+		cam.fov=64
+		cam.near=.07
+		game.add_child(cam)
+		cam.position=game.world.safe_ground(entry[1],entry[1].y)
+		cam.look_at(entry[2])
+		cam.current=true
+		await RenderingServer.frame_post_draw
+		await _snap(dir,entry[0])
+		_render_metrics()
+		cam.queue_free()
+	finished+=1
+
+
+func _zone_test() -> void:
+	game.quiet=true
+	game.start_solo("Zonentest")
+	await wait(.25)
+	var world=game.world
+	var decor=world.zone_decor
+	for name in ["RiesenradDekor","AchterbahnDekor","GeisterbahnDekor","BudenDekor","BetriebshofDekor","EingangDekor"]:
+		var zone:Node3D=decor.zones[name]
+		check("Ort ausgestattet: "+name,zone.find_children("*","MeshInstance3D",true,false).size()>=4 and zone.find_children("*","Label3D",true,false).size()>=2)
+	check("Sichtbare Accent-Fluter",decor.find_children("*","SpotLight3D",true,false).size()>=7)
+	check("Alle Schilder an den Buden",decor.zones["BudenDekor"].find_children("*","Label3D",true,false).size()==16)
+	var clean:=true
+	for spot in world.spots:
+		if decor.is_ancestor_of(spot["node"]): clean=false
+	check("Keine neuen Spielspots durch Dekor",clean and not world.spots.is_empty())
+	finished+=1
 
 
 func _forest_test() -> void:
@@ -1264,6 +1321,35 @@ func _shots(dir: String) -> void:
 
 
 # ------------------------------------------------------------------ Koop
+func _party_host() -> void:
+	game.quiet=true
+	check("4er-Lobby gestartet",game.start_host("Nacht-Host"))
+	await until(func()->bool: return game.names.size()==4,45)
+	check("Vier Spieler auf Host",game.names.size()==4 and game.players.size()==4)
+	await until(func()->bool: return game.car.level==1,20)
+	check("Host übernimmt Hebel-Anfrage des Clients",game.car.level==1)
+	await wait(6.0)
+	check("Fahrt bleibt einheitlich auf Host",game.car.level==1)
+	finished+=1
+
+
+func _party_join(slot:int) -> void:
+	game.quiet=true
+	game.start_join("Nacht-%d"%slot,"127.0.0.1")
+	await until(func()->bool: return game.players.size()==4 and game.me()!=null,45)
+	check("Client %d sieht vier Spieler"%slot,game.players.size()==4 and game.me()!=null)
+	if game.me()==null:return
+	if slot==1:
+		_view(Vector3(-52,.05,.1),Carousel.PANEL+Vector3.UP)
+		await wait(.5)
+		game.ask("req_lever",[1])
+	await until(func()->bool: return game.car.level==1,20)
+	check("Client %d sieht Hostfahrt"%slot,game.car.level==1)
+	await wait(4.0)
+	check("Client %d sieht gemeinsame Bewegung"%slot,game.car.omega>.1)
+	finished+=1
+
+
 func _nethost() -> void:
 	game.quiet = true
 	if _relay(0) != "":
