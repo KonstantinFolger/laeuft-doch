@@ -3,7 +3,7 @@ shader_type canvas_item;
 uniform sampler2D screen : hint_screen_texture, filter_linear, repeat_disable;
 uniform float glitch = 0.0;
 uniform float barrel = 0.16;
-uniform float grain = 0.05;
+uniform float grain = 0.012;
 uniform float strength = 1.0;
 uniform float sick = 0.0;
 uniform float drunk = 0.0;

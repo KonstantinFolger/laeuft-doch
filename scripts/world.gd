@@ -75,11 +75,9 @@ var refl_vp: SubViewport
 var refl_cam: Camera3D
 var refl_wanted := true
 var graphics_quality := 2
-var _reflection_elapsed := 0.0
 var _moon: DirectionalLight3D
 var _shadow_lights: Array[Light3D] = []
 var _refl_scale := .42
-var _refl_interval := 1.0 / 15.0
 var haunt_rect: Rect2
 var _rain_check := 0.0
 var _neon_labels: Array = []
@@ -98,6 +96,8 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	# Nach den Spielern laufen, sonst haengt die Spiegelkamera ein Bild hinterher.
+	process_priority = 100
 	for n in ["asphalt", "asphalt_n", "grunge", "grunge_n", "wood", "wood_n", "ground_light"]:
 		_tex[n] = load("res://assets/textures/%s.png" % n)
 	_environment()
@@ -180,9 +180,9 @@ func set_graphics_quality(i: int) -> void:
 	for lamp in _shadow_lights:
 		lamp.shadow_enabled = high or (graphics_quality == 1 and lamp.has_meta("wichtig"))
 	refl_wanted = graphics_quality > 0
-	_refl_scale = [0.0, .28, .42, .58][graphics_quality]
-	_refl_interval = [1.0, .12, .066, .033][graphics_quality]
-	_reflection_elapsed = _refl_interval
+	# Lieber weniger Aufloesung als seltener aktualisieren: Ruckeln in der Spiegelung faellt sofort auf.
+	_refl_scale = [0.0, .5, .75, 1.0][graphics_quality]
+	refl_vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_4X][graphics_quality]
 
 
 # ------------------------------------------------------------------ Material
@@ -760,11 +760,9 @@ func _follow_camera(delta: float) -> void:
 	ground_mat.set_shader_parameter("regen", 1.0 if raining else 0.0)
 	var on := refl_wanted and cam.global_position.y > 0.05
 	ground_mat.set_shader_parameter("spiegeln", on)
-	_reflection_elapsed += delta
 	if not on:
 		refl_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	if on and _reflection_elapsed >= _refl_interval:
-		_reflection_elapsed = 0.0
+	if on:
 		var sz := Vector2i(Vector2(get_viewport().get_visible_rect().size) * _refl_scale).max(Vector2i(2,2))
 		if refl_vp.size != sz:
 			refl_vp.size = sz
