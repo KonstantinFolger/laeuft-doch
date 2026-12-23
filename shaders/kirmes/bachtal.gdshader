@@ -2,45 +2,49 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 uniform sampler2D erde : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D stein : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D schotter : filter_linear_mipmap_anisotropic, repeat_enable;
 varying vec3 ort;
 varying vec3 oben;
-
-void vertex() {
-	ort = VERTEX;
-	oben = NORMAL;
-}
-
+void vertex() { ort = VERTEX; oben = NORMAL; }
+vec4 tri(vec3 p,vec3 w){return texture(stein,p.yz)*w.x+texture(stein,p.xz)*w.y+texture(stein,p.xy)*w.z;}
 void fragment() {
 	vec2 p = ort.xz;
+	vec3 w=pow(abs(normalize(oben)),vec3(4.)); w/=max(dot(w,vec3(1.)),.001);
 	vec4 wolke = texture(erde, p*.028);
 	vec4 humus = texture(erde, p*.26+wolke.rg*.056);
-	vec4 bruch = texture(stein, vec2(dot(p,vec2(.73,.68)), dot(p,vec2(-.68,.73)) + ort.y*.65)*.18);
-	float nah = 1.-smoothstep(8.,34.,length(VERTEX));
-	float struktur = humus.b*.56+wolke.b*.44;
-	float abriss = smoothstep(.12,.43,1.-oben.y+(bruch.b-.5)*.24);
+	vec4 bruch = tri(ort*vec3(.23,.48,.23),w);
+	vec4 fein=texture(erde,p*1.67);
+	vec3 q=ort*.98;
+	vec4 kiesel=texture(schotter,q.yz)*w.x+texture(schotter,q.xz)*w.y+texture(schotter,q.xy)*w.z;
+	float nah = 1.-smoothstep(8.,32.,length(VERTEX));
+	float struktur = humus.b*.51+wolke.b*.39+fein.b*.10;
+	float abriss = smoothstep(.10,.43,1.-oben.y+(bruch.b-.5)*.3);
 	float saum = (humus.b-.5)*.81+(wolke.b-.5)*.91;
 	float weg = 1.-smoothstep(1.72,2.52,UV.x+saum);
 	float pfad = 1.-smoothstep(.59,1.15,UV.y+.5*saum);
 	float rille = (1.-smoothstep(.08,.38,abs(UV.x-.79+saum*.15)))*weg;
-	float ufer = (1.-smoothstep(5.,11.,abs(p.x+21.)))*(1.-smoothstep(-.86,-.1,ort.y));
+	float cx=mix(-21.+3.8*sin((p.y+31.)*.112),-17.5+1.1*sin(p.y*.24),smoothstep(-12.,1.,p.y));
+	float ufer=(1.-smoothstep(4.,8.,abs(p.x-cx)))*(1.-smoothstep(-.86,-.1,ort.y));
 	float matsch = 1.-smoothstep(8.,13.,length(p-vec2(66.,-12.))+saum*4.);
 	float senke = 1.-smoothstep(6.,10.,length(p-vec2(33.,-7.))+saum*3.);
 	float nass = max(ufer,max(matsch*.88,senke));
-	float kies = smoothstep(.45,.79,bruch.b*.56+wolke.b*.44+humus.a*.13);
-	vec3 gras = mix(vec3(.016,.040,.021),vec3(.089,.112,.036),smoothstep(.28,.78,struktur));
-	vec3 lehm = mix(vec3(.090,.046,.023),vec3(.212,.142,.077),struktur);
-	vec3 fels = mix(vec3(.038,.042,.049),vec3(.184,.168,.126),bruch.b);
-	vec3 spur = mix(lehm,vec3(.19,.168,.139),kies*.39);
-	vec3 grund = mix(gras, fels, abriss);
-	grund = mix(grund,mix(spur,vec3(.104,.051,.021),matsch*.84),max(weg,pfad*.88));
-	grund = mix(grund,vec3(.065,.042,.023),max(ufer,matsch*.53));
-	float pfuetze = smoothstep(.52,.63,nass*(.78-humus.b*.56+rille*.24));
-	grund *= (.74+struktur*.54)*(1.-.44*rille);
-	grund = mix(grund,vec3(.043,.079,.088),pfuetze*.8);
-	ALBEDO = OUTPUT_IS_SRGB ? pow(grund,vec3(.4545)) : grund;
-	ROUGHNESS = mix(.94,.26,pfuetze*.94+.06*nass);
-	SPECULAR = mix(.055,.4,pfuetze);
-	vec2 drall = mix(humus.rg,bruch.rg,abriss)-.5;
-	vec3 n = normalize(oben+vec3(drall.x,0.,drall.y)*(.40*nah*(1.-pfuetze)));
-	NORMAL = normalize((VIEW_MATRIX*vec4(n,0.)).xyz);
+	float kies = smoothstep(.48,.73,kiesel.b*.62+humus.b*.38);
+	vec3 gras = mix(vec3(.019,.028,.012),vec3(.082,.116,.032),smoothstep(.21,.80,struktur));
+	gras=mix(gras,vec3(.078,.050,.020),smoothstep(.59,.82,wolke.b)*.5);
+	vec3 lehm = mix(vec3(.064,.037,.021),vec3(.168,.117,.068),struktur);
+	vec3 fels = mix(vec3(.030,.035,.038),vec3(.199,.184,.146),bruch.b*.74+kiesel.b*.26);
+	fels=mix(fels,vec3(.064,.092,.029),smoothstep(.52,.81,humus.b)*smoothstep(.25,.65,oben.y)*.65);
+	vec3 spur=mix(lehm,vec3(.18,.15,.108),kies*.48);
+	vec3 grund=mix(gras,fels,abriss);
+	grund=mix(grund,mix(spur,vec3(.085,.044,.024),matsch*.78),max(weg,pfad*.88));
+	grund=mix(grund,vec3(.064,.048,.025),max(ufer,matsch*.53));
+	float pfuetze=smoothstep(.52,.68,nass*(.78-humus.b*.56+rille*.24));
+	grund*= (.71+struktur*.6)*(1.-.40*rille)*(.86+.28*fein.b);
+	grund=mix(grund,vec3(.022,.035,.036),pfuetze*.74);
+	ALBEDO=OUTPUT_IS_SRGB?pow(grund,vec3(.4545)):grund;
+	ROUGHNESS=mix(.92,.20,pfuetze*.94+.06*nass);
+	SPECULAR=mix(.13,.5,pfuetze);
+	vec2 drall=mix(fein.rg,kiesel.rg,abriss)-.5;
+	vec3 n=normalize(oben+vec3(drall.x,0.,drall.y)*(.31*nah*(1.-pfuetze)));
+	NORMAL=normalize((VIEW_MATRIX*vec4(n,0.)).xyz);
 }

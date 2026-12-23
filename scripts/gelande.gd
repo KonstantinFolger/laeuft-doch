@@ -219,6 +219,7 @@ func build() -> void:
 	mat.shader=preload("res://shaders/kirmes/bachtal.gdshader")
 	mat.set_shader_parameter("erde",preload("res://assets/lehm.png"))
 	mat.set_shader_parameter("stein",preload("res://assets/schiefer.png"))
+	mat.set_shader_parameter("schotter",preload("res://assets/grafik/kies_stein.png"))
 	# Die Kollisionsfläche bleibt durchgehend. Sichtbare Teilnetze teilen dieselben Kanten.
 	for z in range(0,DEPTH-1,36):
 		for x in range(0,WIDTH-1,36):
@@ -286,6 +287,7 @@ func _water() -> void:
 		for i in [-1,1]:
 			var q: float = x+4.9*i*flat
 			st.set_normal(Vector3.UP)
+			st.set_uv(Vector2((i+1)*.5,z))
 			st.add_vertex(Vector3(q,WATER,z))
 	var water := MeshInstance3D.new()
 	water.mesh = st.commit()
@@ -313,6 +315,15 @@ func _box(p: Vector3,s: Vector3,c: Color) -> void:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = c
 	mat.roughness = .9
-	mi.material_override = mat
+	if s.y > .025:
+		var surface := ShaderMaterial.new()
+		surface.shader = preload("res://shaders/kirmes/oberflaeche.gdshader")
+		surface.set_shader_parameter("grund",c)
+		surface.set_shader_parameter("rauheit",.85)
+		surface.set_shader_parameter("art",4)
+		surface.set_shader_parameter("koernung",preload("res://assets/grafik/kies_stein.png"))
+		mi.material_override = surface
+	else:
+		mi.material_override = mat
 	mi.position = p
 	add_child(mi)

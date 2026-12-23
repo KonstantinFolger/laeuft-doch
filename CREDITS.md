@@ -66,3 +66,10 @@ Gelände und Wege sind aus eigener prozeduraler Geometrie, das Cart-Modell aus `
 ## Bachtal
 
 Felsformen, Holz, Bewuchs, Geländer und Winde entstehen im Spiel aus den Geometriefunktionen in `scripts/ufer.gd`, `scripts/world.gd` und `scripts/dienstcart.gd`. Die beiden Materialkarten erzeugt `tools/kirmes/boden.py` mit NumPy und Pillow. Die Blender-Quelle für das in Abschnitte aufgeteilte Parkmodell ist `tools/kirmes/park.py`. Alle neuen Grafiken und Materialien sind eigene Arbeit.
+
+## Grafik-Upgrade
+
+Die gemalte Geisterbahnfront (`assets/grafik/geisterfassade.svg`), die
+reproduzierbaren Materialkarten aus `tools/kirmes/oberflaechen.py`,
+Nadelbaum- und Felsgeometrie, Laternen und alle neuen Shader sind Eigenproduktion.
+Keine Fremdmodelle, Texturen, Markenlogos oder fremde Figuren.

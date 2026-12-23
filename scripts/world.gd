@@ -6,7 +6,6 @@ const Track := preload("res://scripts/track.gd")
 const LAYER_STATIC := 1
 const LAYER_DYNAMIC := 2
 const PARK_NEU := preload("res://assets/models/kirmes/park_neu.glb")
-const FICHTE := preload("res://assets/models/kirmes/fichte.glb")
 const BOLT_NEU := preload("res://assets/models/kirmes/bolt_neu.glb")
 const TORFLUEGEL := preload("res://assets/models/kirmes/torfluegel.glb")
 
@@ -42,6 +41,7 @@ var _rain_check := 0.0
 var _neon_labels: Array = []
 var _mats := {}
 var _t := 0.0
+var _mist: Array[FogVolume] = []
 
 
 static func v3(a: Array) -> Vector3:
@@ -64,6 +64,7 @@ func _ready() -> void:
 	ufer.build(self)
 	_map_details()
 	_approaches()
+	_local_mist()
 	_signs()
 	_bolts()
 	_gate()
@@ -85,28 +86,28 @@ func _environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("98a5ce")
-	env.ambient_light_energy = .295
+	env.ambient_light_color = Color("a0b0ce")
+	env.ambient_light_energy = .34
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = .91
+	env.tonemap_exposure = 1.03
 	env.fog_enabled = true
-	env.fog_light_color = Color("323e66")
-	env.fog_light_energy = .45
-	env.fog_density = .018
-	env.fog_sky_affect = .18
+	env.fog_light_color = Color("374a63")
+	env.fog_light_energy = .68
+	env.fog_density = .013
+	env.fog_sky_affect = .25
 	env.glow_enabled = true
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
-	env.glow_intensity = .38
-	env.glow_hdr_threshold = 1.4
-	env.glow_bloom = .014
+	env.glow_intensity = .54
+	env.glow_hdr_threshold = 1.22
+	env.glow_bloom = .018
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	_moon = DirectionalLight3D.new()
-	_moon.light_color = Color("a9bfe6")
-	_moon.light_energy = .38
-	_moon.light_volumetric_fog_energy = .15
+	_moon.light_color = Color("b5cced")
+	_moon.light_energy = .53
+	_moon.light_volumetric_fog_energy = .31
 	_moon.rotation_degrees = Vector3(-42,153,0)
 	_moon.directional_shadow_max_distance = 36.0
 	_moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
@@ -115,24 +116,27 @@ func _environment() -> void:
 
 func set_graphics_quality(i: int) -> void:
 	graphics_quality = clampi(i, 0, 3)
+	RenderingServer.global_shader_parameter_set("grafik_detail",float(graphics_quality))
 	ufer.quality(graphics_quality)
 	var forward := RenderingServer.get_current_rendering_method() == "forward_plus"
 	var high := graphics_quality >= 2 and forward
 	var ultra := graphics_quality == 3 and forward
 	env.volumetric_fog_enabled = high
-	env.volumetric_fog_density = .017
-	env.volumetric_fog_length = 36.0 if not ultra else 52.0
+	for volume in _mist:
+		volume.visible = high
+	env.volumetric_fog_density = .022
+	env.volumetric_fog_length = 44.0 if not ultra else 62.0
 	env.volumetric_fog_albedo = Color("a3b6d6")
 	env.volumetric_fog_anisotropy = .36
-	env.volumetric_fog_ambient_inject = .10
+	env.volumetric_fog_ambient_inject = .15
 	env.ssao_enabled = high
-	env.ssao_radius = .38
-	env.ssao_intensity = 2.45
+	env.ssao_radius = .55
+	env.ssao_intensity = 2.10
 	env.ssao_power = 1.42
 	env.ssao_detail = .7
 	env.ssil_enabled = high
 	env.ssil_radius = 1.65
-	env.ssil_intensity = 1.25
+	env.ssil_intensity = 1.1
 	env.glow_enabled = graphics_quality > 0
 	get_viewport().msaa_3d = Viewport.MSAA_4X if high else (Viewport.MSAA_2X if graphics_quality == 1 else Viewport.MSAA_DISABLED)
 	get_viewport().positional_shadow_atlas_size = [0, 1024, 2048, 4096][graphics_quality]
@@ -182,7 +186,40 @@ func style_model(vorlage: PackedScene, dynamic := true) -> Node3D:
 					m.set_shader_parameter("lauf",false)
 					_mats[key] = m
 				mi.set_surface_override_material(i,_mats[key])
+			elif original and not original.emission_enabled and original.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and not original.albedo_texture and not original.resource_name.begins_with("Glas"):
+				mi.set_surface_override_material(i,_surface_finish(original))
 	return root
+
+
+func _surface_finish(original: StandardMaterial3D) -> Material:
+	var name_key := original.resource_name
+	var key := "finish_%s_%s_%s_%s" % [name_key,str(original.albedo_color),str(original.roughness),str(original.metallic)]
+	if not _mats.has(key):
+		var art := 0
+		if name_key.begins_with("Latte_") or name_key in ["Brett", "Fichtenholz", "Holz"]:
+			art = 2
+		elif name_key in ["Chrom", "Stahl", "Guss", "Messing", "Oxid"]:
+			art = 1
+		elif name_key in ["Gummi", "Leder", "Karton"]:
+			art = 3
+		elif name_key == "AsphaltGrau":
+			art = 4
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://shaders/kirmes/oberflaeche.gdshader")
+		mat.set_shader_parameter("grund", original.albedo_color)
+		mat.set_shader_parameter("rauheit", original.roughness)
+		mat.set_shader_parameter("metall", original.metallic)
+		mat.set_shader_parameter("art", art)
+		var muster: Texture2D = preload("res://assets/grafik/lack_metall.png")
+		if art == 2:
+			muster = preload("res://assets/grafik/holz_faser.png")
+		elif art == 3:
+			muster = preload("res://assets/grafik/gummi_narben.png")
+		elif art == 4:
+			muster = preload("res://assets/grafik/kies_stein.png")
+		mat.set_shader_parameter("koernung",muster)
+		_mats[key] = mat
+	return _mats[key]
 
 
 func _static_models() -> void:
@@ -224,17 +261,40 @@ func _static_models() -> void:
 	_build_forest(r)
 
 
+func _local_mist() -> void:
+	if RenderingServer.get_current_rendering_method() != "forward_plus":
+		return
+	# Flache, weiche Nebelbänke über Wasser und Senke, nie als undurchsichtige Wand.
+	var mat := FogMaterial.new()
+	mat.density = .038
+	mat.albedo = Color("9fb7c3")
+	mat.edge_fade = .45
+	mat.height_falloff = 1.35
+	for z in [-76.0,-52.0,-20.0,6.0]:
+		var vol := FogVolume.new()
+		vol.shape = RenderingServer.FOG_VOLUME_SHAPE_ELLIPSOID
+		vol.size = Vector3(12.0,3.2,15.0)
+		vol.material = mat
+		vol.position = Vector3(Gelaende.creek_x(z),-.07,z)
+		add_child(vol)
+		_mist.append(vol)
+	var mud := FogVolume.new()
+	mud.shape = RenderingServer.FOG_VOLUME_SHAPE_ELLIPSOID
+	mud.size = Vector3(15,2.4,12)
+	mud.material = mat
+	mud.position = Vector3(33,-1.2,-7)
+	add_child(mud)
+	_mist.append(mud)
+
+
 func _build_forest(r: Array) -> void:
-	var sample := FICHTE.instantiate()
-	var src := sample.find_children("*","MeshInstance3D",true,false)[0] as MeshInstance3D
+	var shape_builder := preload("res://scripts/ufer.gd").new()
+	shape_builder.rng.seed = 1119
 	var multi := MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
-	multi.mesh = src.mesh
-	for i in multi.mesh.get_surface_count():
-		var mat := multi.mesh.surface_get_material(i) as StandardMaterial3D
-		if mat: mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	multi.mesh = shape_builder._model("fichte_fern")
 	multi.instance_count = 208
-	sample.free()
+	shape_builder.free()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 102
 	for i in multi.instance_count:
@@ -248,7 +308,7 @@ func _build_forest(r: Array) -> void:
 		elif side == 2: z = r[2]-d
 		else: z = r[3]+d
 		var h := rng.randf_range(4.0,9.5) + layer
-		var width := h*rng.randf_range(.27,.40)
+		var width := h*rng.randf_range(.83,1.10)
 		var b := Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(width,h,width))
 		multi.set_instance_transform(i,Transform3D(b,Vector3(x,ground_height(x,z)-.025,z)))
 	var wald := MultiMeshInstance3D.new()
@@ -283,6 +343,7 @@ func _dyn_omni(pos: Vector3, color: Color, energy: float, reach: float) -> OmniL
 	o.light_color = color
 	o.light_energy = energy
 	o.omni_range = reach
+	o.light_volumetric_fog_energy = .34
 	o.light_cull_mask = LAYER_STATIC | LAYER_DYNAMIC | 4 | 8 | 16
 	add_child(o)
 	o.position = pos
@@ -291,7 +352,7 @@ func _dyn_omni(pos: Vector3, color: Color, energy: float, reach: float) -> OmniL
 
 
 func _lights() -> void:
-	var warm := Color("ffdaac")
+	var warm := Color("ffd3a0")
 	var mitte := v3(data["carousel"])
 	for item in data["lamps"]:
 		var p := v3(item["pos"])
@@ -301,7 +362,7 @@ func _lights() -> void:
 		l.spot_range = 12.0
 		l.spot_angle = 52.0
 		l.spot_angle_attenuation = .75
-		l.light_volumetric_fog_energy = .32
+		l.light_volumetric_fog_energy = .56
 		l.rotation.x = -PI / 2
 		add_child(l)
 		l.position = p
@@ -356,9 +417,9 @@ func _process(delta: float) -> void:
 	RenderingServer.global_shader_parameter_set("power", power)
 	RenderingServer.global_shader_parameter_set("dawn", dawn)
 	var dd := dawn * dawn
-	env.ambient_light_energy = .295 + .42 * dd
-	env.ambient_light_color = Color("98a5ce").lerp(Color("bac2e0"), dd)
-	env.fog_light_color = Color("323e66").lerp(Color("936e79"), dd)
+	env.ambient_light_energy = .34 + .42 * dd
+	env.ambient_light_color = Color("a0b0ce").lerp(Color("bac2e0"), dd)
+	env.fog_light_color = Color("374a63").lerp(Color("936e79"), dd)
 	_follow_camera(_delta_rain(delta))
 	broken_halo.material_override.set_shader_parameter("energy", 0.6 * e)
 
@@ -457,45 +518,64 @@ func _timber(p: Vector3, size: Vector3, tint: Color, solid := false, glow := fal
 
 func _bridge(z: float, half: float) -> void:
 	var x := Gelaende.creek_x(z)
-	var wood := Color("75452f")
+	var wood := Color("946a49")
 	for i in 26:
-		_timber(Vector3(x-6.25+i*.5,-.05,z),Vector3(.485,.15,half*2),wood.lightened(.05*(i%3)))
+		var plank := _timber(Vector3(x-6.25+i*.5,-.05,z),Vector3(.485,.15,half*2),wood.lightened(.035*(i%3)))
+		_bridge_finish(plank,wood.lightened(.042*(i%5)),true)
 	for side in [-1,1]:
 		var edge: float = z+half*side
 		_timber(Vector3(x,.57,edge),Vector3(13,1.14,.11),Color("452b20"),true).visible = false
 		for h in [.18,.64,1.1]:
-			_timber(Vector3(x,h,edge),Vector3(13,.11,.14),wood)
+			_bridge_finish(_timber(Vector3(x,h,edge),Vector3(13,.11,.14),wood),wood,false)
 		for j in 7:
 			var at := Vector3(x-6.36+j*2.12,0,edge)
-			_timber(at+Vector3.UP*.47,Vector3(.19,1.59,.19),wood)
+			_bridge_finish(_timber(at+Vector3.UP*.47,Vector3(.19,1.59,.19),wood),wood.darkened(.12),false)
 			if j%3 == 0:
 				_timber(at+Vector3.UP*1.32,Vector3(.17,.18,.17),Color("ffb561"),false,true)
 				_dyn_omni(at+Vector3.UP*1.65,Color("ffc382"),1.35,5.6)
 
 
+func _bridge_finish(mi: MeshInstance3D, tint: Color, plank: bool) -> void:
+	var key := "bridge_%s_%s" % [str(tint),str(plank)]
+	if not _mats.has(key):
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://shaders/kirmes/brucke.gdshader")
+		mat.set_shader_parameter("grund",tint)
+		mat.set_shader_parameter("planke",plank)
+		mat.set_shader_parameter("muster",preload("res://assets/grafik/holz_faser.png"))
+		_mats[key] = mat
+	mi.material_override = _mats[key]
+
+
 func _haunt_front() -> void:
-	# Südgiebel mit beleuchtetem, gezacktem Geisterfries. Die beiden Seitentüren bleiben frei.
+	# Bemalte, gealterte Schausteller-Fassade; die tatsächlichen Seiteneingänge bleiben frei.
 	_timber(Vector3(-55,4.27,-62.76),Vector3(19.95,3.98,.16),Color("321e42"))
-	for s in [-1,1]:
-		var x: float = -55+s*7.35
-		for i in 17:
-			var dx := (i-8)*.21
-			var h := 1.4+sqrt(maxf(0,2.9-dx*dx))
-			var bottom := .28*cos(dx*7)
-			_timber(Vector3(x+dx,2.75+(h+bottom)*.5,-62.64),Vector3(.22,h-bottom,.08),Color("9dd5b8"))
-		for dx in [-.63,.63]:
-			_timber(Vector3(x+dx,4.85,-62.54),Vector3(.39,.54,.15),Color("180e25")).rotation.z=dx*.55
-			_timber(Vector3(x+dx,4.78,-62.44),Vector3(.13,.21,.08),Color("ff4a24"),false,true)
-		_timber(Vector3(x,3.9,-62.57),Vector3(.43,.64,.14),Color("180e25"))
-		_dyn_omni(Vector3(x,4,-60.9),Color("7cffe1"),1.4,5.4)
+	var mural := MeshInstance3D.new()
+	var panel := QuadMesh.new()
+	panel.size = Vector2(19.86,3.87)
+	mural.mesh = panel
+	var image := StandardMaterial3D.new()
+	image.albedo_texture = preload("res://assets/grafik/geisterfassade.svg")
+	image.roughness = .83
+	image.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	mural.material_override = image
+	mural.position = Vector3(-55,4.27,-62.665)
+	add_child(mural)
+	for side in [-1,1]:
+		var x: float = -55+side*7.35
+		_dyn_omni(Vector3(x,4,-60.9),Color("a6ecd1"),1.2,5.4)
 	for h in [2.4,6.12]:
 		_timber(Vector3(-55,h,-62.61),Vector3(20,.16,.17),Color("b33042"))
 		for i in 32:
 			_timber(Vector3(-64.6+.62*i,h,-62.44),Vector3(.1,.11,.12),Color("ffac51"),false,true)
-	var sign := label("GEISTERBAHN",1.33,Color("ffd6a2"))
-	sign.position=Vector3(-55,4.79,-62.47)
+	var sign := label("GEISTERBAHN",1.16,Color("ffdfaf"))
+	sign.position=Vector3(-55,4.70,-62.47)
+	sign.outline_size=5
+	sign.outline_modulate=Color("462722")
 	var arrow := label("EINGANG    →",.55,Color("9affe1"))
-	arrow.position=Vector3(-55,3.48,-62.47)
+	arrow.position=Vector3(-55,3.70,-62.47)
+	arrow.outline_size=3
+	arrow.outline_modulate=Color("102227")
 	_dyn_omni(Vector3(-55,5,-60),Color("ff7858"),2.4,7.0)
 
 
@@ -848,6 +928,49 @@ func _festoon(a: Vector3,b: Vector3) -> void:
 		last=p
 
 
+func _lantern_part(mesh: Mesh, pos: Vector3, material: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = material
+	mi.position = pos
+	add_child(mi)
+	return mi
+
+
+func _path_lantern(at: Vector3) -> void:
+	var post := _timber(at+Vector3.UP*2.15,Vector3(.15,4.3,.15),Color("583e31"))
+	_bridge_finish(post,Color("72523b"),false)
+	var metal := dyn_mat("lantern")
+	var base := CylinderMesh.new()
+	base.top_radius=.20
+	base.bottom_radius=.23
+	base.height=.11
+	base.radial_segments=12
+	_lantern_part(base,at+Vector3.UP*3.67,metal)
+	var glass := CylinderMesh.new()
+	glass.top_radius=.115
+	glass.bottom_radius=.15
+	glass.height=.39
+	glass.radial_segments=12
+	var glow := ShaderMaterial.new()
+	glow.shader=preload("res://shaders/kirmes/fahrlicht.gdshader")
+	glow.set_shader_parameter("farbe",Color("ffdc90"))
+	glow.set_shader_parameter("strahlkraft",1.6)
+	glow.set_shader_parameter("lauf",false)
+	_lantern_part(glass,at+Vector3.UP*3.91,glow)
+	for k in 4:
+		var a := TAU*k/4.0+PI*.25
+		var rail := at+Vector3(cos(a)*.151,3.91,sin(a)*.151)
+		_timber(rail,Vector3(.032,.44,.032),Color("253c39"))
+	var roof := CylinderMesh.new()
+	roof.top_radius=.045
+	roof.bottom_radius=.27
+	roof.height=.18
+	roof.radial_segments=12
+	_lantern_part(roof,at+Vector3.UP*4.22,metal)
+	_halo(at+Vector3.UP*3.92,1.15,Color("ffd594"),.17)
+
+
 func _approaches() -> void:
 	var poles: Array[Vector3]=[]
 	for p: Vector2 in [Vector2(-12,-38),Vector2(-7,-23),Vector2(-1,-23),Vector2(16,-23),
@@ -856,10 +979,10 @@ func _approaches() -> void:
 			Vector2(70,-10),Vector2(55,-7),Vector2(41,-9),Vector2(28,-3),Vector2(15,-9),
 			Vector2(-10,-49),Vector2(-6,-60),Vector2(-36,-59),Vector2(-51,-55),Vector2(-62,-45),Vector2(-51,-28),Vector2(32,-41)]:
 		var at:=safe_ground(Vector3(p.x,0,p.y),-.16)
-		_timber(at+Vector3.UP*2.15,Vector3(.15,4.3,.15),Color("583e31"))
-		_timber(at+Vector3.UP*3.92,Vector3(.29,.44,.29),Color("ffbc67"),false,true)
-		_timber(at+Vector3.UP*4.18,Vector3(.49,.10,.49),Color("283438"))
-		_dyn_omni(at+Vector3.UP*3.82,Color("ffb765"),3.65,11.8)
+		_path_lantern(at)
+		var lamp := _dyn_omni(at+Vector3.UP*3.82,Color("ffb765"),3.65,11.8)
+		if poles.size() in [4,10,19]:
+			_shadow_lights.append(lamp)
 		poles.append(at+Vector3.UP*4.25)
 	# Reflektierende Markierung am Abbruch über dem Betriebshof.
 	for i in 6:

@@ -91,3 +91,12 @@ LAN-Koop: `-- nethost` und `-- netjoin` in zwei Instanzen. Teststand und Grenzen
 - `scripts/player.gd`, `hud.gd` Spieler und Anzeige
 - `tools/stiltest/`, `tools/figuren/`, `tools/kirmes/` reproduzierbare Blender-Modellquellen
 - `tools/toene.py` erzeugt einen Teil der Töne (läuft mit Blenders Python)
+
+### Grafik-Upgrade kontrollieren
+
+Die neuen Oberflächen und die Beleuchtung sind Teil des Spiels, keine separate
+Fotoszene. Die vier Grafikstufen bleiben umschaltbar. Niedrig nutzt vereinfachte
+Fichten und weniger Oberflächendetail; Hoch/Ultra schalten lokale Schatten und
+(Forward+) stellenweise Bodennebel hinzu. Die acht neuen Spielkameras lassen sich
+mit `godot --path . -- look-bilder=./bilder-look` aufnehmen. `-- looktest` prüft
+Materialzuweisung, Baum-LOD und Spiegelschichten.

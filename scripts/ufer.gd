@@ -51,24 +51,58 @@ func _model(kind: String) -> ArrayMesh:
 	var bark:=Color("67412d")
 	if kind.begins_with("fels"):
 		var k:=int(kind.right(1))
-		var n:=5+k%3
-		var tint:=Color("625c58").lerp(Color("909083"),k*.14)
+		var n:=7+k%3
+		var tint:=Color("585a52").lerp(Color("8b8980"),k*.13)
 		var lower:=_ring(n,.79,-.56)
-		var belt:=_ring(n,1,.21)
-		var cap:=_ring(n,.52+k*.033,.71,Vector3(.19,0,-.17),.25)
-		_strip(lower,belt,tint.darkened(.22))
-		_strip(belt,cap,tint)
-		_strip(cap,_ring(n,0,.91),tint.lerp(Color("79844e"),k*.09))
-	elif kind=="fichte":
-		_strip(_ring(6,.031,-.10),_ring(6,.012,.82),bark)
-		for j in 5:
-			var h:=.22+.13*j
-			var col:=Color("204231").lerp(Color("65845a"),j*.16)
-			var skirt:=_ring(16,.226-j*.031,h,Vector3.ZERO,.16)
-			for k in range(1,16,2):
-				skirt[k]=skirt[k]*Vector3(.59,1,.59)+Vector3.UP*.067
-			_strip(skirt,_ring(16,0,h+.33-j*.014),col)
-			_strip(_ring(16,0,h+.055),skirt,col.darkened(.22))
+		var belt:=_ring(n,1,.04,Vector3.ZERO,.21)
+		var shoulder:=_ring(n,.86,.36,Vector3(.06,0,-.08),.19)
+		var cap:=_ring(n,.43+k*.044,.68,Vector3(.19,0,-.17),.25)
+		_strip(lower,belt,tint.darkened(.24))
+		_strip(belt,shoulder,tint.darkened(.08))
+		_strip(shoulder,cap,tint)
+		_strip(cap,_ring(n,0,.82,Vector3(.14,0,-.04)),tint.lightened(.10))
+	elif kind in ["fichte","fichte_fern"]:
+		# Irreguläre, nach außen hängende Nadeläste statt gestapelter Kegel.
+		_strip(_ring(9,.030,-.10),_ring(9,.010,.91),bark)
+		var stufen:=10 if kind=="fichte" else 6
+		for j in stufen:
+			var progress:=float(j)/float(stufen-1)
+			var h:=.22+.64*progress
+			var r:=.218*(1.-progress*.85)
+			var col:=Color("29492b").lerp(Color("537747"),progress*.67)
+			var phase:=j*1.25+rng.randf_range(-.24,.24)
+			var branches:=7 if progress<.7 else 5
+			if kind=="fichte_fern":
+				branches=5
+			for k in branches:
+				var angle:=phase+TAU*k/branches+rng.randf_range(-.12,.12)
+				var ray:=Vector3(cos(angle),0,sin(angle))
+				var cross:=ray.cross(Vector3.UP)
+				var len:=r*rng.randf_range(.83,1.19)
+				var root:=Vector3(0,h+.062,0)
+				var middle:=ray*len*.49+Vector3.UP*(h+.018)
+				var tip:=ray*len+Vector3.UP*(h+rng.randf_range(-.048,-.006))
+				var left:=middle-cross*len*.39-Vector3.UP*.016
+				var right:=middle+cross*len*.39-Vector3.UP*.014
+				var ridge:=middle+Vector3.UP*(.053-progress*.021)
+				var under:=middle-Vector3.UP*.024
+				var shade:=col.lightened(rng.randf_range(-.035,.10))
+				_tri(root,left,ridge,shade.darkened(.11))
+				_tri(root,ridge,right,shade)
+				_tri(left,tip,ridge,shade.darkened(.08))
+				_tri(ridge,tip,right,shade.lightened(.06))
+				_tri(root,under,left,shade.darkened(.34))
+				_tri(left,under,tip,shade.darkened(.30))
+				_tri(root,right,under,shade.darkened(.37))
+				_tri(right,tip,under,shade.darkened(.28))
+				# Seitliche Nadelbüschel geben den Rändern eine unregelmäßige Silhouette.
+				if kind=="fichte_fern":
+					continue
+				for side in [-1,1]:
+					var brush: Vector3 =middle+ray*len*.19+cross*len*.48*side+Vector3.UP*rng.randf_range(-.035,.012)
+					_tri(ridge,middle+cross*len*.16*side,brush,shade)
+					_tri(ridge,brush,tip,shade.darkened(.09))
+		_cone(Vector3(0,.82,0),.067,Vector3(0,1.04,0),Color("56794b"),9)
 	elif kind in ["stumpf","stamm"]:
 		var top:=_ring(8,.32,1,Vector3.ZERO,.06)
 		_strip(_ring(8,.42,-.22),top,bark)
@@ -100,11 +134,11 @@ func _model(kind: String) -> ArrayMesh:
 				_cone(tip-Vector3.UP*.09,.046,tip+Vector3.UP*.16,Color("894627"),4)
 	st.generate_normals()
 	var model:=st.commit()
-	var mat:=StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo=true
-	mat.vertex_color_is_srgb=true
-	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
-	mat.roughness=.94
+	var mat:=ShaderMaterial.new()
+	mat.shader=preload("res://shaders/kirmes/waldmaterial.gdshader")
+	var art:=1 if kind.begins_with("fels") else (2 if kind in ["stumpf","stamm"] else 0)
+	mat.set_shader_parameter("art",art)
+	mat.set_shader_parameter("muster",preload("res://assets/schiefer.png") if art==1 else preload("res://assets/lehm.png"))
 	model.surface_set_material(0,mat)
 	meshes[kind]=model
 	return model
@@ -222,13 +256,19 @@ func build(w: Node) -> void:
 		group.multimesh=multi
 		group.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		group.set_meta("detail",key[2])
+		group.set_meta("tree",key[0]=="fichte")
+		group.set_meta("shadows",not key[2] and (key[0]=="fichte" or key[0].begins_with("fels")))
 		group.layers=16
 		add_child(group)
 		batches.append(group)
+	_model("fichte_fern")
 	buckets.clear()
 
 
 func quality(level: int) -> void:
 	for group in batches:
-		group.visibility_range_end=([15,24,36,51] if group.get_meta("detail") else [47,67,86,115])[level]
+		if group.get_meta("tree"):
+			group.multimesh.mesh=meshes["fichte_fern"] if level<2 else meshes["fichte"]
+		group.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if level>=2 and group.get_meta("shadows") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		group.visibility_range_end=([13,23,36,51] if group.get_meta("detail") else ([50,65,86,115] if group.get_meta("tree") else [47,67,86,115]))[level]
 		group.visibility_range_end_margin=3.0

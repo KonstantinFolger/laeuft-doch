@@ -26,6 +26,11 @@ power={
 "type": "float",
 "value": 1.0
 }
+grafik_detail={
+"type": "float",
+"value": 2.0
+}
+
 dawn={
 "type": "float",
 "value": 0.0

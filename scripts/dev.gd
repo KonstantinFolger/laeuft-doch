@@ -48,6 +48,10 @@ func _ready() -> void:
 			await _oma_test()
 		elif a.begins_with("oma-bilder="):
 			await _oma_shots(a.trim_prefix("oma-bilder="))
+		elif a == "looktest":
+			await _looktest()
+		elif a.begins_with("look-bilder="):
+			await _look_shots(a.trim_prefix("look-bilder="))
 		elif a == "grafiktest":
 			await _grafiktest()
 		elif a.begins_with("grafik-bilder="):
@@ -347,6 +351,78 @@ func _grafiktest() -> void:
 	for j in 3:
 		c.seat[j] = Carousel.OK
 	finished += 1
+
+
+func _looktest() -> void:
+	game.quiet=true
+	game.start_solo("Looktest")
+	await wait(.25)
+	var world=game.world
+	var custom_count:=0
+	var light_count:=0
+	var panel_found:=false
+	for mi: MeshInstance3D in world.find_children("*","MeshInstance3D",true,false):
+		if mi.material_override is StandardMaterial3D and mi.material_override.albedo_texture == preload("res://assets/grafik/geisterfassade.svg"):
+			panel_found=true
+		for i in mi.mesh.get_surface_count() if mi.mesh else 0:
+			var mat:=mi.get_surface_override_material(i)
+			if mat is ShaderMaterial:
+				if mat.shader == preload("res://shaders/kirmes/oberflaeche.gdshader"):
+					custom_count+=1
+				elif mat.shader == preload("res://shaders/kirmes/fahrlicht.gdshader"):
+					light_count+=1
+	check("Materialstruktur an Park und Fahrgeschäft",custom_count>40)
+	check("Fahrt- und Stromlicht erhalten",light_count>10)
+	check("Geisterbahn-Fassade importiert und im Spiel",panel_found)
+	var detailed: ArrayMesh=world.ufer.meshes["fichte"]
+	var simple: ArrayMesh=world.ufer.meshes["fichte_fern"]
+	var high_count:=detailed.surface_get_array_len(0)/3
+	var low_count:=simple.surface_get_array_len(0)/3
+	check("Detaillierte und sparsame Baumgeometrie (%d / %d Dreiecke)" % [high_count,low_count],high_count>low_count*2 and high_count<1400)
+	var tree: MultiMeshInstance3D
+	for g in world.ufer.batches:
+		if g.get_meta("tree"):
+			tree=g
+			break
+	game.hud.set_quality(0)
+	check("Niedrig verwendet vereinfachten Baum",tree.multimesh.mesh==simple and tree.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	game.hud.set_quality(2)
+	check("Hoch verwendet detaillierten Baum",tree.multimesh.mesh==detailed and tree.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
+	check("Spiegel-Fix-Schichten erhalten",world.refl_cam.cull_mask & 8 != 0 and world.refl_cam.cull_mask & 16 == 0)
+	finished+=1
+
+
+func _look_shots(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	game.quiet=true
+	game.start_solo("Kamera")
+	game.hud._ui.hide()
+	game.me().lamp_on=false
+	game.hud.set_quality(2)
+	game.time_left=game.DAY_TIME*.28
+	game.world.dawn=.17
+	var views:=[
+		["01-drehwurm",Vector3(-42,2.1,2),Vector3(-52,3.1,-10)],
+		["02-pult",Vector3(-52,1.72,.8),Carousel.PANEL+Vector3(0,1.2,0)],
+		["03-waldweg",Vector3(-57,1.9,-39),Vector3(-55,2.3,-57)],
+		["04-bruecke",Vector3(-10,1.82,-10),Vector3(-37,2,-10)],
+		["05-geisterbahn",Vector3(-55,2,-52),Vector3(-55,4,-63)],
+		["06-bach",Vector3(-15,2.2,-16),Vector3(-20,-.55,-24)],
+		["07-riesenrad",Vector3(49,2.1,-7),Vector3(63,5.4,4)],
+		["08-betriebshof",Vector3(-2,2.4,-24),Vector3(8,1.2,-32)]]
+	for entry in views:
+		var cam:=Camera3D.new()
+		cam.fov=64
+		cam.near=.07
+		game.add_child(cam)
+		cam.position=game.world.safe_ground(entry[1],entry[1].y)
+		cam.look_at(entry[2])
+		cam.current=true
+		await RenderingServer.frame_post_draw
+		await _snap(dir,entry[0])
+		_render_metrics()
+		cam.queue_free()
+	finished+=1
 
 
 func _render_metrics() -> void:
