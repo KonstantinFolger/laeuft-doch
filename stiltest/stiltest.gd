@@ -8,9 +8,17 @@ const MAST := preload("res://stiltest/modelle/mast.glb")
 const KRANZ := preload("res://stiltest/modelle/kranz.glb")
 const BUDE_MODELL := preload("res://stiltest/modelle/werkzeug.glb")
 const SPIEL := preload("res://scripts/game.gd")
+const GAESTE := [
+	preload("res://stiltest/modelle/oma.glb"),
+	preload("res://stiltest/modelle/kraft.glb"),
+	preload("res://stiltest/modelle/tourist.glb"),
+]
 const SITZ := preload("res://stiltest/modelle/sitz.glb")
 
 var licht := LICHT.new()
+var gruppe: Array[Node3D] = []
+# Gemeinsam genutzte Stoffe leben bis zum Abbau aller drei Modelle.
+var gewebe: Dictionary[String, ShaderMaterial] = {}
 
 
 func _ready() -> void:
@@ -18,11 +26,15 @@ func _ready() -> void:
 	licht.aufbauen(RAD)
 	_karussell()
 	_bude()
+	_gaeste()
 	super()
 	get_viewport().size_changed.connect(licht.spiegeln.bind(kamera))
 
 
 func _blick(i: int) -> void:
+	# Die beiden Detailkameras stehen unmittelbar an der Warteschlange.
+	for gast in gruppe:
+		gast.visible = i < 2
 	super(i)
 	licht.spiegeln(kamera)
 
@@ -76,7 +88,7 @@ func _bude() -> void:
 		var ziel := laden.to_global(Vector3(x,1.29,-.04))
 		licht.spot(quelle, ziel, Color("ffdda5"), 1.70, 51., 3., false, .09)
 	_schild(laden, "GARANTIE\nBIS ZUM KAUF", Vector3(0,.554,.277), .115, Color("5e2335"), .094)
-	licht.lampe(laden.to_global(Vector3(0,2.29,-1.02)), Color("ffbf72"), 1.42, 4.4, .18)
+	licht.lampe(laden.to_global(Vector3(0,2.29,-1.02)), Color("ffbf72"), 1.18, 4.4, .18).light_specular = .055
 	licht.lampe(laden.to_global(Vector3(.8,2.2,1.15)), Color("ff743b"), 1.70, 4.9, .18)
 	licht.spot(laden.to_global(Vector3(-2,3.8,2.8)), laden.to_global(Vector3(0,1.4,0)),
 		Color("ffcda1"), 4., 47., 6., true, .32)
@@ -96,3 +108,29 @@ func _schild(parent: Node3D, text: String, ort: Vector3, groesse: float,
 	l.position = ort
 	l.rotation.z = drehung
 	parent.add_child(l)
+
+
+func _gaeste() -> void:
+	for i in GAESTE.size():
+		var gast := _modell(GAESTE[i], PLAETZE[i], DREHUNG[i])
+		gruppe.append(gast)
+		for teil: MeshInstance3D in gast.find_children("*", "MeshInstance3D", true, false):
+			for j in teil.mesh.get_surface_count():
+				var m := teil.mesh.surface_get_material(j) as StandardMaterial3D
+				if not m:
+					continue
+				var stil := m.resource_name
+				if stil in ["Wolle", "Strick", "Samt", "Top", "Aloha", "Sport", "Frottee", "Leinen"]:
+					if not gewebe.has(stil):
+						var stoff := ShaderMaterial.new()
+						stoff.shader = preload("res://stiltest/stoff.gdshader")
+						stoff.set_shader_parameter("grund", m.albedo_color)
+						stoff.set_shader_parameter("blumen", stil == "Aloha")
+						gewebe[stil] = stoff
+					teil.set_surface_override_material(j, gewebe[stil])
+				elif not licht.sparsam and stil.begins_with("Haut_"):
+					var haut: StandardMaterial3D = m.duplicate()
+					haut.subsurf_scatter_enabled = true
+					haut.subsurf_scatter_strength = .12
+					haut.subsurf_scatter_skin_mode = true
+					teil.set_surface_override_material(j, haut)

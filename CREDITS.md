@@ -12,9 +12,9 @@ Kein Material daraus ist Bestandteil der Szenen oder der Generatoren.
 ## Eigene Arbeiten
 
 Die Modelle unter `stiltest/modelle/`, die eigenen Blockbuchstaben und die
-Shader für Himmel, Holz und Asphalt wurden für „Läuft doch!“ neu erstellt.
+Shader für Himmel, Stoff, Holz und Asphalt wurden für „Läuft doch!“ neu erstellt.
 Die Blender-Quellen liegen unter `tools/stiltest/`. Die Oberflächen nutzen
-selbst gesetzte Materialwerte und berechnete Muster. Die Ziffern im Spiel
+selbst gesetzte Materialwerte und berechnete Muster. Preise und Ziffern im Test
 zeichnet Godot mit seiner eingebauten Standardschrift.
 
 **Lizenz** · Eigenproduktion für dieses Projekt. Die neuen Bestandteile

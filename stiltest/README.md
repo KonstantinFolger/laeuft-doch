@@ -30,7 +30,9 @@ godot --path . --rendering-method mobile --resolution 1920x1080 --fixed-fps 30 r
 „Vorher“ ist eine Nachstellung mit Bestandsmodellen und -beleuchtung bei
 Abendlicht. Damit beide Motive auf ein Bild passen, steht die Werkzeugbude
 neben dem Karussell. Das Fass an dieser Stelle ist ausgeblendet. Die drei
-Gäste stehen auf festen Marken. Beide Ansichten lassen HUD und Bodycam aus.
+Gäste stehen auf festen Marken. Bei den Detailansichten 3 und 4 ist das
+neue Trio ausgeblendet, damit die Kamera nicht im Hut des Touristen steckt.
+Beide Ansichten lassen HUD und Bodycam aus.
 Für die ursprünglichen Spielszenen bleibt `godot --path . -- shots=../spielbilder`
 mit vorher angelegtem Zielordner verfügbar.
 
@@ -56,6 +58,9 @@ blender -b --factory-startup --python-exit-code 1 -P tools/stiltest/bauen.py
 godot --headless --path . --import
 ```
 
-Für ein Einzelmodell an den Blender-Aufruf `-- karussell` oder `-- bude` anhängen.
+Für eine einzelne Gruppe `-- karussell`, `-- bude` oder `-- gaeste` an den Blender-Aufruf anhängen.
 Alle Maßangaben sind in Metern. Lokales -Y in Blender zeigt nach +Z in Godot.
 Das Sitzmodell hat seinen Ursprung zwischen den oberen Kettengelenken.
+Für die Studie liegt der Kranz 45 cm tiefer als im Spiel. Die Gäste sind
+Standmodelle ohne Rig. Weder Sitzpositionen noch Ragdolls des Spiels werden
+auf diese Proportionen umgestellt.

@@ -6,8 +6,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import werkstatt
 import karussell
 import bude
+import gaeste
 
-module = {"karussell": karussell, "bude": bude}
+module = {"karussell": karussell, "bude": bude, "gaeste": gaeste}
 auswahl = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 werkstatt.start()
 for name in auswahl or module:
