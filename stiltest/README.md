@@ -3,19 +3,29 @@
 Die Fotoprobe liegt außerhalb des Spielablaufs. F5 und die normalen
 Spielbefehle starten das unveränderte Spiel.
 
-## Vergleich mit dem Bestand
+## Ansehen
 
-Einmal aus dem Projektordner importieren, dann den Bildvergleich starten.
+Aus dem Projektordner einmal die Modelle importieren, dann eine der beiden
+Szenen starten.
 
 ```sh
 godot --headless --path . --import
+godot --path . --rendering-method forward_plus res://stiltest/stiltest.tscn
 godot --path . --rendering-method mobile res://stiltest/vorher.tscn
 ```
 
 Die Tasten **1–4** zeigen Platz, Gäste, Karussell und Werkzeugbude.
-Mit **Esc** schließen. Für vier PNGs das Szenenkommando um
-`-- bilder=../vergleich` ergänzen. Optional wählt etwa `motiv=gaeste`
-nur eine der vier Ansichten. Die Aufnahme braucht ein Grafikfenster.
+Mit **Esc** schließen. Die Szene ist ein statischer Bildtest. Das Karussell
+und die Waren sind hier keine Bedienelemente.
+
+Für die Fotos in 16:9 das Grafikfenster geöffnet lassen. Die Szene speichert
+vier PNGs und beendet sich. Hinter `--` kann zusätzlich `motiv=platz`,
+`motiv=gaeste`, `motiv=karussell` oder `motiv=bude` stehen.
+
+```sh
+godot --path . --rendering-method forward_plus --resolution 1920x1080 --fixed-fps 30 res://stiltest/stiltest.tscn -- bilder=../vergleich
+godot --path . --rendering-method mobile --resolution 1920x1080 --fixed-fps 30 res://stiltest/vorher.tscn -- bilder=../vergleich
+```
 
 „Vorher“ ist eine Nachstellung mit Bestandsmodellen und -beleuchtung bei
 Abendlicht. Damit beide Motive auf ein Bild passen, steht die Werkzeugbude
@@ -23,3 +33,29 @@ neben dem Karussell. Das Fass an dieser Stelle ist ausgeblendet. Die drei
 Gäste stehen auf festen Marken. Beide Ansichten lassen HUD und Bodycam aus.
 Für die ursprünglichen Spielszenen bleibt `godot --path . -- shots=../spielbilder`
 mit vorher angelegtem Zielordner verfügbar.
+
+## Beleuchtung
+
+Die neue Szene nutzt Forward+ für Volumennebel, weiche Schatten, SSAO und
+indirektes Licht im Bildraum (SSIL). Für die Pfützen rendert sie bei jedem
+Kameraschnitt eine verkleinerte, an der Bodenfläche gespiegelte Ansicht.
+Bei einem bewegten Spiel müsste deren Aktualisierung neu abgestimmt werden.
+
+`-- sparsam` am Ende des neuen Szenenbefehls lässt diese Effekte und MSAA
+weg. Bei Mobile ist das automatisch der Fall. Farben, Leuchten und normaler
+Nebel bleiben erhalten. Das ist eine Vorschau für schwächere Hardware,
+keine globale Grafikeinstellung und keine Messung der Bildrate.
+
+## Modellquellen
+
+Die GLBs sind enthalten. Zum Ändern mit Blender 4.3.2 aus dem Projektordner
+die Generatoren starten. Sie überschreiben ausschließlich ihre eigenen GLBs.
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P tools/stiltest/bauen.py
+godot --headless --path . --import
+```
+
+Für nur ein Modul an den Blender-Aufruf z. B. `-- karussell` anhängen.
+Alle Maßangaben sind in Metern. Lokales -Y in Blender zeigt nach +Z in Godot.
+Das Sitzmodell hat seinen Ursprung zwischen den oberen Kettengelenken.
