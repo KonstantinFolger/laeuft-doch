@@ -118,3 +118,12 @@ Eigene Tape-Bänder aus Godot-Geometrie und bestehendes eigenes Figurenrig.
 ## Nachtschicht: Fortschritt
 
 Billiggurte und Schmierfett-Dosen aus eigener Godot-Geometrie.
+
+## Nachtschicht: Ton
+
+Alle neuen Musikstücke und Effekt-Wellenformen sind Eigenkompositionen bzw.
+Eigenproduktion durch `tools/nachtton.py` (NumPy/SciPy). Die neu geschriebenen
+deutschen Durchsagetexte wurden mit [eSpeak NG](https://github.com/espeak-ng/espeak-ng)
+synthetisiert und selbst mit Lautsprecherfilter und Echo bearbeitet. Es wurde
+kein vorhandener fremder Sound aufgenommen oder aus einem Spiel übernommen.
+eSpeak NG selbst (GPL-3+) wird nicht mitgeliefert.

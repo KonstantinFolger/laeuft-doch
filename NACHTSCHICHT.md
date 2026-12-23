@@ -10,7 +10,7 @@ Basis: `fe78530` (grafik-pbr-fix, verifiziert aus dem Nutzer-Bundle). Branch `na
 - [x] 5 Mindestens acht echte Zufallsereignisse pro Spiel.
 - [x] 6 Friendslop-Physik: Tragen, Werfen, Schubsen, Festtapen, Schubkarre.
 - [x] 7 Spieltage, Quoten, sichtbare Upgrades, Abrechnung.
-- [ ] 8 Geräusche, Musik, Durchsagen.
+- [x] 8 Geräusche, Musik, Durchsagen.
 - [ ] 9 Menü, Einstellungen, 2min Einstieg, Animationen, Kamera/Partikel.
 - [ ] Danach spielerischer QA-Zyklus: je 10 Minuten, Bilder, drei größte Schwächen beheben.
 
@@ -48,3 +48,7 @@ Forward+ und echte GPU-Metriken am Cloud-PC bislang nicht verfügbar; lokale Dis
 ## Etappe 07 – Fortschritt
 - Teamquoten aus Spielerzahl, moderaterer Anstieg ab Tag 3, zwei sichtbare spielwirksame Upgrades (Billiggurte und Schmierfett). Abrechnung trennt Nebenfahrten, Bonus, TÜV und vergibt echte Tagesauszeichnungen nach Spielerstatistik.
 - Netzwerkversion 11. 90 Prüfungen grün: Fortschritt 10, Selbsttest 47, Werkstatt 12, Viererparty 21 (gemeinsame Quote und Fahrten). Langzeitbalance noch nicht praktisch abgenommen.
+
+## Etappe 08 – Ton
+- Sieben eigene Musikstücke, räumliche Musik in jedem Viertel, drehzahlabhängige Fahr- und Cartgeräusche, Bach, Tape, Kette, Sicherung, Wildschwein, Sturmböe. Zehn eigens getextete, auf Deutsch synthetisierte Chef-Durchsagen. Musik, Effekte und Mitspieler auf getrennten Audiobussen.
+- Netzwerkversion 12. 86 Prüfungen grün: Ton 10, Selbsttest 47, Event-Koop 8 und Viererparty 21. WAVs auf Dauer, Pegel und Schleifennaht geprüft; kein echtes Lautsprecher-/Mikrofon-Abhören auf der Cloud. Testwarnungen beim Schließen bleiben.

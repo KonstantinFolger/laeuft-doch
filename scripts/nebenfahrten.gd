@@ -300,6 +300,7 @@ func fail(i:int,severe:bool)->void:
 		s["part_timer"]=0.
 	game.effect("thud",REPAIRS[i]+Vector3.UP)
 	game.effect("snap",REPAIRS[i]+Vector3.UP)
+	game.effect(["kettenklang","kettenklang","sicherung"][i],REPAIRS[i]+Vector3.UP)
 	game.shout(NAMES[i]+": "+FAULTS[i]+"!")
 	game.push()
 

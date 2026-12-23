@@ -50,6 +50,8 @@ func _ready() -> void:
 			await _oma_shots(a.trim_prefix("oma-bilder="))
 		elif a.begins_with("zonen-bilder="):
 			await _zone_shots(a.trim_prefix("zonen-bilder="))
+		elif a == "tontest":
+			await _sound_test()
 		elif a == "fortschrittstest":
 			await _progression_test()
 		elif a == "freundhost":
@@ -427,6 +429,35 @@ func _buy_view(item:String)->void:
 			return
 
 
+func _sound_test()->void:
+	game.quiet=true
+	game.start_solo("Tonprobe")
+	await wait(.4)
+	var sound=game.parkton
+	check("Alle sechs Parkviertel haben räumliche Musik",sound.radios.size()==8 and sound.radios[0].bus=="Musik")
+	check("Separat regelbare Musik, Effekte und Stimmen",AudioServer.get_bus_index("Musik")>=0 and AudioServer.get_bus_index("Effekte")>=0 and AudioServer.get_bus_index("Stimmen")>=0)
+	var valid:=true
+	for i in 10:
+		var sample:AudioStream=game.sfx.stream("chef_pa%d"%i)
+		valid=valid and sample!=null and sample.get_length()>2.0
+	check("Zehn deutsche Chef-Durchsagen",valid)
+	check("Schichtbeginn löst Durchsage aus",sound.last_announcement==0)
+	check("Bach an sechs Positionen",sound.streams.size()==6 and sound.streams[0].stream.get_length()>2.)
+	game.side.states[0]["level"]=2
+	await wait(1.0)
+	check("Fahrgeschäftgeräusch reagiert auf Stufe",sound.machinery[0].volume_db>-25. and sound.machinery[0].pitch_scale>1.)
+	game.events.begin(0)
+	await wait(1.)
+	check("Stromausfall stoppt Musik und Fahrgeräusch",sound.radios[0].volume_db<-60. and sound.machinery[0].volume_db<-60.)
+	check("Host-Stromausfall löst passende Chef-Durchsage aus",sound.last_announcement==1)
+	game.events.finish(true)
+	await wait(1.)
+	check("Musik kehrt nach Sicherung zurück",sound.radios[0].volume_db>-25.)
+	game._end_day()
+	check("Abrechnung mit Feierabend-Durchsage",sound.last_announcement==9)
+	finished+=1
+
+
 func _progression_test()->void:
 	game.quiet=true
 	game.start_solo("Fortschritt")
@@ -615,6 +646,7 @@ func _event_host()->void:
 	check("Eventhost verbunden",game.names.size()==2)
 	game.events.begin(0)
 	check("Host bestimmt Stromausfall",game.world.power<.2)
+	check("Host spielt Stromausfall-Durchsage",game.parkton.last_announcement==1)
 	await until(func()->bool:return game.events.current==-1,18)
 	check("Host sieht durch Client reparierte Sicherung",game.world.power==1. and game.events.current==-1)
 	await wait(3.)
@@ -628,6 +660,8 @@ func _event_join()->void:
 	check("Eventclient verbunden",game.me()!=null)
 	await until(func()->bool:return game.events.current==0,20)
 	check("Client sieht Host-Stromausfall",game.world.power<.2)
+	await wait(.25)
+	check("Client hört dieselbe Host-Durchsage",game.parkton.last_announcement==1)
 	_event_view(0)
 	await wait(.8)
 	game.ask("req_event_action",[0])

@@ -16,7 +16,8 @@ const Dev := preload("res://scripts/dev.gd")
 
 enum Phase { MENU, WORK, RESULT }
 
-const VERSION := "laeuft-doch-11" # Teamquoten, neue Upgrades und Tagesauszeichnungen.
+const VERSION := "laeuft-doch-12" # Durchsagen und neue Effekt-Kennungen.
+var parkton:Node
 var river := preload("res://scripts/stroemung.gd").new()
 const PORT := 24817
 const SPAWNS: Array[Vector3] = [Vector3(-52.0, 0.1, 1.6), Vector3(-53.3, 0.1, 2.2), Vector3(-50.7, 0.1, 2.2), Vector3(-52.0, 0.1, 3.2)]
@@ -143,6 +144,9 @@ func _ready() -> void:
 		cart.setup(self,i,Vector3(-39,0,10) if i==0 else Vector3(5.5 if i==1 else 12.0,0,-27.1))
 		carts.append(cart)
 	_build_service_spots()
+	parkton=preload("res://scripts/parkton.gd").new()
+	add_child(parkton)
+	parkton.setup(self)
 	voice = Voice.new()
 	add_child(voice)
 	voice.setup(self)
@@ -614,6 +618,7 @@ func new_day() -> void:
 			_line.append(i)
 	push()
 	_apply(-1)
+	effect("pa",Vector3.ZERO,0)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -661,6 +666,7 @@ func _end_day() -> void:
 	fired = not ok
 	phase = Phase.RESULT
 	push()
+	effect("pa",Vector3.ZERO,9)
 	rpc("result", "LÄUFT DOCH!" if ok else "GEFEUERT.", lines, money, ok, day)
 
 
@@ -1770,6 +1776,8 @@ func say(text: String) -> void:
 @rpc("authority", "call_local", "reliable")
 func fx(kind: String, pos: Vector3, k: int) -> void:
 	match kind:
+		"pa":
+			parkton.announce(k)
 		"snap":
 			world.spark(pos, 90, 8.0)
 			sfx.at("spark", pos, 2.0, 0.8, 80.0)
@@ -1778,7 +1786,7 @@ func fx(kind: String, pos: Vector3, k: int) -> void:
 		"tight":
 			sfx.at("tight", pos, -2.0, 1.0, 30.0)
 		"tape":
-			sfx.at("ratchet", pos, 0.0, 1.9, 30.0)
+			sfx.at("tape_riss", pos, 0.0, 1.0, 30.0)
 		"thud":
 			sfx.at("thud", pos, 4.0, 1.0, 45.0)
 			sfx.at("oof", pos, 0.0, randf_range(0.8, 1.3), 35.0)

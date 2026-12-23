@@ -46,7 +46,7 @@ zwei am Betriebshof. Der Host entscheidet über Fahrzeuge und Ladung.
 
 - **Q** vom Fahrersitz oder neben einem freien Wagen aktiviert die Winde. Mit leeren Händen einen Baum oder großen Fels in bis zu 19 m Entfernung anvisieren, um den eigenen Wagen heranzuziehen. Einen zweiten Wagen anvisieren, um ihn zu bergen. Erneut **Q** löst das Seil. Bei blockiertem Zugweg schaltet die Winde ab.
 - Die breite Lichterbrücke verbindet Drehwurm und Hof. Im Bach treiben auch Gäste und lose Ladung ein Stück flussabwärts. Die Strömung trägt dich ans Ufer, seitliches Steuern hilft.
-- Für Koop müssen alle Netzwerkversion 11 verwenden.
+- Für Koop müssen alle Netzwerkversion 12 verwenden.
 
 Die neuen Prüfungen laufen mit `-- routentest`, `-- bachtest` und `-- windentest`. Für die gemeinsame Bergungsprobe zuerst `-- talnethost` starten und in der zweiten Instanz `-- talnetjoin`.
 
@@ -162,3 +162,10 @@ Abklatschen, Tape, Tragen, Schubkarre, Werfen und Schubsen im LAN.
 Die Tagesquote passt sich der Teamgröße an. Billiggurte (€95) und Schmierfett
 (€140) sind dauerhafte, sichtbare Upgrades bis zur Kündigung. Die Abrechnung
 zeigt Einnahmen der Nebenfahrten, Bonus, Geldbußen und Auszeichnungen.
+
+### Nachtschicht: Ton
+Drehwurm, Riesenrad, Wilde Hilde, Geisterbahn, Buden, Hof und Eingang haben
+eigene komponierte Musikschleifen. Fahrgeschäfte und Carts reagieren akustisch
+auf Tempo, der Bach ist räumlich hörbar. Zehn deutsche Chef-Durchsagen werden
+bei Schichtbeginn, Ereignissen und Feierabend vom Host ausgelöst. Lokal neu
+generieren: `python tools/nachtton.py --sprache espeak-ng`.

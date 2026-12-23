@@ -3,6 +3,12 @@ extends Node
 
 var _cache := {}
 
+func _ready() -> void:
+	for bus_name in ["Musik","Effekte","Stimmen"]:
+		if AudioServer.get_bus_index(bus_name)<0:
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(AudioServer.bus_count-1,bus_name)
+
 
 func stream(sound: String, loop := false) -> AudioStream:
 	var key := sound + ("#loop" if loop else "")
@@ -20,6 +26,7 @@ func stream(sound: String, loop := false) -> AudioStream:
 func at(sound: String, pos: Vector3, db := 0.0, pitch := 1.0, reach := 45.0) -> void:
 	var a := AudioStreamPlayer3D.new()
 	a.stream = stream(sound)
+	a.bus = "Effekte"
 	a.volume_db = db
 	a.pitch_scale = pitch * randf_range(0.94, 1.06)
 	a.max_distance = reach
@@ -33,6 +40,7 @@ func at(sound: String, pos: Vector3, db := 0.0, pitch := 1.0, reach := 45.0) -> 
 func ui(sound: String, db := 0.0, pitch := 1.0) -> void:
 	var a := AudioStreamPlayer.new()
 	a.stream = stream(sound)
+	a.bus = "Effekte"
 	a.volume_db = db
 	a.pitch_scale = pitch
 	add_child(a)
@@ -40,7 +48,7 @@ func ui(sound: String, db := 0.0, pitch := 1.0) -> void:
 	a.play()
 
 
-func looped(sound: String, parent: Node, db := 0.0, positional := true) -> Node:
+func looped(sound: String, parent: Node, db := 0.0, positional := true, bus_name := "Effekte") -> Node:
 	var a: Node
 	if positional:
 		a = AudioStreamPlayer3D.new()
@@ -49,6 +57,7 @@ func looped(sound: String, parent: Node, db := 0.0, positional := true) -> Node:
 	else:
 		a = AudioStreamPlayer.new()
 	a.stream = stream(sound, true)
+	a.bus = bus_name
 	a.volume_db = db
 	parent.add_child(a)
 	a.play()

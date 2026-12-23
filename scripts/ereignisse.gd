@@ -152,8 +152,10 @@ func begin(index:int)->void:
 	base_earned=game.earned
 	gust_time=1.
 	hits.clear()
+	game.effect("pa",Vector3.ZERO,index+1)
 	match index:
 		0:
+			game.effect("sicherung",ACTIONS[0]+Vector3.UP)
 			game.car.level=0
 			game.car.stop_t=maxf(game.car.stop_t,4.)
 			for s in game.side.states:s["level"]=0
@@ -162,8 +164,12 @@ func begin(index:int)->void:
 		2:
 			var added:=_party_guests()
 			game.shout("JUNGGESELLENABSCHIED! %d neue Gäste, null Verantwortung."%added if added>0 else "JUNGGESELLENABSCHIED! Die Schlange randaliert schon.")
-		3:game.shout("WILDSCHWEIN AUF DEM PLATZ! Weg da!")
-		4:game.shout("STURM! Erst mal tief durchatmen. Nicht im Cart umkippen.")
+		3:
+			game.effect("wildschwein",_boar_at()+Vector3.UP)
+			game.shout("WILDSCHWEIN AUF DEM PLATZ! Weg da!")
+		4:
+			game.effect("windboee",game.car.PANEL+Vector3.UP)
+			game.shout("STURM! Erst mal tief durchatmen. Nicht im Cart umkippen.")
 		5:game.shout("CHEF: Verdient in 30 Sekunden 30 € für 35 € Bonus!")
 		6:game.shout("Vom Laster gefallen: Tape am Betriebshof. Wer zuerst kommt ...")
 		7:

@@ -97,6 +97,7 @@ static func make_speaker() -> AudioStreamPlayer3D:
 	g.mix_rate = RATE
 	g.buffer_length = 0.6
 	a.stream = g
+	a.bus = "Stimmen"
 	a.unit_size = 7.0
 	a.max_distance = 62.0
 	a.volume_db = 5.0

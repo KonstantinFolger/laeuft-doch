@@ -196,7 +196,7 @@ func _build_ride() -> void:
 		_gerissen.append(h)
 		h.visible = false
 		world.add_spot("swing", i, s, Vector3(0, -5.1, 0), 0.6, 3.0)
-	_organ = game.sfx.looped("organ", _crown, -80.0)
+	_organ = game.sfx.looped("musik_wurm", _crown, -80.0, true, "Musik")
 	_organ.unit_size = 8.0
 	_organ.max_distance = 70.0
 
@@ -598,8 +598,8 @@ func _process(delta: float) -> void:
 	_smoke.emitting = heat > 0.6
 	_smoke.speed_scale = 0.6 + heat
 	var v := clampf(omega / 0.8, 0.0, 1.0)
-	_organ.volume_db = linear_to_db(maxf(v, 0.0001)) - 3.0
-	_organ.pitch_scale = 0.5 + 0.5 * minf(omega, 3.0)
+	_organ.volume_db = linear_to_db(maxf(v, 0.0001)) - 9.0
+	_organ.pitch_scale = 0.94 + 0.07 * minf(omega, 3.0)
 	_motor.volume_db = linear_to_db(maxf(minf(1.0, omega), 0.0001)) - 4.0
 	_motor.pitch_scale = 0.6 + omega * 0.5
 	_alarm.volume_db = -2.0 if jam else -80.0
