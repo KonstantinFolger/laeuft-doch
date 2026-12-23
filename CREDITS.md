@@ -1,7 +1,6 @@
 # Bildquellen · Stiltest
 
-Die Vergleichsszene verwendet die bereits im Projekt enthaltenen Modelle,
-Materialien und Skripte unverändert. Die Nutzungsrechte des Bestands bleiben
+Der historische Vorher-Vergleich (Commit 4877fa2) verwendete die bereits im Projekt enthaltenen Modelle und Materialien. Die aktive Spielwelt nutzt die neuen Eigenproduktionen. Die Nutzungsrechte des Bestands bleiben
 unberührt. Es werden keine fremden Bilder, Schriften oder Modelle mitgeliefert.
 
 Für Lichtführung und Lesbarkeit wurden die Screenshots auf den offiziellen
@@ -55,3 +54,7 @@ Selbst modelliert mit `tools/kirmes/park.py` aus den vorhandenen Spielmaßen
 in `assets/park.json`: Verkaufsbuden und Waren, Geisterbahn, Wilde Hilde,
 Riesenrad, Gondeln, Betreiberfahrzeuge, Zäune, Kleinteile und Fichten.
 Alle Modelle und Materialien sind Eigenproduktion.
+
+## Anzeige und Effekte
+
+Eigene Godot-Oberfläche, prozedurale Partikel, Licht und Pfützen; keine zusätzlichen Fremdassets. Die Anzeige nutzt Systemschriften mit Godot-Fallback.

@@ -271,7 +271,7 @@ func _build_motor() -> void:
 	l.position = Vector3(-.05,.63,.435)
 	_smoke = CPUParticles3D.new()
 	var q := QuadMesh.new()
-	q.size = Vector2(0.8, 0.8)
+	q.size = Vector2(0.68, 0.68)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -287,7 +287,7 @@ func _build_motor() -> void:
 	mat.albedo_texture = gt
 	q.material = mat
 	_smoke.mesh = q
-	_smoke.amount = 40
+	_smoke.amount = 34
 	_smoke.lifetime = 3.2
 	_smoke.direction = Vector3.UP
 	_smoke.spread = 16.0
@@ -296,7 +296,11 @@ func _build_motor() -> void:
 	_smoke.gravity = Vector3(0.3, 0.3, 0)
 	_smoke.scale_amount_min = 0.6
 	_smoke.scale_amount_max = 2.4
-	_smoke.color = Color(0.22, 0.20, 0.19, 0.6)
+	_smoke.color = Color(0.47, 0.46, 0.43, 0.72)
+	var smoke_fade := Gradient.new()
+	smoke_fade.offsets = PackedFloat32Array([0.0,.16,.55,1.0])
+	smoke_fade.colors = PackedColorArray([Color(1,1,1,0),Color(.78,.76,.72,.95),Color(.63,.65,.66,.48),Color(.7,.74,.77,0)])
+	_smoke.color_ramp = smoke_fade
 	_smoke.emitting = false
 	h.add_child(_smoke)
 	_smoke.position = Vector3(-0.4, 1.6, 0)

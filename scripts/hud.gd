@@ -5,6 +5,10 @@ const QUALITY := [["Niedrig", .55], ["Mittel", .75], ["Hoch", 1.0], ["Ultra", 1.
 
 var game: Node
 var _post: ShaderMaterial
+var _post_rect: ColorRect
+var _bodycam := true
+var _cam_toggle: Button
+var _pause_cam: Button
 var _ui: Control
 var _cam_ui: Control
 var _menu: Control
@@ -42,9 +46,9 @@ var _blink := 0.0
 
 func _ready() -> void:
 	_mono = SystemFont.new()
-	_mono.font_names = PackedStringArray(["Consolas", "Lucida Console", "Courier New"])
+	_mono.font_names = PackedStringArray(["Trebuchet MS", "Noto Sans", "DejaVu Sans", "Arial"])
 	_bold = SystemFont.new()
-	_bold.font_names = PackedStringArray(["Impact", "Arial Black", "Arial"])
+	_bold.font_names = PackedStringArray(["Impact", "Arial Black", "DejaVu Sans", "Arial"])
 	var l1 := CanvasLayer.new()
 	l1.layer = 1
 	add_child(l1)
@@ -54,6 +58,7 @@ func _ready() -> void:
 	_post = ShaderMaterial.new()
 	_post.shader = load("res://shaders/bodycam.gdshader")
 	r.material = _post
+	_post_rect = r
 	l1.add_child(r)
 	var l2 := CanvasLayer.new()
 	l2.layer = 2
@@ -66,6 +71,7 @@ func _ready() -> void:
 	_build_cam_ui()
 	_build_menu()
 	_build_pause()
+	_bodycam = bool(_cfg.get_value("grafik", "bodycam", true))
 	set_quality(int(_cfg.get_value("grafik", "stufe", 2)))
 	show_menu("")
 
@@ -78,9 +84,19 @@ func _label(parent: Control, size: int, font: Font, color := Color(0.93, 0.96, 0
 	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.75))
 	l.add_theme_constant_override("shadow_offset_x", 1)
 	l.add_theme_constant_override("shadow_offset_y", 2)
+	l.add_theme_color_override("font_outline_color", Color(0.01,0.035,0.04,.8))
+	l.add_theme_constant_override("outline_size", 3)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(l)
 	return l
+
+
+func _plate(parent: Control, color: Color) -> Panel:
+	var panel := Panel.new()
+	panel.add_theme_stylebox_override("panel", _box(color))
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(panel)
+	return panel
 
 
 func _build_cam_ui() -> void:
@@ -88,8 +104,17 @@ func _build_cam_ui() -> void:
 	_cam_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_cam_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.add_child(_cam_ui)
-	_tl = _label(_cam_ui, 18, _mono)
-	_tl.position = Vector2(34, 26)
+	var badge := _plate(_cam_ui, Color(0.035,0.12,0.13,.91))
+	badge.position = Vector2(22,20)
+	badge.size = Vector2(270,132)
+	var line := ColorRect.new()
+	line.color = Color("dcb654")
+	line.position = Vector2(22,20)
+	line.size = Vector2(4,132)
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cam_ui.add_child(line)
+	_tl = _label(_cam_ui, 15, _mono, Color("c3d6c9"))
+	_tl.position = Vector2(36,28)
 	_tr = _label(_cam_ui, 18, _mono)
 	_tr.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	_tr.offset_left = -520
@@ -97,11 +122,8 @@ func _build_cam_ui() -> void:
 	_tr.offset_top = 26
 	_tr.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_cd = _label(_cam_ui, 34, _bold)
-	_cd.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_cd.offset_left = -420
-	_cd.offset_right = 420
-	_cd.offset_top = 22
-	_cd.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_cd.position = Vector2(36,60)
+	_cd.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_list = _label(_cam_ui, 16, _mono)
 	_list.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	_list.offset_left = -520
@@ -122,22 +144,18 @@ func _build_cam_ui() -> void:
 	_bl.offset_top = -92
 	_bl.offset_bottom = -26
 	_bl.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	_cash = _label(_cam_ui, 22, _bold, Color(1.0, 0.86, 0.35))
-	_cash.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_cash.offset_left = -420
-	_cash.offset_right = 420
-	_cash.offset_top = 66
-	_cash.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_cash = _label(_cam_ui, 18, _bold, Color("f5d378"))
+	_cash.position = Vector2(36,103)
 	_qbar = ProgressBar.new()
-	_qbar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_qbar.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	_qbar.max_value = 1.0
 	_qbar.show_percentage = false
 	_qbar.add_theme_stylebox_override("background", _box(Color(0, 0, 0, 0.55)))
 	_qbar.add_theme_stylebox_override("fill", _box(Color(0.35, 0.85, 0.30)))
-	_qbar.offset_left = -150
-	_qbar.offset_right = 150
-	_qbar.offset_top = 98
-	_qbar.offset_bottom = 106
+	_qbar.offset_left = 36
+	_qbar.offset_right = 278
+	_qbar.offset_top = 132
+	_qbar.offset_bottom = 140
 	_cam_ui.add_child(_qbar)
 	_dark = ColorRect.new()
 	_dark.color = Color(0, 0, 0, 0)
@@ -155,35 +173,37 @@ func _build_cam_ui() -> void:
 	_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cam_ui.add_child(_dot)
 	_prompt = _label(_cam_ui, 20, _mono)
-	_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_prompt.offset_left = -420
-	_prompt.offset_right = 420
-	_prompt.offset_top = 64
+	_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_prompt.offset_left = -430
+	_prompt.offset_right = 430
+	_prompt.offset_top = -112
+	_prompt.offset_bottom = -68
+	_prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_bar = ProgressBar.new()
-	_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_bar.offset_left = -110
 	_bar.offset_right = 110
-	_bar.offset_top = 48
-	_bar.offset_bottom = 56
+	_bar.offset_top = -132
+	_bar.offset_bottom = -124
 	_bar.max_value = 1.0
 	_bar.show_percentage = false
 	_bar.add_theme_stylebox_override("background", _box(Color(0, 0, 0, 0.55)))
 	_bar.add_theme_stylebox_override("fill", _box(Color(0.95, 0.78, 0.15)))
 	_cam_ui.add_child(_bar)
 	_toast = _label(_cam_ui, 19, _mono, Color(1.0, 0.86, 0.35))
-	_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_toast.offset_left = -430
-	_toast.offset_right = 430
-	_toast.offset_top = 116
-	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	_toast.offset_left = 24
+	_toast.offset_right = 330
+	_toast.offset_top = 164
+	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 
 func _box(c: Color, margin := 0.0) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = c
-	s.set_corner_radius_all(2)
+	s.set_corner_radius_all(6)
 	s.set_content_margin_all(margin)
 	return s
 
@@ -193,8 +213,8 @@ func _button(text: String, parent: Control, action: Callable, accent := false) -
 	b.text = text
 	b.add_theme_font_override("font", _mono)
 	b.add_theme_font_size_override("font_size", 19)
-	b.add_theme_stylebox_override("normal", _box(Color(0.90, 0.66, 0.06) if accent else Color(0.10, 0.11, 0.12, 0.92), 11))
-	b.add_theme_stylebox_override("hover", _box(Color(1.0, 0.78, 0.16) if accent else Color(0.20, 0.21, 0.23, 0.95), 11))
+	b.add_theme_stylebox_override("normal", _box(Color(0.90, 0.66, 0.06) if accent else Color(0.055, 0.20, 0.22, 0.95), 11))
+	b.add_theme_stylebox_override("hover", _box(Color(1.0, 0.78, 0.16) if accent else Color(0.13, 0.31, 0.31, 0.98), 11))
 	b.add_theme_stylebox_override("pressed", _box(Color(0.7, 0.5, 0.04), 11))
 	b.add_theme_stylebox_override("focus", _box(Color(1, 1, 1, 0.06), 11))
 	for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
@@ -226,15 +246,22 @@ func _build_menu() -> void:
 	_menu.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.add_child(_menu)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
+	v.add_theme_constant_override("separation", 8)
 	v.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
-	v.offset_left = 72
-	v.offset_right = 482
-	v.offset_top = -322
+	v.offset_left = 54
+	v.offset_right = 520
+	v.offset_top = -316
+	var backdrop := _plate(_menu, Color(0.025,0.075,0.085,.94))
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
+	backdrop.offset_left = 20
+	backdrop.offset_right = 554
+	backdrop.offset_top = -340
+	backdrop.offset_bottom = 340
 	_menu.add_child(v)
-	_label(v, 70, _bold, Color(0.98, 0.76, 0.12)).text = "LÄUFT DOCH!"
+	_label(v, 14, _bold, Color("d9b560")).text = "★   KIRMESBETRIEB   /   SEIT IRGENDWANN   ★"
+	_label(v, 56, _bold, Color("ffd574")).text = "LÄUFT DOCH!"
 	var sub := _label(v, 17, _mono, Color(0.80, 0.84, 0.80))
-	sub.text = "Ihr seid die Aushilfen auf der schlimmsten Kirmes\nDeutschlands. Schafft die Quote oder fliegt."
+	sub.text = "Die schlimmste Kirmes Deutschlands.\nSchafft die Quote oder fliegt."
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 8
 	v.add_child(gap)
@@ -260,6 +287,7 @@ func _build_menu() -> void:
 	_srv.text = _cfg.get_value("netz", "server", default_server())
 	_srv.add_theme_font_size_override("font_size", 14)
 	_q = _button("", v, func() -> void: set_quality((_q_idx + 1) % QUALITY.size()))
+	_cam_toggle = _button("Bodycam", v, func() -> void: set_bodycam(not _bodycam))
 	_button("Feierabend", v, func() -> void: get_tree().quit())
 	_msg = _label(v, 17, _mono, Color(1.0, 0.6, 0.4))
 
@@ -274,20 +302,28 @@ func _build_pause() -> void:
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_pause.add_child(dim)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
+	v.add_theme_constant_override("separation", 8)
 	v.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	v.offset_left = -230
 	v.offset_right = 230
-	v.offset_top = -210
+	v.offset_top = -260
+	var plate := _plate(_pause, Color(0.025,0.08,0.09,.98))
+	plate.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	plate.offset_left = -276
+	plate.offset_right = 276
+	plate.offset_top = -284
+	plate.offset_bottom = 284
 	_pause.add_child(v)
 	_label(v, 44, _bold, Color(0.98, 0.76, 0.12)).text = "ZIGARETTENPAUSE"
 	var t := _label(v, 16, _mono)
+	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	t.text = "WASD laufen   Shift rennen   Leertaste springen, loslassen\nE benutzen, packen, abstellen   R zweite Aktion, Tape\nLinksklick werfen, Eimer auskippen\nAm Sitz hängend: A und D zum Nachbarsitz\nF Taschenlampe   V sprechen (Koop)"
 	_button("Weiter", v, toggle_pause, true)
 	_mic = _button("Mikrofon: V halten", v, func() -> void:
 		game.voice.mode = (game.voice.mode + 1) % 3
 		_mic.text = "Mikrofon: %s" % ["V halten", "immer an", "aus"][game.voice.mode])
 	_pause_q = _button("Grafikstufe umschalten", v, func() -> void: set_quality((_q_idx + 1) % QUALITY.size()))
+	_pause_cam = _button("Bodycam", v, func() -> void: set_bodycam(not _bodycam))
 	_button("Vollbild an/aus", v, func() -> void:
 		var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN))
@@ -307,6 +343,23 @@ func set_quality(i: int) -> void:
 		_q.text = "Grafik: %s" % QUALITY[_q_idx][0]
 	if _pause_q:
 		_pause_q.text = "Grafik: %s" % QUALITY[_q_idx][0]
+	set_bodycam(_bodycam)
+
+
+## Optionaler Bildfilter, auf Niedrig immer aus.
+func set_bodycam(enabled: bool) -> void:
+	_bodycam = enabled
+	_post_rect.visible = enabled and _q_idx > 0
+	_post.set_shader_parameter("strength", 0.16)
+	_cfg.set_value("grafik", "bodycam", enabled)
+	_cfg.save("user://einstellungen.cfg")
+	var title := "Bodycam: dezent" if enabled else "Bodycam: aus"
+	if enabled and _q_idx == 0:
+		title = "Bodycam: aus (Niedrig)"
+	if _cam_toggle:
+		_cam_toggle.text = title
+	if _pause_cam:
+		_pause_cam.text = title
 
 
 ## Adresse des Vermittlers, die beim Bauen hinterlegt wurde
@@ -331,7 +384,7 @@ func show_menu(msg: String) -> void:
 	_cam_ui.visible = false
 	_pause.visible = false
 	_clear_result()
-	_post.set_shader_parameter("strength", 0.55)
+	_post.set_shader_parameter("strength", 0.10)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	menu_message(msg)
 
@@ -340,7 +393,7 @@ func show_game() -> void:
 	_menu.visible = false
 	_cam_ui.visible = true
 	_clear_result()
-	_post.set_shader_parameter("strength", 1.0)
+	_post.set_shader_parameter("strength", 0.16)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if game.me():
 		game.me().controls = true
@@ -381,7 +434,10 @@ func show_result(head: String, lines: Array, total: int, good: bool, day: int) -
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_result.add_child(dim)
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", _box(Color(0.90, 0.87, 0.78), 34))
+	var paper := _box(Color("f0dfb8"), 30)
+	paper.border_color = Color("b18c49")
+	paper.set_border_width_all(3)
+	p.add_theme_stylebox_override("panel", paper)
 	p.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	p.offset_left = -330
 	p.offset_right = 330
@@ -392,7 +448,7 @@ func show_result(head: String, lines: Array, total: int, good: bool, day: int) -
 	p.add_child(v)
 	var ink := Color(0.10, 0.10, 0.13)
 	var s := _paper(v, 15, _mono, ink)
-	s.text = "ABRECHNUNG  ·  KIRMES  ·  TAG %d" % day
+	s.text = "★   TAGESKASSE   ·   KIRMES   ·   TAG %d" % day
 	var h := _paper(v, 34, _bold, Color(0.08, 0.42, 0.16) if good else Color(0.70, 0.08, 0.06))
 	h.text = head
 	h.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -408,6 +464,7 @@ func show_result(head: String, lines: Array, total: int, good: bool, day: int) -
 func _paper(parent: Control, size: int, font: Font, color: Color) -> Label:
 	var l := _label(parent, size, font, color)
 	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+	l.add_theme_constant_override("outline_size",0)
 	return l
 
 
@@ -441,7 +498,7 @@ func toast(t: String) -> void:
 
 
 func glitch(a: float) -> void:
-	_glitch = maxf(_glitch, a)
+	_glitch = maxf(_glitch, a * .35)
 
 
 func _process(delta: float) -> void:
@@ -453,12 +510,12 @@ func _process(delta: float) -> void:
 		return
 	_blink += delta
 	var p = game.me()
-	_tl.text = "%s REC   BODYCAM %02d\n%s" % ["●" if fmod(_blink, 1.2) < 0.7 else " ", game.names.keys().find(p.id) + 1, game.names[p.id].to_upper()]
+	_tl.text = "TAG %d   ·   %s" % [game.day, str(game.names[p.id]).to_upper().left(16)]
 	_tr.text = "TAG %d%s" % [game.day, "\nRAUM  " + game.room if game.room != "" else ""]
 	var t: float = game.time_left
 	_cd.text = "%d:%02d" % [int(t) / 60, int(t) % 60]
 	_cd.add_theme_color_override("font_color", Color(1.0, 0.3, 0.2) if t < 60.0 and fmod(_blink, 1.0) < 0.6 else Color(0.93, 0.96, 0.93))
-	_cash.text = "KASSE %s  /  QUOTE %s" % [euro(game.money), euro(game.quota)]
+	_cash.text = "%s / %s" % [euro(game.money), euro(game.quota)]
 	_qbar.value = clampf(float(game.money) / game.quota, 0.0, 1.0)
 	_list.text = "" if game.lying == 0 else "%d BEWUSSTLOSE SICHTBAR\nweniger Gäste, je %d € Strafe" % [game.lying, game.KO_FINE]
 	_bl.text = "Panzertape: %d%s" % [game.tape, "\nEimer: voll" if game.held(p.id) == game.props[0].code() and game.bucket_full else ""]

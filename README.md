@@ -4,7 +4,7 @@ Ihr seid die Aushilfen auf der schlimmsten Kirmes Deutschlands. Schafft die Quot
 
 Chaotisches Koop-Spiel aus der Ego-Perspektive, gebaut mit Godot 4.8 und Blender. **Testversion.**
 
-![Notaus ohne Bügel](bilder/3-notaus-ohne-buegel.jpg)
+![Neuer Platz mit Drehwurm und Riesenrad](bilder/platz.png)
 
 ## Worum geht's
 
@@ -16,8 +16,10 @@ Chaotisches Koop-Spiel aus der Ego-Perspektive, gebaut mit Godot 4.8 und Blender
 
 | | |
 |---|---|
-| ![Fahrt](bilder/2-fahrt.jpg) | ![Am Sitz hängen](bilder/7-am-sitz-haengen.jpg) |
-| ![Motor überhitzt](bilder/8-motor-ueberhitzt.jpg) | ![Werkzeugbude](bilder/11-werkzeugbude.jpg) |
+| ![Achterbahn](bilder/achterbahn.png) | ![Acht Gasttypen](bilder/gaeste.png) |
+| ![Steuerpult](bilder/pult.png) | ![Werkzeugbude](bilder/werkzeugbude.png) |
+
+Echte Aufnahmen aus den Grafik-Etappen 3–5. Das danach überarbeitete HUD und die dezente Bodycam sind darin noch nicht enthalten.
 
 ## Steuerung
 
@@ -33,7 +35,9 @@ Chaotisches Koop-Spiel aus der Ego-Perspektive, gebaut mit Godot 4.8 und Blender
 ## Starten
 
 1. [Godot 4.8](https://godotengine.org) öffnen, `project.godot` importieren.
-2. F5 drücken.
+2. F5 drücken. Forward+ ist der Standard. Im Hauptmenü oder der Pause Grafikstufe und Bodycam wählen.
+
+Die Stufe **Hoch** entspricht dem angestrebten Look der Fotoprobe. **Niedrig** schaltet Volumennebel, Spiegelrendering, Bodycam und den Großteil der Schatten ab.
 
 EXE bauen: `godot --headless --path . --export-release Windows build/LaeuftDoch.exe` (Export-Vorlagen nötig, Ordner `build` vorher anlegen).
 
@@ -45,6 +49,10 @@ EXE bauen: `godot --headless --path . --export-release Windows build/LaeuftDoch.
 ## Testen
 
 `godot --headless --path . -- selftest` spielt die Mechanik automatisch durch.
+Zusätzliche Grafikprüfungen: `oma-test`, `grafiktest`, `werkstatttest`, `parktest`, `uitest`.
+Für eigene Kontrollbilder: `godot --path . -- shots=../spielbilder`.
+Für Rendering-Zähler: `-- grafik-bilder=../grafikmessung` oder `-- park-bilder=../parkmessung`.
+LAN-Koop: `-- nethost` und `-- netjoin` in zwei Instanzen. Teststand und Grenzen in `FORTSCHRITT.md`.
 
 ## Aufbau
 
@@ -52,4 +60,5 @@ EXE bauen: `godot --headless --path . --export-release Windows build/LaeuftDoch.
 - `scripts/carousel.gd` Karussell, Motor, Pult
 - `scripts/actor.gd`, `ragdoll.gd`, `figure.gd` Gäste und Ragdolls
 - `scripts/player.gd`, `hud.gd` Spieler und Anzeige
+- `tools/stiltest/`, `tools/figuren/`, `tools/kirmes/` reproduzierbare Blender-Modellquellen
 - `tools/toene.py` erzeugt einen Teil der Töne (läuft mit Blenders Python)
