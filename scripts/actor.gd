@@ -150,8 +150,8 @@ func face(p: Vector3, delta: float) -> void:
 func rag_tick(delta: float) -> void:
 	t += delta
 	var p := doll.torso.global_position
-	if p.y < -1.0 or absf(p.x + 23.0) > 62.0 or absf(p.z) > 30.0:
-		var q := Vector3(clampf(p.x, -80.0, 34.0), 1.0, clampf(p.z, -25.0, 25.5))
+	if not game.world.within_park(p):
+		var q: Vector3 = game.world.safe_ground(p,1.0)
 		for b in doll.bodies.values():
 			b.global_position += q - p
 			b.linear_velocity = Vector3.ZERO
@@ -164,7 +164,7 @@ func rag_tick(delta: float) -> void:
 			doll.struggle()
 		return
 	var v := doll.torso.linear_velocity.length()
-	if hard and t > 0.35 and (v < 3.0 or p.y < 0.55):
+	if hard and t > 0.35 and (v < 3.0 or p.y < game.world.ground_height(p.x,p.z)+.55):
 		hard = false
 		ko = true
 		game.on_knocked(self)
@@ -177,7 +177,7 @@ func stand_up(st: int) -> void:
 	var y := doll.yaw()
 	ko = false
 	grumpy = false
-	home(Vector3(p.x, 0.05, p.z), y, st)
+	home(game.world.safe_ground(p), y, st)
 	t = 0.0
 
 

@@ -126,8 +126,8 @@ func _physics_process(delta: float) -> void:
 	elif game.is_server():
 		if freeze:
 			release(Vector3.ZERO)
-		if global_position.y < -1.0 or absf(global_position.x + 23.0) > 62.0 or absf(global_position.z) > 30.0:
-			global_position = Vector3(clampf(global_position.x, -80.0, 34.0), 1.0, clampf(global_position.z, -25.0, 25.5))
+		if not game.world.within_park(global_position):
+			global_position = game.world.safe_ground(global_position,1.0)
 			linear_velocity = Vector3.ZERO
 	else:
 		var k := minf(1.0, delta * 12.0)

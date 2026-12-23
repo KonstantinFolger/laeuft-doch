@@ -205,7 +205,7 @@ func _build_wheel() -> void:
 		var g: Node3D = world.style_model(GONDEL_STIL)
 		add_child(g)
 		_gonds.append(g)
-	var s := _sign(Vector3(-66.6, 0, -13.6), 0.0, "RIESENRAD\nDEMNÄCHST", 0.2)
+	var s := _sign(Vector3(66.4, -2, 8.4), 0.0, "RIESENRAD\nDEMNÄCHST", 0.2)
 	s.rotation.y = 0.5
 
 

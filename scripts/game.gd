@@ -15,7 +15,7 @@ const Dev := preload("res://scripts/dev.gd")
 
 enum Phase { MENU, WORK, RESULT }
 
-const VERSION := "laeuft-doch-1"
+const VERSION := "laeuft-doch-2" # Neue Map: alte Clients haben andere Kollisionskoordinaten.
 const PORT := 24817
 const SPAWNS: Array[Vector3] = [Vector3(-52.0, 0.1, 1.6), Vector3(-53.3, 0.1, 2.2), Vector3(-50.7, 0.1, 2.2), Vector3(-52.0, 0.1, 3.2)]
 const GUESTS := 26
@@ -657,7 +657,7 @@ func _shake_off(i: int, vel: Vector3) -> void:
 
 func puke(i: int) -> void:
 	var p := car.seat_pos(i)
-	effect("puke", Vector3(p.x, 0.0, p.z))
+	effect("puke", world.safe_ground(p,0.0))
 
 
 func on_knocked(a: Actor) -> void:
@@ -992,7 +992,7 @@ func req_buy(item: String) -> void:
 	else:
 		up[item] = true
 	if item == "barrow":
-		props[1].appear(Transform3D(Basis.IDENTITY, Vector3(-41.0, 0.6, 18.6)))
+		props[1].appear(Transform3D(Basis.IDENTITY, Vector3(7.0, 0.6, -39.4)))
 	effect("coin", players[id].global_position + Vector3.UP)
 	push()
 	shout("%s hat %s gekauft (−%d €)." % [names[id], SHOP[item]["name"], cost])
@@ -1332,7 +1332,7 @@ func _puddle(pos: Vector3) -> void:
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	n.material_override = m
 	add_child(n)
-	n.global_position = Vector3(pos.x, 0.012, pos.z)
+	n.global_position = world.safe_ground(pos,.012)
 	n.scale = Vector3(randf_range(0.8, 1.3), 1, randf_range(0.8, 1.3))
 	_puddles.append({"node": n, "t": 60.0})
 

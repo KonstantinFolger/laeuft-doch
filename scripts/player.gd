@@ -194,7 +194,7 @@ func _stand_up() -> void:
 	var y := doll.yaw()
 	if game.holders(id).size() > 0 or game.cargo == id:
 		game.ask("req_free", [])
-	place(Vector3(clampf(p.x, -81.0, 35.0), maxf(p.y - 0.9, 0.05), clampf(p.z, -25.0, 26.0)), y)
+	place(game.world.safe_ground(p, maxf(.05,p.y-.9-game.world.ground_height(p.x,p.z))), y)
 
 
 func _rag_tick(delta: float) -> void:
@@ -592,7 +592,7 @@ func _camera(delta: float) -> void:
 	if sh > 0.001:
 		b = b * Basis(Vector3.FORWARD, randf_range(-0.07, 0.07) * sh) * Basis(Vector3.RIGHT, randf_range(-0.05, 0.05) * sh)
 		pos += Vector3(randf_range(-0.06, 0.06), randf_range(-0.06, 0.06), randf_range(-0.06, 0.06)) * sh
-	pos.y = maxf(pos.y, 0.12)
+	pos.y = maxf(pos.y, game.world.ground_height(pos.x,pos.z)+.12)
 	cam.global_transform = Transform3D(b, pos)
 	_lamp.visible = lamp_on
 	_wrench.visible = (state == WALK and game.held(id) == 0) or state == HANG

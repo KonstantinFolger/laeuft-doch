@@ -1,6 +1,7 @@
 extends Node3D
 ## Rummelplatz: laedt die Blender-Modelle, Materialien, Lampen, Kollision und Schrauben.
 
+const Gelaende := preload("res://scripts/gelande.gd")
 const Track := preload("res://scripts/track.gd")
 const LAYER_STATIC := 1
 const LAYER_DYNAMIC := 2
@@ -9,6 +10,7 @@ const FICHTE := preload("res://assets/models/kirmes/fichte.glb")
 const BOLT_NEU := preload("res://assets/models/kirmes/bolt_neu.glb")
 const TORFLUEGEL := preload("res://assets/models/kirmes/torfluegel.glb")
 
+var gelaende: Node3D
 var data: Dictionary
 var track: Track
 var env: Environment
@@ -57,6 +59,7 @@ func _ready() -> void:
 	_static_models()
 	_lights()
 	_collision()
+	_map_details()
 	_signs()
 	_bolts()
 	_gate()
@@ -181,11 +184,15 @@ func _static_models() -> void:
 	# Spielmaßen von park.json. Kein altes zusammengefasstes Parkmesh darunter.
 	add_child(style_model(PARK_NEU,false))
 	var r: Array = data["ground"]
+	gelaende = Gelaende.new()
+	add_child(gelaende)
+	gelaende.build()
+	# Den originalen Spiegel-Fix unverändert am ebenen Hauptplatz verwenden.
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(r[1]-r[0],r[3]-r[2])
+	plane.size = Vector2(53,50)
 	var floor := MeshInstance3D.new()
 	floor.mesh = plane
-	floor.position = Vector3((r[0]+r[1])*.5,0,(r[2]+r[3])*.5)
+	floor.position = Vector3(-51.5,.009,1.0)
 	floor.layers = 16
 	floor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ground_mat = ShaderMaterial.new()
@@ -198,7 +205,7 @@ func _static_models() -> void:
 	far_plane.size = Vector2(640,640)
 	var fern := MeshInstance3D.new()
 	fern.mesh = far_plane
-	fern.position = Vector3(-23,-.035,0)
+	fern.position = Vector3(7,-4.2,-34)
 	fern.layers = 16
 	var dunkel := StandardMaterial3D.new()
 	dunkel.albedo_color = Color("17282b")
@@ -235,7 +242,7 @@ func _build_forest(r: Array) -> void:
 		var h := rng.randf_range(4.0,9.5) + layer
 		var width := h*rng.randf_range(.27,.40)
 		var b := Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(width,h,width))
-		multi.set_instance_transform(i,Transform3D(b,Vector3(x,-.025,z)))
+		multi.set_instance_transform(i,Transform3D(b,Vector3(x,ground_height(x,z)-.025,z)))
 	var wald := MultiMeshInstance3D.new()
 	wald.multimesh = multi
 	wald.layers = LAYER_STATIC
@@ -360,7 +367,12 @@ func _collision() -> void:
 	var body := StaticBody3D.new()
 	add_child(body)
 	_solid = body
-	_shape(body, WorldBoundaryShape3D.new(), Transform3D.IDENTITY)
+	var shape: ConcavePolygonShape3D = gelaende.ground_mesh.create_trimesh_shape()
+	shape.backface_collision = true
+	_shape(body, shape, Transform3D.IDENTITY)
+	var safety := WorldBoundaryShape3D.new()
+	safety.plane = Plane(Vector3.UP,-8.0)
+	_shape(body, safety, Transform3D.IDENTITY)
 	for c in data["colliders"]:
 		match c["t"]:
 			"box":
@@ -386,7 +398,7 @@ func _collision() -> void:
 	# nur dort, wo die Schiene zu niedrig zum Durchlaufen ist
 	for i in range(0, track.n, 2):
 		var q := track.p[i]
-		if q.y < 2.45:
+		if q.y - ground_height(q.x,q.z) < 2.45:
 			var f := track.frame(i * track.step)
 			var b := BoxShape3D.new()
 			b.size = Vector3(track.step * 2.0 + 0.05, 0.55, 1.1)
@@ -394,6 +406,59 @@ func _collision() -> void:
 
 
 # ------------------------------------------------------------------ Schilder, Pult, Schrauben
+func _map_details() -> void:
+	for h in Gelaende.HAZARDS:
+		var p: Vector2 = h[0]
+		var at := safe_ground(Vector3(p.x+3.4,0,p.y),0)
+		var post := style_model(preload("res://assets/models/kirmes/rad_schild.glb"),false)
+		add_child(post)
+		post.position = at
+		post.rotation.y = .45
+		var text := label(h[1],.15,Color("ffe0a6"),post)
+		text.position = Vector3(0,1.51,.165)
+	# Holzplanken an der schmalen Brücke. Untergrund trägt exakt zur Fahrbahnoberkante.
+	for j in 17:
+		var x := -29.0+j*.65
+		var z := -63.0 + (x+24.0)*.10
+		var at := safe_ground(Vector3(x,0,z),.075)
+		var plank := BoxMesh.new()
+		plank.size = Vector3(.61,.10,4.0)
+		var mi := MeshInstance3D.new()
+		mi.mesh = plank
+		mi.position = at
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color("71533e") if j%2==0 else Color("8c684e")
+		m.roughness = .92
+		mi.material_override = m
+		add_child(mi)
+		if j%4==0:
+			for side in [-1,1]:
+				var foot := at + Vector3(0,.52,side*2.15)
+				var rail := BoxMesh.new()
+				rail.size = Vector3(.13,1.0,.13)
+				var holder := MeshInstance3D.new()
+				holder.mesh = rail
+				holder.material_override = m
+				holder.position = foot
+				add_child(holder)
+				solid_box(foot,rail.size)
+	# Holzklötze am Rand des Wurzelwegs: gut sichtbar und echte Kollisionskörper.
+	for j in 5:
+		var at := safe_ground(Vector3(-5.0+j*.85,0,-49.0-j*.7),.12)
+		var size := Vector3(.85,.24,.31)
+		var mi := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = size
+		mi.mesh = mesh
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color("6b4c37")
+		mat.roughness = .95
+		mi.material_override = mat
+		add_child(mi)
+		mi.position = at
+		solid_box(at,size)
+
+
 func label(text: String, size: float, color: Color, parent: Node3D = self) -> Label3D:
 	var l := Label3D.new()
 	l.text = text
@@ -637,7 +702,7 @@ func _rain() -> void:
 func under_roof(p: Vector3) -> bool:
 	if haunt_rect.has_point(Vector2(p.x, p.z)):
 		return true
-	return p.y < 4.6 and absf(p.x) < 8.6 and p.z > 9.0 and p.z < 16.2
+	return p.y < 16.6 and absf(p.x-54.0) < 8.6 and p.z > -56.0 and p.z < -48.8
 
 
 func _delta_rain(delta: float) -> float:
@@ -711,3 +776,22 @@ func solid_box(centre: Vector3, size: Vector3) -> void:
 	var b := BoxShape3D.new()
 	b.size = size
 	_shape(_solid, b, Transform3D(Basis.IDENTITY, centre))
+
+
+## Gemeinsame Höhen/Bereichsprüfung für Gäste, Spieler, Gegenstände und Fahrzeuge.
+func ground_height(x: float,z: float) -> float:
+	return Gelaende.height_at(x,z)
+
+
+func within_park(p: Vector3) -> bool:
+	return Gelaende.BOUNDS.grow(2.0).has_point(Vector2(p.x,p.z)) and p.y > ground_height(p.x,p.z)-4.5
+
+
+func safe_ground(p: Vector3,lift := .05) -> Vector3:
+	var x := clampf(p.x,Gelaende.BOUNDS.position.x+1.5,Gelaende.BOUNDS.end.x-1.5)
+	var z := clampf(p.z,Gelaende.BOUNDS.position.y+1.5,Gelaende.BOUNDS.end.y-1.5)
+	return Vector3(x,ground_height(x,z)+lift,z)
+
+
+func terrain_surface(p: Vector3) -> String:
+	return Gelaende.surface_at(p)

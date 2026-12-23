@@ -10,6 +10,7 @@ extends Node
 ##   werkstatt-bilder=<Ordner>  neuer Arbeitsplatz in echten Spielszenen
 ##   fig-bilder=<Ordner>  acht Gäste und vier Aushilfen in der echten Welt
 ##   uitest             HUD-Geometrie, Bodycam-Schalter und Abrechnung
+##   maptest            Gelände, Wege, Höhen, Kollisionen und Neuplatzierung
 ##   parktest           neue Welt, Schienenpfad, Tor und Riesenrad
 ##   park-bilder=<Ordner>  neue Budengasse und Fahrgeschäfte
 ##   autoplay         ein Bot spielt Tag 1 bis 3, zur Einschaetzung der Quoten
@@ -56,6 +57,8 @@ func _ready() -> void:
 			await _fig_shots(a.trim_prefix("fig-bilder="))
 		elif a == "parktest":
 			await _parktest()
+		elif a == "maptest":
+			await _maptest()
 		elif a == "uitest":
 			await _uitest()
 		elif a.begins_with("park-bilder="):
@@ -317,7 +320,7 @@ func _grafiktest() -> void:
 	await wait(.2)
 	check("Tape sichtbar", c._tapes[0].visible)
 	check("Fehlender Sitz hat gerissene Ketten", not c.swings[2].visible and c._gerissen[2].visible)
-	check("Spiel-Spiegel: eigene Figur enthalten, Hand und Boden nicht", game.world.refl_cam.cull_mask & 8 != 0 and game.world.refl_cam.cull_mask & 4 == 0 and game.world.refl_cam.cull_mask & 16 == 0)
+	check("Spiel-Spiegel: eigene Figur enthalten, Hand und Boden nicht", game.world.refl_cam.cull_mask & 8 != 0 and game.world.refl_cam.cull_mask & 4 == 0 and (game.world.refl_cam.cull_mask & 16) == 0)
 	for j in 3:
 		c.seat[j] = Carousel.OK
 	finished += 1
@@ -424,7 +427,7 @@ func _werkstatt_shots(dir: String) -> void:
 	_view(Carousel.DIXI[1]+Vector3(3.2,.05,1.4),Carousel.DIXI[1]+Vector3(0,1.2,0))
 	await wait(.3)
 	await _snap(dir,"g11_dixis")
-	_view(Vector3(-41,.05,17.4),Vector3(-41,1.5,20.8))
+	_view(Vector3(7,.05,-40.6),Vector3(7,1.5,-37.2))
 	await wait(.4)
 	await _snap(dir,"g12_werkzeugbude")
 	game.ask("req_grab",[game.props[0].code()])
@@ -506,6 +509,27 @@ func _uitest() -> void:
 	hud.show_result("TAG GESCHAFFT",[["Fahrgeld",400],["Abzüge",-50]],350,true,1)
 	await wait(.3)
 	check("Tageskasse sichtbar",hud._result != null and hud._result.visible)
+	finished += 1
+
+
+func _maptest() -> void:
+	game.quiet = true
+	game.start_solo("Geländetest")
+	await wait(.6)
+	var world = game.world
+	check("Drehwurm und Hauptplatz unverändert", world.v3(world.data["carousel"]) == Vector3(-52,6.5,-10) and absf(world.ground_height(-52,-10))<.01)
+	check("Hügel +12 m, Wald +2 m, Senke -2 m",absf(world.ground_height(54,-65)-12)<.05 and absf(world.ground_height(-55,-72)-2)<.05 and absf(world.ground_height(63,4)+2)<.05)
+	check("Fünf befahrbare Verbindungen",world.gelaende.routes.size()==5 and world.gelaende.road_points.size()>200)
+	check("Riesenrad verlegt",game.car._wheel.position.is_equal_approx(Vector3(63,8.5,4)))
+	check("Schienenpfad angehoben",world.track.p[0].y>12)
+	for p in [Vector2(-54,-5),Vector2(42,-67),Vector2(-39,-70),Vector2(62,6),Vector2(8,-30),Vector2(-21,-43)]:
+		var y: float = world.ground_height(p.x,p.y)
+		var query := PhysicsRayQueryParameters3D.create(Vector3(p.x,y+.6,p.y),Vector3(p.x,y-.65,p.y),1)
+		var hit: Dictionary = game.me().get_world_3d().direct_space_state.intersect_ray(query)
+		check("Bodenkollision bei %s" % p,not hit.is_empty() and absf(hit.get("position",Vector3.INF).y-y)<.12)
+	var pos := Vector3(63,-2.0,12)
+	check("Tiefland und neue Außenbereiche erreichbar",world.within_park(pos) and world.safe_ground(pos).y<-.5)
+	check("Spiegelungsschicht bleibt separat",(world.refl_cam.cull_mask & 16) == 0)
 	finished += 1
 
 
@@ -914,7 +938,7 @@ func _shots(dir: String) -> void:
 	_view(Carousel.DIXI[1] + Vector3(4.2, 0.05, 1.5), Carousel.DIXI[1] + Vector3(0, 1.2, 0))
 	await wait(0.4)
 	await _snap(dir, "n11_dixi")
-	_view(Vector3(-41, 0.05, 17.6), Vector3(-41, 1.5, 21))
+	_view(Vector3(7,0.05,-40.6),Vector3(7,1.5,-37.2))
 	await wait(0.4)
 	await _snap(dir, "n12_bude")
 	for bild in [

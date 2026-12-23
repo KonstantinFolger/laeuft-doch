@@ -11,7 +11,9 @@ import werkstatt as w
 from werkstatt import FARBEN,box,ball,beam,rod,loft,lathe,disk,hoop,curve,tube,badge,star,add,finish,local,ry,rz,rx
 from festschmuck import kette
 from bude import rolle
-D=json.loads((ROOT/'assets/park.json').read_text()); C=D['colliders']; rng=random.Random(920)
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from map2 import BASE, transform, off, COASTER, HAUNT, WHEEL, BOOTH_OFFSETS
+D=BASE; C=D['colliders']; rng=random.Random(920)
 FARBEN.update({'Fichtenholz':('574a3b',.84,0),'GlasDunkel':('20495a',.19,.25),'AsphaltGrau':('313941',.94,0),'Kohle':('242735',.78,0),'Wurst':('c76837',.55,0),'Zucker':('f4a8cc',.94,0),'ZuckerBlau':('98dbe8',.94,0),'Mandel':('af6837',.65,0),'Waffel':('da9c52',.67,0),'Wein':('85353f',.36,0)})
 def v(p): return Vector((p[0],-p[2],p[1]))
 def size(p): return (p[0],p[2],p[1])
@@ -73,19 +75,19 @@ def coaster():
 
 def lamps():
     for j,item in enumerate(D['lamps']):
-        c=C[28+j];p=v(c['c']);base=Vector((p.x,p.y,0));head=v(item['pos'])
-        disk('Guss',base+Vector((0,0,.08)),.25,.16,.02,18)
-        lathe('Emaille',[(0,.13),(.36,.14),(1.,.112),(5.09,.088),(5.5,.08)],18) if False else rod('Emaille',base+Vector((0,0,.13)),base+Vector((0,0,5.51)),.12,18,.018)
-        for z in (.23,.43,4.95): hoop('Messing',base+Vector((0,0,z)),.134,.134,.02,20)
-        curve('Emaille',[base+Vector((0,0,5.20)),base+Vector((0,0,5.47)),head+Vector((0,0,.10))],.075,10)
-        box('Benzin',head+Vector((0,0,.09)),(.48,.33,.15),.065,seg=3)
-        box('Guss',head+Vector((0,0,.008)),(.395,.26,.06),.032)
-        box('Gummi' if item['dead'] else 'Licht_Milch',head+Vector((0,0,-.035)),(.31,.20,.035),.025)
-    # Nicht durch die Fahrgeschäfte spannen; zwischen äußeren Leuchten/über Buden.
-    pairs=[(6,7),(8,7),(9,7),(0,1),(3,4),(1,2)]
-    for a,b in pairs:
-        pa=v(D['lamps'][a]['pos'])+Vector((0,0,.13));pb=v(D['lamps'][b]['pos'])+Vector((0,0,.13))
-        kette(pa,pb,.55,max(8,int((pa-pb).length*2)),True,.67)
+        with local(v(off(j+28))):
+            c=C[28+j];p=v(c['c']);base=Vector((p.x,p.y,0));head=v(item['pos'])
+            disk('Guss',base+Vector((0,0,.08)),.25,.16,.02,18)
+            rod('Emaille',base+Vector((0,0,.13)),base+Vector((0,0,5.51)),.12,18,.018)
+            for z in (.23,.43,4.95): hoop('Messing',base+Vector((0,0,z)),.134,.134,.02,20)
+            curve('Emaille',[base+Vector((0,0,5.20)),base+Vector((0,0,5.47)),head+Vector((0,0,.10))],.075,10)
+            box('Benzin',head+Vector((0,0,.09)),(.48,.33,.15),.065,seg=3)
+            box('Guss',head+Vector((0,0,.008)),(.395,.26,.06),.032)
+            box('Gummi' if item['dead'] else 'Licht_Milch',head+Vector((0,0,-.035)),(.31,.20,.035),.025,seg=3)
+    # Lichterkette nur zwischen den bestehenden Hauptplatzleuchten.
+    pa=v(D['lamps'][0]['pos'])+v(off(28))+Vector((0,0,.13))
+    pb=v(D['lamps'][1]['pos'])+v(off(29))+Vector((0,0,.13))
+    kette(pa,pb,.55,max(8,int((pa-pb).length*2)),True,.67)
 
 def booth(index,name,body,trim):
     c=C[index];width,depth,h=size(c['s']);p=v(c['c']);p.z=0
@@ -151,7 +153,8 @@ def booth(index,name,body,trim):
 def booths():
     names=[('KASSE','Emaille','Sahne'),('BRATWURST','Himbeere','Sahne'),('LOSBUDE','Bonbon','Safran'),('WERKZEUG','Benzin','Messing'),('GLÜHWEIN','Kirsch','Safran'),('ZUCKERWATTE','Himbeere','Sahne'),('MANDELN','Emaille','Safran'),('CREPES','Safran','Sahne'),('SCHIESSBUDE','Benzin','Himbeere')]
     for j,(name,body,trim) in enumerate(names):
-        if name!='WERKZEUG': booth(39+j,name,body,trim)
+        if name!='WERKZEUG':
+            with local(v(BOOTH_OFFSETS[j])): booth(39+j,name,body,trim)
 
 def fence():
     for j in (48,50,51,52,53):
@@ -178,23 +181,26 @@ def fence():
 
 def props():
     for j in range(54,60):
-        c=C[j];p=v(c['c']);disk('Benzin',p,.29,.88,.04,24);hoop('Chrom',p+Vector((0,0,.37)),.28,.28,.022,24)
-        disk('Guss',p+Vector((0,0,.43)),.28,.04,.016,24)
+        with local(v(off(j))):
+            c=C[j];p=v(c['c']);disk('Benzin',p,.29,.88,.04,24);hoop('Chrom',p+Vector((0,0,.37)),.28,.28,.022,24)
+            disk('Guss',p+Vector((0,0,.43)),.28,.04,.016,24)
     for j in (60,61,62,63,64,92):
-        c=C[j];bx(c,'Latte_Nuss',.042);p=v(c['c']);sx,sy,sz=size(c['s'])
-        with local(p,rz(c.get('yaw',0))):
-            for x in (-sx*.35,sx*.35): box('Guss',(x,-sy*.50-.007,0),(.07,.024,sz*.92),.012)
-            box('Sahne',(0,-sy*.50-.012,sz*.18),(sx*.45,.022,sz*.20),.009)
+        with local(v(off(j))):
+            c=C[j];bx(c,'Latte_Nuss',.042);p=v(c['c']);sx,sy,sz=size(c['s'])
+            with local(p,rz(c.get('yaw',0))):
+                for x in (-sx*.35,sx*.35): box('Guss',(x,-sy*.50-.007,0),(.07,.024,sz*.92),.012)
+                box('Sahne',(0,-sy*.50-.012,sz*.18),(sx*.45,.022,sz*.20),.009)
     for j in (65,66,67):
-        c=C[j];p=v(c['c']);sx,sy,sz=size(c['s'])
-        with local(p,rz(c['yaw'])):
-            for s in (-1,1):box('Emaille',(s*.68,0,-.07),(.14,.46,.34),.028)
-            for i in range(4):box('Brett',(0,-.20+i*.13,.19),(1.8,.12,.075),.015)
-    # Kleine Schilder und Stellpulte behalten ihre kollidierenden Maße.
+        with local(v(off(j))):
+            c=C[j];p=v(c['c']);sx,sy,sz=size(c['s'])
+            with local(p,rz(c['yaw'])):
+                for s in (-1,1):box('Emaille',(s*.68,0,-.07),(.14,.46,.34),.028)
+                for i in range(4):box('Brett',(0,-.20+i*.13,.19),(1.8,.12,.075),.015)
     for j in (89,90,91):
-        c=C[j];p=v(c['c']);sx,sy,sz=size(c['s'])
-        box('Emaille',p,(sx,sy,sz),.05,seg=3)
-        box('Sahne',p+Vector((0,-sy/2-.016,sz*.26)),(sx*.81,.026,sz*.24),.029)
+        with local(v(off(j))):
+            c=C[j];p=v(c['c']);sx,sy,sz=size(c['s'])
+            box('Emaille',p,(sx,sy,sz),.05,seg=3)
+            box('Sahne',p+Vector((0,-sy/2-.016,sz*.26)),(sx*.81,.026,sz*.24),.029)
 
 def haunt():
     for j in range(68,78):
@@ -220,7 +226,7 @@ def vehicles():
     # Wohnwagen (94) und Betreiber-Auto (93), exakt an den vorhandenen Boxen.
     for j,mat in ((94,'Sahne'),(93,'Emaille')):
         c=C[j];p=v(c['c']);sx,sy,sz=size(c['s']);p.z=0
-        with local(p):
+        with local(p+v(off(j))):
             box('Guss',(0,0,.30),(sx*.91,sy*.90,.30),.075)
             box(mat,(0,0,sz*.55),(sx*.96,sy*.94,sz*.82),.25,seg=3)
             box('Himbeere' if j==94 else 'Messing',(0,0,.69),(sx*.96+.015,sy*.94+.015,.16),.05)
@@ -244,7 +250,14 @@ def wheel_supports():
         for z in (.24,1.2,2.38): hoop('Messing',(p.x,p.y,z),.24,.24,.025,24)
 
 def park():
-    coaster();lamps();booths();fence();props();haunt();vehicles();wheel_supports();finish('park_neu')
+    global D,C
+    with local(v(COASTER)): coaster()
+    lamps();booths();props()
+    with local(v(HAUNT)): haunt()
+    vehicles()
+    with local(v(WHEEL)): wheel_supports()
+    D=transform();C=D['colliders'];fence();D=BASE;C=D['colliders']
+    finish('park_neu')
 
 def rad():
     for side in (-1,1):
@@ -329,4 +342,6 @@ def rad_schild():
     finish('rad_schild')
 
 if __name__=='__main__':
-    w.start();park();rad();gondel();wagen();bolt();tor();fichte();rad_schild()
+    w.start();park()
+    if '-- alles' in sys.argv:
+        rad();gondel();wagen();bolt();tor();fichte();rad_schild()
