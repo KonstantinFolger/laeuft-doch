@@ -113,8 +113,12 @@ func unpack(a: PackedFloat32Array, o: int) -> void:
 func _physics_process(delta: float) -> void:
 	if game == null or not active:
 		return
+	var cart = game.cart_for_cargo(code())
 	var h: Array = game.holders(code())
-	if h.size() > 0:
+	if cart:
+		freeze=true
+		global_transform=Transform3D(Basis(Vector3.UP,cart.heading),cart.load_pos())
+	elif h.size() > 0:
 		freeze = true
 		var p = game.players.get(h[0])
 		if p:

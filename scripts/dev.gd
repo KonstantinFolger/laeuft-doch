@@ -10,6 +10,8 @@ extends Node
 ##   werkstatt-bilder=<Ordner>  neuer Arbeitsplatz in echten Spielszenen
 ##   fig-bilder=<Ordner>  acht Gäste und vier Aushilfen in der echten Welt
 ##   uitest             HUD-Geometrie, Bodycam-Schalter und Abrechnung
+##   carttest           Cart-Einsteigen, Fahren, Last, Pannen und Wiederherstellen
+##   cartnethost / cartnetjoin    Server-Autorität und Mitfahren
 ##   maptest            Gelände, Wege, Höhen, Kollisionen und Neuplatzierung
 ##   parktest           neue Welt, Schienenpfad, Tor und Riesenrad
 ##   park-bilder=<Ordner>  neue Budengasse und Fahrgeschäfte
@@ -59,6 +61,12 @@ func _ready() -> void:
 			await _parktest()
 		elif a == "maptest":
 			await _maptest()
+		elif a == "carttest":
+			await _carttest()
+		elif a == "cartnethost":
+			await _cartnethost()
+		elif a == "cartnetjoin":
+			await _cartnetjoin()
 		elif a == "uitest":
 			await _uitest()
 		elif a.begins_with("park-bilder="):
@@ -509,6 +517,131 @@ func _uitest() -> void:
 	hud.show_result("TAG GESCHAFFT",[["Fahrgeld",400],["Abzüge",-50]],350,true,1)
 	await wait(.3)
 	check("Tageskasse sichtbar",hud._result != null and hud._result.visible)
+	finished += 1
+
+
+func _carttest() -> void:
+	game.quiet = true
+	game.start_solo("Carttest")
+	await wait(.6)
+	var me = game.me()
+	var cart = game.carts[1]
+	var at: Vector3 = cart.global_position
+	check("Drei Carts im Spiel",game.carts.size()==3)
+	game.ask("req_cart_enter",[1])
+	check("Server lehnt entferntes Einsteigen ab",cart.driver==0)
+	me.place(at+Vector3(-1.4,.05,0),0)
+	await wait(.2)
+	game.ask("req_cart_enter",[1])
+	await wait(.3)
+	check("Einsteigen: Host ist Fahrer",cart.driver==1 and me.state==Player.CART)
+	Input.action_press("forward")
+	await wait(2.1)
+	Input.action_release("forward")
+	check("WASD fährt sichtbaren Cart",cart.global_position.distance_to(at)>3.0 and absf(cart.speed)>2.0)
+	Input.action_press("run")
+	await wait(.85)
+	Input.action_release("run")
+	check("Bremse hält an",absf(cart.speed)<.5)
+	game.ask("req_cart_leave",[])
+	await wait(.3)
+	check("Aussteigen frei neben Cart",game.cart_for(1)==null and me.state==Player.WALK)
+	var bucket = game.props[0]
+	bucket.global_position=me.global_position+Vector3.UP*.5
+	game.ask("req_grab",[bucket.code()])
+	game.ask("req_cart_load",[1])
+	await wait(.3)
+	check("Eimer sichtbar auf Ladefläche",cart.cargo==bucket.code() and bucket.global_position.distance_to(cart.load_pos())<.2)
+	game.ask("req_cart_unload",[1])
+	await wait(.2)
+	check("Ladung abnehmen",cart.cargo==0 and game.held(1)==bucket.code())
+	game.ask("req_drop",[Vector3.ZERO])
+	var a: Actor = game.actors[0]
+	a.arrive(me.global_position)
+	a.limp(Vector3.ZERO,true)
+	a.ko=true
+	game.ask("req_grab",[a.code()])
+	game.ask("req_cart_load",[1])
+	await wait(.4)
+	check("Bewusstlosen transportieren",cart.cargo==a.code() and game.hold_point(a.code()).distance_to(cart.load_pos())<.01)
+	game.cart_spill(cart,Vector3(3,3,0))
+	check("Ladungsverlust",cart.cargo==0 and game.hold_point(a.code())==Vector3.INF)
+	# Fahrversuch in der echten Schlammsenke.
+	cart.position=game.world.safe_ground(Vector3(66,0,-12),.04)
+	cart.heading=0
+	cart.speed=0
+	cart.velocity=Vector3.ZERO
+	me.place(cart.exit_pos(1),0)
+	await wait(.25)
+	game.ask("req_cart_enter",[1])
+	await wait(.2)
+	Input.action_press("forward")
+	await wait(3.1)
+	Input.action_release("forward")
+	check("Schlamm verursacht Festfahren",cart.stuck)
+	game.ask("req_cart_leave",[])
+	await wait(.2)
+	game.ask("req_cart_push",[1])
+	check("Aus Schlamm geschoben",not cart.stuck)
+	me.place(cart.exit_pos(1),0)
+	game.ask("req_cart_enter",[1])
+	await wait(.25)
+	game.cart_tip(cart,Vector3(4,3,0))
+	await wait(.15)
+	check("Umkippen wirft Fahrer heraus",cart.tipped and cart.driver==0 and me.state==Player.RAG)
+	finished += 1
+
+
+func _cartnethost() -> void:
+	game.quiet=true
+	game.start_host("CartHost")
+	await until(func() -> bool: return game.names.size()==2,30)
+	check("CART HOST: Client verbunden",game.names.size()==2)
+	if game.names.size()!=2: return
+	var id: int = game.names.keys()[-1]
+	var cart = game.carts[1]
+	var start: Vector3 = cart.global_position
+	await until(func() -> bool: return cart.driver==id,15)
+	check("CART HOST: Client als Fahrer",cart.driver==id)
+	game.me().place(cart.exit_pos(99),0)
+	game.ask("req_cart_enter",[1])
+	await wait(.4)
+	check("CART HOST: Mitfahrer",cart.passenger==1)
+	await until(func() -> bool: return cart.global_position.distance_to(start)>3.0,12)
+	check("CART HOST: Fahrer-Eingabe bewegt Cart",cart.global_position.distance_to(start)>3.0)
+	await until(func() -> bool: return cart.driver==0,15)
+	check("CART HOST: Fernausstieg",cart.driver==0)
+	game.ask("req_cart_leave",[])
+	await wait(.6)
+	check("CART HOST: frei nach Ausstieg",cart.passenger==0)
+	finished += 1
+
+
+func _cartnetjoin() -> void:
+	game.start_join("CartGast","127.0.0.1")
+	await until(func() -> bool: return game.me()!=null,25)
+	check("CART GAST: verbunden",game.me()!=null)
+	if not game.me(): return
+	var cart = game.carts[1]
+	var start: Vector3 = cart.global_position
+	game.me().place(cart.exit_pos(5),0)
+	await wait(.7)
+	game.ask("req_cart_enter",[1])
+	await until(func() -> bool: return game.cart_for(game.me().id)==cart,10)
+	check("CART GAST: Fahrersitz bestätigt",cart.driver==game.me().id)
+	await until(func() -> bool: return cart.passenger==1,10)
+	check("CART GAST: Host sitzt mit",cart.passenger==1)
+	Input.action_press("forward")
+	await wait(2.4)
+	Input.action_release("forward")
+	Input.action_press("run")
+	await wait(.8)
+	Input.action_release("run")
+	check("CART GAST: Hostposition repliziert",cart.global_position.distance_to(start)>3.0)
+	game.ask("req_cart_leave",[])
+	await wait(.5)
+	check("CART GAST: Ausstieg",game.cart_for(game.me().id)==null)
+	await wait(1)
 	finished += 1
 
 

@@ -536,6 +536,17 @@ func _prompt_text(p: Node) -> String:
 	var c = game.car
 	var kind: String = p.target.get("kind", "")
 	match kind:
+		"cart_drive":
+			var cart = game.carts[arg]
+			return "%s   ·   [WASD] Fahren   [Shift] Bremse   [E] Aussteigen" % cart.status() if cart.driver==p.id else "[E] Aussteigen   ·   Nicht der Fahrer."
+		"cart_enter":
+			return "[E] Einsteigen"
+		"cart_push":
+			return "[E] Wagen aufrichten / freischieben"
+		"cart_load":
+			return "[E] Auf die Ladefläche"
+		"cart_unload":
+			return "[E] Ladung abladen"
 		"lever":
 			if c.jam:
 				return "KLEMMT!"

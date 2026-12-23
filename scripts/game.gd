@@ -11,11 +11,12 @@ const Voice := preload("res://scripts/voice.gd")
 const Hud := preload("res://scripts/hud.gd")
 const Sfx := preload("res://scripts/sfx.gd")
 const Relay := preload("res://scripts/relay_peer.gd")
+const Dienstcart := preload("res://scripts/dienstcart.gd")
 const Dev := preload("res://scripts/dev.gd")
 
 enum Phase { MENU, WORK, RESULT }
 
-const VERSION := "laeuft-doch-2" # Neue Map: alte Clients haben andere Kollisionskoordinaten.
+const VERSION := "laeuft-doch-3" # Neue Map und hostgesteuerte Carts.
 const PORT := 24817
 const SPAWNS: Array[Vector3] = [Vector3(-52.0, 0.1, 1.6), Vector3(-53.3, 0.1, 2.2), Vector3(-50.7, 0.1, 2.2), Vector3(-52.0, 0.1, 3.2)]
 const GUESTS := 26
@@ -42,6 +43,7 @@ var phase := Phase.MENU
 var players := {}
 var names := {}
 var actors: Array[Actor] = []
+var carts: Array[Dienstcart] = []
 var props: Array[Prop] = []      # 0 Eimer, 1 Schubkarre, ab 2 abgerissene Sitze
 var seats: Array = []            # Ding-Nummer je Sitz
 var hangs := {}                  # Peer -> Sitz, an dem er haengt
@@ -108,6 +110,11 @@ func _ready() -> void:
 		add_child(p)
 		p.setup(self, i, "bucket" if i == 0 else ("barrow" if i == 1 else "seat"))
 		props.append(p)
+	for i in 3:
+		var cart := Dienstcart.new()
+		add_child(cart)
+		cart.setup(self,i,Vector3(-39,0,10) if i==0 else Vector3(1.0+i*4.5,0,-29.5))
+		carts.append(cart)
 	voice = Voice.new()
 	add_child(voice)
 	voice.setup(self)
@@ -242,6 +249,10 @@ func _on_peer_left(id: int) -> void:
 	if not is_server() or not names.has(id):
 		return
 	var who: String = names[id]
+	var cart := cart_for(id)
+	if cart:
+		if cart.driver==id: cart.driver=0
+		if cart.passenger==id: cart.passenger=0
 	names.erase(id)
 	_let_go_of(id)
 	holds.erase(id)
@@ -298,7 +309,7 @@ func push() -> void:
 		return
 	var d := {"phase": phase, "names": names, "seats": seats, "hangs": hangs, "holds": holds, "cargo": cargo, "bucket": bucket_full, "dixi": dixi,
 		"up": up, "tape": tape, "day": day, "money": money, "quota": quota, "time": time_left, "lying": lying,
-		"level": car.level, "jam": car.jam, "bars": car.bars, "lt": car.lever_tape, "seat": car.seat}
+		"level": car.level, "jam": car.jam, "bars": car.bars, "lt": car.lever_tape, "seat": car.seat, "carts": carts.map(func(c: Dienstcart) -> Array: return c.pack())}
 	rpc("_state", d)
 	_apply(day)
 
@@ -326,6 +337,8 @@ func _state(d: Dictionary) -> void:
 	car.bars = d["bars"]
 	car.lever_tape = d["lt"]
 	car.seat = d["seat"]
+	for i in mini(carts.size(),d.get("carts",[]).size()):
+		carts[i].unpack(d["carts"][i])
 	_apply(was)
 
 
@@ -405,6 +418,9 @@ func is_ko(code: int) -> bool:
 
 ## Wohin ein getragener Koerper gezogen wird; INF, wenn ihn niemand hat
 func hold_point(code: int) -> Vector3:
+	var loaded := cart_for_cargo(code)
+	if loaded:
+		return loaded.load_pos()
 	if code != 0 and cargo == code:
 		return props[1].global_position + Vector3(0, 0.42, 0)
 	var hs := holders(code)
@@ -468,6 +484,8 @@ func _clear_yard() -> void:
 	dixi = PackedInt32Array([0, 0, 0])
 	_line.clear()
 	car.reset()
+	for cart in carts:
+		cart.reset()
 	for a in actors:
 		a.gone()
 	for p in props:
@@ -791,8 +809,11 @@ func req_leave() -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func req_grab(code: int) -> void:
 	var id := _sender()
-	if _busy() or not is_server() or held(id) != 0 or code == id or code == 0:
+	if _busy() or not is_server() or held(id) != 0 or code == id or code == 0 or cart_for(id)!=null:
 		return
+	var loaded := cart_for_cargo(code)
+	if loaded:
+		return # Ladung wird über den Cart-Ladeflächenpunkt ausgeladen.
 	var hs := holders(code)
 	var p := prop(code)
 	if p:
@@ -823,6 +844,174 @@ func req_grab(code: int) -> void:
 	push()
 
 
+# ------------------------------------------------------------------ Dienstcarts, nur der Host entscheidet
+func cart_for(id: int) -> Dienstcart:
+	if id==0:
+		return null
+	for cart in carts:
+		if cart.driver==id or cart.passenger==id:
+			return cart
+	return null
+
+
+func cart_for_cargo(code: int) -> Dienstcart:
+	if code==0:
+		return null
+	for cart in carts:
+		if cart.cargo==code:
+			return cart
+	return null
+
+
+func _cart_near(id: int,index: int) -> bool:
+	return index>=0 and index<carts.size() and players.has(id) and players[id].global_position.distance_to(carts[index].global_position)<3.8
+
+
+@rpc("any_peer","call_remote","reliable")
+func req_cart_enter(index: int) -> void:
+	var id := _sender()
+	if not is_server() or _busy() or not _cart_near(id,index) or cart_for(id) or held(id)!=0 or cart_for_cargo(id) or seat_of(id)>=0 or hang_of(id)>=0 or players[id].state==Player.RAG:
+		return
+	var cart := carts[index]
+	if cart.tipped or cart.stuck or absf(cart.speed)>2.0:
+		say_to(id,"Erst anhalten oder den Wagen freischieben.")
+		return
+	if cart.driver==0:
+		cart.driver=id
+	elif cart.passenger==0:
+		cart.passenger=id
+	else:
+		return
+	push()
+
+
+@rpc("any_peer","call_remote","unreliable_ordered")
+func req_cart_drive(index: int,axes: Vector2,brake: bool) -> void:
+	if not is_server() or _busy() or index<0 or index>=carts.size() or not axes.is_finite():
+		return
+	var cart := carts[index]
+	if cart.driver==_sender():
+		cart.drive(axes,brake)
+
+
+@rpc("any_peer","call_remote","reliable")
+func req_cart_leave() -> void:
+	var id := _sender()
+	var cart := cart_for(id)
+	if not is_server() or not cart:
+		return
+	var pos := cart.exit_pos(id)
+	var forward := -Basis(Vector3.UP,cart.heading).z
+	var kick := forward*cart.speed + Vector3.UP*2.0 if absf(cart.speed)>4.5 else Vector3.ZERO
+	if cart.driver==id:
+		cart.driver=0
+		cart.throttle=0
+		cart.command_t=0
+	else:
+		cart.passenger=0
+	push()
+	tell(id,"cart_exit_at",[pos,cart.heading,kick])
+
+
+@rpc("authority","call_remote","reliable")
+func cart_exit_at(pos: Vector3,yaw: float,kick: Vector3) -> void:
+	if me():
+		me().place(pos,yaw)
+		if kick.length()>3.5:
+			me().rag(kick,false)
+
+
+@rpc("any_peer","call_remote","reliable")
+func req_cart_push(index: int) -> void:
+	var id := _sender()
+	if not is_server() or _busy() or not _cart_near(id,index) or cart_for(id) or players[id].state==Player.RAG:
+		return
+	var cart := carts[index]
+	if cart.tipped or cart.stuck:
+		cart.tipped=false
+		cart.stuck=false
+		cart.wobble=0
+		cart.bog=0
+		cart.position=world.safe_ground(cart.global_position,.04)
+		effect("clack",cart.global_position)
+		shout("Kartendienst: wieder auf vier Rädern.")
+		push()
+
+
+@rpc("any_peer","call_remote","reliable")
+func req_cart_load(index: int) -> void:
+	var id := _sender()
+	if not is_server() or _busy() or not _cart_near(id,index) or cart_for(id):
+		return
+	var cart := carts[index]
+	var code := held(id)
+	if code==0 or code==props[1].code() or cart.cargo!=0 or cart.tipped or absf(cart.speed)>1.5:
+		return
+	if prop(code)==null and guest(code)==null and not is_ko(code):
+		return
+	_let_go_of(code)
+	cart.cargo=code
+	effect("thud",cart.load_pos())
+	push()
+
+
+@rpc("any_peer","call_remote","reliable")
+func req_cart_unload(index: int) -> void:
+	var id := _sender()
+	if not is_server() or _busy() or not _cart_near(id,index) or held(id)!=0 or cart_for(id):
+		return
+	var cart := carts[index]
+	if cart.cargo==0 or absf(cart.speed)>1.5:
+		return
+	var code := cart.cargo
+	cart.cargo=0
+	holds[id]=code
+	push()
+
+
+func cart_spill(cart: Dienstcart,vel: Vector3) -> void:
+	if not is_server() or cart.cargo==0:
+		return
+	var code := cart.cargo
+	cart.cargo=0
+	var p := prop(code)
+	if p:
+		p.release(vel.limit_length(12))
+	else:
+		var a := guest(code)
+		if a and a.doll:
+			a.doll.kick(vel)
+		elif code>0 and players.has(code):
+			tell(code,"fling",[vel,false])
+	effect("thud",cart.load_pos())
+	shout("Ladung verloren. Hat niemand gesehen.")
+	push()
+
+
+func cart_tip(cart: Dienstcart,vel: Vector3) -> void:
+	if not is_server() or cart.tipped:
+		return
+	cart_spill(cart,vel)
+	var occupants := [cart.driver,cart.passenger]
+	var exits := [cart.exit_pos(cart.driver),cart.exit_pos(cart.passenger)]
+	cart.driver=0
+	cart.passenger=0
+	cart.speed=0
+	cart.tipped=true
+	push()
+	for i in 2:
+		if int(occupants[i])!=0 and players.has(occupants[i]):
+			tell(occupants[i],"cart_exit_at",[exits[i],cart.heading,vel])
+	effect("thud",cart.global_position)
+	shout("Dienstcart umgekippt. Das war Absicht.")
+
+
+@rpc("authority","call_remote","unreliable_ordered")
+func _cart_motion(data: Array) -> void:
+	for i in mini(data.size(),carts.size()):
+		carts[i].motion(data[i])
+
+
 ## Was jemand wirklich dabei hat; bei der Schubkarre die Ladung
 func _load_of(id: int) -> int:
 	var c := held(id)
@@ -834,6 +1023,9 @@ func _let_go_of(code: int) -> void:
 		holds.erase(id)
 	if cargo == code:
 		cargo = 0
+	var loaded := cart_for_cargo(code)
+	if loaded:
+		loaded.cargo=0
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1002,7 +1194,7 @@ func req_buy(item: String) -> void:
 func _guests_tick(delta: float) -> void:
 	lying = 0
 	for a in actors:
-		if a.ko and a.state == Actor.RAG and cargo != a.code() and holders(a.code()).is_empty():
+		if a.ko and a.state == Actor.RAG and cargo != a.code() and cart_for_cargo(a.code())==null and holders(a.code()).is_empty():
 			lying += 1
 	_spawn_t -= delta
 	if _spawn_t <= 0.0 and not quiet:
@@ -1122,6 +1314,8 @@ func _physics_process(delta: float) -> void:
 	if not is_server() or _busy():
 		return
 	car.tick(delta)
+	for cart in carts:
+		cart.tick(delta)
 	_guests_tick(delta)
 	_barrow_tick(delta)
 	_grip_tick()
@@ -1144,6 +1338,7 @@ func _send_world() -> void:
 		if p.active:
 			p.pack(a)
 	rpc("_world", a)
+	rpc("_cart_motion",carts.map(func(c: Dienstcart) -> Array: return [c.global_position,c.heading,c.roll,c.speed]))
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")

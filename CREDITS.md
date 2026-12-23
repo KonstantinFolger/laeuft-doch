@@ -58,3 +58,7 @@ Alle Modelle und Materialien sind Eigenproduktion.
 ## Anzeige und Effekte
 
 Eigene Godot-Oberfläche, prozedurale Partikel, Licht und Pfützen; keine zusätzlichen Fremdassets. Die Anzeige nutzt Systemschriften mit Godot-Fallback.
+
+## Map 2.0 und Dienstcarts
+
+Gelände und Wege sind aus eigener prozeduraler Geometrie, das Cart-Modell aus `tools/kirmes/cart.py` reproduzierbar. Keine Fremdassets.

@@ -7,7 +7,7 @@ const Voice := preload("res://scripts/voice.gd")
 const Actor := preload("res://scripts/actor.gd")
 const Carousel := preload("res://scripts/carousel.gd")
 
-enum { WALK, SEAT, HANG, RAG }
+enum { WALK, SEAT, HANG, RAG, CART }
 
 const EYE := 1.62
 const LAYER_HAND := 4
@@ -48,6 +48,7 @@ var _rag_t := 0.0
 var _phase := 0.0
 var _step_side := false
 var _cam_basis := Basis.IDENTITY
+var _cart_send := 0.0
 var _net_pos := Vector3.ZERO
 var _net_quat := Quaternion.IDENTITY
 var _send := 0.0
@@ -133,6 +134,8 @@ func _drop_doll() -> void:
 
 func place(pos: Vector3, look_yaw: float) -> void:
 	_drop_doll()
+	collision_layer = 2 if is_me else 0
+	collision_mask = 1
 	global_transform = Transform3D(Basis.IDENTITY if is_me else Basis(Vector3.UP, look_yaw), pos)
 	_net_pos = pos
 	_net_quat = Quaternion(Vector3.UP, look_yaw)
@@ -232,7 +235,9 @@ func _physics_process(delta: float) -> void:
 			_hang(delta)
 		RAG:
 			_rag_tick(delta)
-	if state != RAG:
+		CART:
+			_cart_tick(delta)
+	if state != RAG and state != CART:
 		_interact(delta)
 	talking = game.voice.talking
 	_send -= delta
@@ -245,6 +250,20 @@ func _physics_process(delta: float) -> void:
 
 ## Der Server sagt, ob wir sitzen oder haengen
 func _sync_place() -> void:
+	var cart = game.cart_for(id)
+	if cart:
+		if state!=CART:
+			_drop_doll()
+			state=CART
+			collision_mask=0
+			collision_layer=0
+			yaw=0
+			pitch=0
+		global_position=cart.seat_pos(id)
+		velocity=Vector3.ZERO
+		return
+	elif state==CART:
+		place(game.world.safe_ground(global_position,.05),yaw)
 	var seat: int = game.seat_of(id)
 	var hang: int = game.hang_of(id)
 	if seat < 0 and hang < 0:
@@ -263,6 +282,22 @@ func _sync_place() -> void:
 		pitch = 0.0
 		target = {}
 	_place = seat if seat >= 0 else hang
+
+
+func _cart_tick(delta: float) -> void:
+	var cart = game.cart_for(id)
+	if not cart:
+		return
+	global_position=cart.seat_pos(id)
+	pace_now=0
+	target={"kind":"cart_drive","arg":cart.idx}
+	_cart_send -= delta
+	if cart.driver==id and _cart_send<=0:
+		var axes := Input.get_vector("left","right","forward","back") if controls else Vector2.ZERO
+		game.ask("req_cart_drive",[cart.idx,axes,not controls or Input.is_action_pressed("run")])
+		_cart_send=.05
+	if controls and (Input.is_action_just_pressed("use") or Input.is_action_just_pressed("jump")):
+		game.ask("req_cart_leave",[])
 
 
 func _off() -> void:
@@ -425,13 +460,26 @@ func find_target() -> Dictionary:
 			if not t.is_empty():
 				score = q
 				best = t
+	for cart in game.carts:
+		var aim := _aim(cart.global_position+Vector3.UP*.85,1.25,3.8)
+		var rear := _aim(cart.load_pos(),.66,3.5)
+		if code!=0 and rear<score and cart.cargo==0:
+			score=rear
+			best={"kind":"cart_load","arg":cart.idx}
+		elif code==0:
+			if cart.cargo!=0 and rear<score:
+				score=rear
+				best={"kind":"cart_unload","arg":cart.idx}
+			elif aim<score:
+				score=aim
+				best={"kind":"cart_push" if cart.stuck or cart.tipped else "cart_enter","arg":cart.idx}
 	if code != 0:
 		if code > -101 and game.props[1].active and game.cargo == 0:
 			if _aim(game.props[1].global_position + Vector3(0, 0.2, 0), 0.8, 2.9) < score:
 				best = {"kind": "load"}
 		return best if not best.is_empty() else {"kind": "carry"}
 	for a: Actor in game.actors:
-		if a.state in [Actor.HIDDEN, Actor.RIDE, Actor.BOARD] or game.holders(a.code()).size() > 1:
+		if a.state in [Actor.HIDDEN, Actor.RIDE, Actor.BOARD] or game.holders(a.code()).size() > 1 or game.cart_for_cargo(a.code()):
 			continue
 		var q := _aim(a.centre(), 0.55, 2.9)
 		if q < score:
@@ -445,7 +493,7 @@ func find_target() -> Dictionary:
 				score = q
 				best = {"kind": "mate", "code": pid}
 	for p in game.props:
-		if p.active and game.holders(p.code()).is_empty():
+		if p.active and game.holders(p.code()).is_empty() and not game.cart_for_cargo(p.code()):
 			var q := _aim(p.global_position, 0.5, 2.8)
 			if q < score:
 				score = q
@@ -498,6 +546,14 @@ func _interact(delta: float) -> void:
 	if not use:
 		return
 	match kind:
+		"cart_enter":
+			game.ask("req_cart_enter",[arg])
+		"cart_push":
+			game.ask("req_cart_push",[arg])
+		"cart_load":
+			game.ask("req_cart_load",[arg])
+		"cart_unload":
+			game.ask("req_cart_unload",[arg])
 		"lever":
 			game.ask("req_lever", [1])
 		"estop":
@@ -571,6 +627,16 @@ func _camera(delta: float) -> void:
 			follow = 28.0
 			_fig.global_transform = Transform3D(sb, xf.origin - sb.y * 1.32)
 			_fig.pose = Figure.Pose.SIT if state == SEAT else Figure.Pose.HANDS_UP
+		CART:
+			var cart = game.cart_for(id)
+			if not cart:
+				return
+			var body := Basis(Vector3.UP,cart.heading)
+			want = body * Basis(Vector3.UP,yaw) * Basis(Vector3.RIGHT,pitch)
+			pos = cart.seat_pos(id)+Vector3.UP*1.04
+			_fig.global_transform=Transform3D(body,cart.seat_pos(id)-Vector3.UP*.57)
+			_fig.pose=Figure.Pose.SIT
+			follow=24.0
 		RAG:
 			var h := doll.head.get_global_transform_interpolated()
 			want = h.basis.orthonormalized()
@@ -694,6 +760,12 @@ func _remote(delta: float) -> void:
 	var seat: int = game.seat_of(id)
 	var hang: int = game.hang_of(id)
 	_fig.position = Vector3.ZERO
+	var cart = game.cart_for(id)
+	if cart:
+		global_transform = Transform3D(Basis(Vector3.UP,cart.heading),cart.seat_pos(id)-Vector3.UP*.57)
+		_fig.pose=Figure.Pose.SIT
+		_fig.speed=0
+		return
 	if seat >= 0 or hang >= 0:
 		var xf: Transform3D = game.seat_xf(seat) if seat >= 0 else game.hang_xf(hang)
 		var b := xf.basis.orthonormalized()

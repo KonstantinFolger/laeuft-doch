@@ -1,0 +1,215 @@
+extends CharacterBody3D
+## Host fährt und entscheidet über Ladung/Pannen. Clients übernehmen die Lage.
+const MODEL := preload("res://assets/models/kirmes/dienstcart.glb")
+var game: Node
+var idx := 0
+var driver := 0
+var passenger := 0
+var cargo := 0
+var heading := 0.0
+var speed := 0.0
+var stuck := false
+var tipped := false
+var steer := 0.0
+var throttle := 0.0
+var brake := false
+var command_t := 0.0
+var wobble := 0.0
+var bog := 0.0
+var roll := 0.0
+var _model: Node3D
+var _net_pos := Vector3.ZERO
+var _net_yaw := 0.0
+var _net_roll := 0.0
+var _spawn := Vector3.ZERO
+var _lamp: OmniLight3D
+
+
+func setup(g: Node, i: int, p: Vector3) -> void:
+	game = g
+	idx = i
+	_spawn = p
+	collision_layer = 1
+	collision_mask = 1
+	floor_snap_length = .65
+	floor_max_angle = deg_to_rad(48)
+	var c := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(1.48,.57,2.77)
+	c.shape = shape
+	c.position.y = .63
+	add_child(c)
+	_model = game.world.style_model(MODEL)
+	add_child(_model)
+	var label: Label3D = game.world.label("DIENSTWAGEN %d" % (i+1),.09,Color("f7daa9"),_model)
+	label.position = Vector3(0,.84,1.56)
+	_lamp = OmniLight3D.new()
+	_lamp.light_color = Color("ffe4ad")
+	_lamp.omni_range = 5.0
+	_lamp.light_energy = .75
+	_lamp.position = Vector3(0,.65,-1.45)
+	add_child(_lamp)
+	reset()
+
+
+func reset() -> void:
+	driver = 0
+	passenger = 0
+	cargo = 0
+	stuck = false
+	tipped = false
+	heading = PI
+	speed = 0.0
+	wobble = 0.0
+	bog = 0.0
+	roll = 0.0
+	steer = 0
+	throttle = 0
+	command_t = 0
+	velocity = Vector3.ZERO
+	position = game.world.safe_ground(_spawn,.04)
+	rotation.y = heading
+	_net_pos = position
+	_net_yaw = heading
+	_net_roll = 0
+
+
+func seat_pos(id: int) -> Vector3:
+	return global_position + Basis(Vector3.UP,heading)*Vector3(-.43 if id==driver else .43,.64,-.16)
+
+
+func load_pos() -> Vector3:
+	return global_position+Basis(Vector3.UP,heading)*Vector3(0,.87,1.04)
+
+
+func exit_pos(id: int) -> Vector3:
+	var side := -1.0 if id == driver else 1.0
+	return game.world.safe_ground(global_position+Basis(Vector3.UP,heading)*Vector3(side*1.35,0,.2),.08)
+
+
+func status() -> String:
+	if tipped: return "UMGEKIPPT"
+	if stuck: return "FESTGEFAHREN"
+	return "%d km/h" % roundi(absf(speed)*3.6)
+
+
+func drive(input: Vector2, stop: bool) -> void:
+	steer = clampf(input.x,-1,1)
+	throttle = clampf(-input.y,-1,1)
+	brake = stop
+	command_t = .38
+
+
+func tick(delta: float) -> void:
+	if not game.is_server():
+		return
+	command_t = maxf(command_t-delta,0)
+	if driver==0 or command_t<=0:
+		steer = 0
+		throttle = 0
+		brake = false
+	var surface: String = game.world.terrain_surface(global_position)
+	var forward := -Basis(Vector3.UP,heading).z
+	var h: float = game.world.ground_height(global_position.x,global_position.z)
+	var next := global_position+forward*1.8
+	var grade: float = (game.world.ground_height(next.x,next.z)-h)/1.8
+	var top := 8.8 if cargo==0 else 7.7
+	if surface=="mud": top *= .52
+	elif surface=="water": top *= .73
+	elif surface=="roots": top *= .85
+	top *= clampf(1.0-grade*.43,.55,1.25)
+	var target := throttle*top if throttle>=0 else throttle*3.1
+	if brake or stuck or tipped:
+		target=0
+	speed = move_toward(speed,target,(11.5 if brake else (4.5 if absf(throttle)>.05 else 2.8))*delta)
+	if tipped or stuck:
+		speed = 0
+	if absf(speed)>.12:
+		var turn := steer * (1.4 if brake else .92) * clampf(absf(speed)/2.0,.22,1.0) * signf(speed)
+		heading = wrapf(heading-turn*delta,-PI,PI)
+	rotation.y = heading
+	forward = -Basis(Vector3.UP,heading).z
+	var old_speed := speed
+	velocity.x = forward.x*speed
+	velocity.z = forward.z*speed
+	velocity.y = maxf(velocity.y-15.5*delta,-15)
+	move_and_slide()
+	if not game.world.within_park(global_position):
+		position = game.world.safe_ground(global_position,.1)
+		speed=0
+		velocity=Vector3.ZERO
+	var impact := false
+	for i in get_slide_collision_count():
+		var n := get_slide_collision(i).get_normal()
+		if absf(n.y)<.45:
+			impact = true
+	if impact and absf(old_speed)>2.0:
+		speed *= .23
+		game.effect("thud",global_position+Vector3.UP)
+		if absf(old_speed)>5.5 and cargo!=0:
+			game.cart_spill(self,forward*old_speed+Vector3.UP*2.7)
+		if absf(old_speed)>7.8:
+			game.cart_tip(self,forward*old_speed*.8+Vector3.UP*2.0)
+	# Fahrweise und Untergrund erzeugen die Pannen, nicht ein reiner Zufallsgenerator.
+	if surface=="mud" and absf(throttle)>.82 and absf(speed)>1.2:
+		bog += delta
+	else:
+		bog = maxf(0,bog-delta*1.8)
+	if bog>1.45 and not stuck:
+		bog=0
+		stuck=true
+		speed=0
+		game.shout("Dienstcart steckt fest. Schieben!")
+		game.push()
+	var risk := maxf(0,absf(steer)*absf(speed)-5.0)*.75
+	if surface=="roots": risk+=maxf(0,absf(speed)-4.5)*.8
+	if surface=="bridge": risk+=maxf(0,absf(speed)-5.0)*.9
+	wobble = clampf(wobble+(risk-.58)*delta,0.0,2.4)
+	if wobble>.95 and cargo!=0:
+		game.cart_spill(self,forward*speed*.66+Vector3.UP*2.8)
+		wobble*=.35
+	if wobble>1.8 and not tipped:
+		game.cart_tip(self,forward*speed*.72+Vector3.UP*2.0)
+		wobble=0
+	roll = lerpf(roll,signf(steer)*minf(.30,absf(steer)*absf(speed)*.043) if not tipped else 1.18, minf(delta*6.0,1.0))
+	_model.rotation.z = roll
+	_model.rotation.x = lerpf(_model.rotation.x,clampf(-grade*.5,-.35,.35),minf(delta*5,1.0))
+	_lamp.visible = driver !=0
+
+
+func pack() -> Array:
+	return [driver,passenger,cargo,stuck,tipped,global_position,heading]
+
+
+func unpack(a: Array) -> void:
+	# Reliable occupancy/cargo. Motion is interpolated separately.
+	var changed := driver!=int(a[0]) or passenger!=int(a[1]) or tipped!=bool(a[4])
+	driver = int(a[0])
+	passenger = int(a[1])
+	cargo = int(a[2])
+	stuck = bool(a[3])
+	tipped = bool(a[4])
+	if changed or global_position.distance_to(a[5])>12:
+		_net_pos = a[5]
+		_net_yaw = float(a[6])
+		global_position = _net_pos
+		heading = _net_yaw
+		rotation.y = heading
+
+
+func motion(data: Array) -> void:
+	_net_pos = data[0]
+	_net_yaw = float(data[1])
+	_net_roll = float(data[2])
+	speed = float(data[3])
+
+
+func _process(delta: float) -> void:
+	if game==null or game.is_server():
+		return
+	var f := minf(1,delta*16)
+	global_position = _net_pos if global_position.distance_to(_net_pos)>9 else global_position.lerp(_net_pos,f)
+	heading = lerp_angle(heading,_net_yaw,f)
+	rotation.y = heading
+	_model.rotation.z = lerpf(_model.rotation.z,_net_roll,f)
+	_lamp.visible = driver!=0

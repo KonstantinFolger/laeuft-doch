@@ -32,6 +32,21 @@ Echte Aufnahmen aus den Grafik-Etappen 3–5. Das danach überarbeitete HUD und 
 | A / D am Sitz hängend | zum Nachbarsitz klettern |
 | F, V, Esc | Taschenlampe, sprechen, Pause |
 
+## Kirmes am Hang / Dienstcarts
+
+Neuer Rundkurs über Hügel, Wald, Bach und Schlamm. Ein Cart steht am Hauptplatz,
+zwei am Betriebshof. Der Host entscheidet über Fahrzeuge und Ladung.
+
+- **E** am Cart: einsteigen oder mitfahren; **WASD** lenkt/fährt, **Shift** bremst.
+- **E / Leertaste** im Cart: aussteigen. Bei voller Fahrt kann man herausfliegen.
+- Mit getragenem Gegenstand/Person die Ladefläche ansehen und **E** drücken.
+  Ohne Ladung **E** an der Ladefläche zum Ausladen. Zu schnelle Kurven und Wurzeln
+  können die Ladung abwerfen; im Schlamm kann der Cart festfahren.
+- **E** am festgefahrenen oder umgekippten Cart: schieben/aufrichten.
+
+Technische Tests: `-- maptest`, `-- carttest`, sowie in zwei Instanzen
+`-- cartnethost` und `-- cartnetjoin`. Die visuelle Abnahme erfolgt auf einem Spieler-PC.
+
 ## Starten
 
 1. [Godot 4.8](https://godotengine.org) öffnen, `project.godot` importieren.
