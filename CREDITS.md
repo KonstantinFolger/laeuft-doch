@@ -62,3 +62,7 @@ Eigene Godot-Oberfläche, prozedurale Partikel, Licht und Pfützen; keine zusät
 ## Map 2.0 und Dienstcarts
 
 Gelände und Wege sind aus eigener prozeduraler Geometrie, das Cart-Modell aus `tools/kirmes/cart.py` reproduzierbar. Keine Fremdassets.
+
+## Bachtal
+
+Felsformen, Holz, Bewuchs, Geländer und Winde entstehen im Spiel aus den Geometriefunktionen in `scripts/ufer.gd`, `scripts/world.gd` und `scripts/dienstcart.gd`. Die beiden Materialkarten erzeugt `tools/kirmes/boden.py` mit NumPy und Pillow. Die Blender-Quelle für das in Abschnitte aufgeteilte Parkmodell ist `tools/kirmes/park.py`. Alle neuen Grafiken und Materialien sind eigene Arbeit.

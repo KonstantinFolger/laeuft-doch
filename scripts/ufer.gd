@@ -110,9 +110,12 @@ func _model(kind: String) -> ArrayMesh:
 	return model
 
 
-func _place(kind: String, p: Vector2, size: Vector3, radius:=0.0, lean:=0.0) -> void:
+func _place(kind: String, p: Vector2, size: Vector3, radius:=0.0, lean:=0.0, fixed:=false) -> void:
 	var pos:=Vector3(p.x,Land.height_at(p.x,p.y)-.025,p.y)
 	var basis:=Basis(Vector3.UP,rng.randf()*TAU)*Basis(Vector3.FORWARD,lean)*Basis.from_scale(size)
+	# Erst nach der Drehung filtern, damit die übrigen Positionen aus map-04 gleich bleiben.
+	if not fixed and radius>0 and Rect2(55,-22,14,12).has_point(p):
+		return
 	if kind=="stamm":
 		var q:=pos+basis.y
 		var dy:=Land.height_at(q.x,q.z)-Land.height_at(p.x,p.y)
@@ -155,8 +158,8 @@ func build(w: Node) -> void:
 	terrain=w.gelaende
 	rng.seed=73921
 	# Freier Zugkorridor zum Rand der Schlammwiese.
-	_place("fichte",Vector2(57,-16),Vector3.ONE*7.8,.24)
-	_place("fels3",Vector2(60,-20),Vector3(1.13,1.48,1.04),1.02)
+	_place("fichte",Vector2(57,-16),Vector3.ONE*7.8,.24,0,true)
+	_place("fels3",Vector2(60,-20),Vector3(1.13,1.48,1.04),1.02,0,true)
 	rng.seed=73921
 	for i in 11500:
 		var p:=Vector2(rng.randf_range(-79,93),rng.randf_range(-92,25))
@@ -167,7 +170,7 @@ func build(w: Node) -> void:
 			continue
 		var h:=Land.height_at(p.x,p.y)
 		var pick:=rng.randf()
-		var big:=d.x>3.32 and d.y>2.42 and river>7.5 and not Rect2(55,-22,14,12).has_point(p)
+		var big:=d.x>3.32 and d.y>2.42 and river>7.5
 		if river<6 and Land.bank(p.y)<.48:
 			continue
 		if river<4.2 and h<-.44:
