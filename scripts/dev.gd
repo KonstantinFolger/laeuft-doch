@@ -6,6 +6,8 @@ extends Node
 ##   oma-bilder=<Ordner>  echte Spielkamera: Schlange, Sitz und Schleppen
 ##   grafiktest         Grafikstufen, originaler Sitz-Anker, Warnung, Tape und gerissene Ketten
 ##   grafik-bilder=<Ordner>  echte Spielkamera und Rendering-Metriken
+##   werkstatttest       Tür, Bedienpunkte, Gegenstände und Ego-Handlayer
+##   werkstatt-bilder=<Ordner>  neuer Arbeitsplatz in echten Spielszenen
 ##   autoplay         ein Bot spielt Tag 1 bis 3, zur Einschaetzung der Quoten
 ##   nethost / netjoin   Koop-Test mit zwei Instanzen, dazu relay=<Adresse>,<Datei>
 
@@ -42,6 +44,10 @@ func _ready() -> void:
 			await _grafiktest()
 		elif a.begins_with("grafik-bilder="):
 			await _grafik_shots(a.trim_prefix("grafik-bilder="))
+		elif a == "werkstatttest":
+			await _werkstatttest()
+		elif a.begins_with("werkstatt-bilder="):
+			await _werkstatt_shots(a.trim_prefix("werkstatt-bilder="))
 		elif a == "autoplay":
 			await _autoplay()
 		elif a == "nethost":
@@ -294,6 +300,66 @@ func _grafik_shots(dir: String) -> void:
 	await wait(.5)
 	await _snap(dir,"g08_fahrt_niedrig")
 	_render_metrics()
+	finished += 1
+
+
+func _werkstatttest() -> void:
+	game.quiet = true
+	game.start_solo("Werkstatttest")
+	await wait(.5)
+	var c: Carousel = game.car
+	var me: Player = game.me()
+	check("Drei sichtbare Dixi-Türen", c._dixi_tueren.size() == 3)
+	game.dixi[0] = 1
+	await wait(.35)
+	check("Tür öffnet bei Belegung", c._dixi_tueren[0].rotation.y < -.5 and c._dixi_lbl[0].text.contains("1/2"))
+	await wait(.8)
+	check("Tür schließt wieder", absf(c._dixi_tueren[0].rotation.y) < .15)
+	game.dixi[0] = 2
+	await wait(.2)
+	check("Zweite Person sichtbar gezählt", c._dixi_lbl[0].text.contains("2/2"))
+	game.dixi[0] = 0
+	var original := {"lever":Carousel.PANEL+Vector3(0,1.25,0),"estop":Carousel.PANEL+Vector3(.42,1.13,0),"bars":Carousel.PANEL+Vector3(-.42,1.14,0),"motor":Carousel.MOTOR+Vector3(0,.6,0),"barrel":Carousel.BARREL+Vector3(0,.8,0)}
+	for k in original:
+		var hit := false
+		for sp in game.world.spots:
+			if sp["kind"] == k:
+				var pos: Vector3 = sp["node"].global_transform * sp["off"]
+				hit = pos.is_equal_approx(original[k])
+		check("Bedienpunkt unverändert: " + k, hit)
+	check("Eigene Hände/Schlüssel ausschließlich im Hand-Layer", me._wrench.find_children("*","MeshInstance3D",true,false)[0].layers == Player.LAYER_HAND and me._grip_l.find_children("*","MeshInstance3D",true,false)[0].layers == Player.LAYER_HAND)
+	game.ask("req_grab",[game.props[0].code()])
+	await wait(.3)
+	check("Getragener Eimer: sichtbare Hände, Werkzeug weg", game.held(1) == game.props[0].code() and me._grip_l.visible and me._grip_r.visible and not me._wrench.visible)
+	game.ask("req_drop",[Vector3.ZERO])
+	await wait(.3)
+	check("Schlüssel zurück, Hände beim Tragen ausgeblendet", me._wrench.visible and not me._grip_l.visible and not me._grip_r.visible)
+	finished += 1
+
+
+func _werkstatt_shots(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	game.quiet = true
+	game.start_solo("Kalle")
+	game.hud.set_quality(2)
+	game.world.dawn = .4
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_view(Vector3(-52,.05,.22),Carousel.PANEL+Vector3(0,1.2,0))
+	await wait(.4)
+	await _snap(dir,"g09_pult")
+	_view(Carousel.MOTOR+Vector3(-.4,.05,2.4),Carousel.MOTOR+Vector3(0,.71,0))
+	game.car.heat = .88
+	await wait(.4)
+	await _snap(dir,"g10_motor")
+	_view(Carousel.DIXI[1]+Vector3(3.2,.05,1.4),Carousel.DIXI[1]+Vector3(0,1.2,0))
+	await wait(.3)
+	await _snap(dir,"g11_dixis")
+	_view(Vector3(-41,.05,17.4),Vector3(-41,1.5,20.8))
+	await wait(.4)
+	await _snap(dir,"g12_werkzeugbude")
+	game.ask("req_grab",[game.props[0].code()])
+	await wait(.6)
+	await _snap(dir,"g13_eimer_haende")
 	finished += 1
 
 

@@ -6,7 +6,7 @@ const LICHT := preload("res://stiltest/licht.gd")
 const ABSENKUNG := .45
 const MAST := preload("res://assets/models/kirmes/mast.glb")
 const KRANZ := preload("res://assets/models/kirmes/kranz.glb")
-const BUDE_MODELL := preload("res://stiltest/modelle/werkzeug.glb")
+const BUDE_MODELL := preload("res://assets/models/kirmes/werkzeug.glb")
 const SPIEL := preload("res://scripts/game.gd")
 const GAESTE := [
 	preload("res://stiltest/modelle/oma.glb"),

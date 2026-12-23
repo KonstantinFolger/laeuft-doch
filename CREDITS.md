@@ -33,3 +33,10 @@ Originale freigegebene Geometrie, gemeinsam genutzt aus `assets/models/kirmes/`.
 Die spielmaßgerechten Sitzvarianten und die gerissenen Ketten sind Eigenproduktion
 in `tools/stiltest/karussell.py`. Der Himmel, Boden und Materialrauschen liegen
 in `shaders/kirmes/`, von Foto- und Spielszene gemeinsam verwendet.
+
+## Arbeitsplatz und Werkzeuge (Grafik-Etappe 3)
+
+Alle neuen Arbeitsplatz-, Sanitär-, Werkzeug- und Ego-Handmodelle wurden
+für dieses Projekt mit `tools/kirmes/arbeitsplatz.py` erzeugt. Die Werkzeugbude
+verwendet unverändert den freigegebenen Blender-Baukasten und die Originalpreise
+aus dem Spiel. Keine fremden Modelle oder Markenlogos.

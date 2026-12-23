@@ -34,6 +34,10 @@ var doll: Ragdoll
 var _fig: Figure
 var _lamp: SpotLight3D
 var _wrench: Node3D
+var _grip_l: Node3D
+var _grip_r: Node3D
+const HAND_STIL := preload("res://assets/models/kirmes/hand_schluessel.glb")
+const GRIFF_STIL := preload("res://assets/models/kirmes/hand_griff.glb")
 var _name_tag: Label3D
 var _speaker: AudioStreamPlayer3D
 var _rag_t := 0.0
@@ -88,24 +92,20 @@ func setup(g: Node, peer: int, me: bool, display_name: String) -> void:
 		_lamp.position = Vector3(0.18, -0.12, 0.0)
 		_lamp.shadow_enabled = true
 		_lamp.shadow_bias = 0.06
-		_wrench = g.world.load_model("wrench", true)
+		_wrench = g.world.style_model(HAND_STIL)
 		cam.add_child(_wrench)
-		var steel := StandardMaterial3D.new()
-		steel.albedo_color = Color(0.055, 0.055, 0.06)
-		steel.metallic_specular = 0.7
-		steel.roughness = 0.42
-		var glove := StandardMaterial3D.new()
-		glove.albedo_color = Color(0.050, 0.028, 0.010)
-		glove.roughness = 0.9
-		for mi: MeshInstance3D in _wrench.find_children("*", "MeshInstance3D", true, false):
-			mi.layers = LAYER_HAND
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			for i in mi.mesh.get_surface_count():
-				var nm := mi.mesh.surface_get_material(i).resource_name
-				if nm == "yellow":
-					mi.set_surface_override_material(i, glove)
-				elif nm != "cloth" and nm != "vest":
-					mi.set_surface_override_material(i, steel)
+		_grip_r = g.world.style_model(GRIFF_STIL)
+		_grip_l = g.world.style_model(GRIFF_STIL)
+		cam.add_child(_grip_r)
+		cam.add_child(_grip_l)
+		_grip_l.scale = Vector3(-.77,.77,.77)
+		_grip_r.scale = Vector3.ONE*.77
+		for hand in [_wrench, _grip_l, _grip_r]:
+			for mi: MeshInstance3D in hand.find_children("*","MeshInstance3D",true,false):
+				mi.layers = LAYER_HAND
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_grip_l.visible = false
+		_grip_r.visible = false
 	else:
 		add_child(_lamp)
 		_lamp.position = Vector3(0, 1.35, -0.25)
@@ -571,7 +571,7 @@ func _camera(delta: float) -> void:
 			pos += want * Vector3(sin(_phase * 0.5) * 0.035, absf(cos(_phase * 0.5)) * 0.055 - 0.03, 0) * amp
 			want = want * Basis(Vector3.FORWARD, sin(_phase * 0.5) * 0.017 * amp)
 			_fig.global_transform = Transform3D(Basis(Vector3.UP, yaw), global_position)
-			_fig.pose = Figure.Pose.WORK if working else Figure.Pose.WALK
+			_fig.pose = Figure.Pose.WORK if working else (Figure.Pose.CARRY if game.held(id) != 0 else Figure.Pose.WALK)
 			_fig.speed = pace_now
 	_fig.pitch = pitch
 	_cam_basis = Basis(Quaternion(_cam_basis.orthonormalized()).slerp(Quaternion(want.orthonormalized()), 1.0 - exp(-follow * delta)))
@@ -586,7 +586,18 @@ func _camera(delta: float) -> void:
 	_wrench.visible = (state == WALK and game.held(id) == 0) or state == HANG
 	var w := sin(Time.get_ticks_msec() * 0.013) * 0.5 if working else 0.0
 	_wrench.rotation = Vector3(0.35, PI / 2 + 0.35, 0.2 + w * 0.6)
-	_wrench.position = Vector3(0.17 - absf(w) * 0.1, -0.15 + sin(_phase * 0.5) * 0.008, -0.60)
+	_wrench.position = Vector3(.17 - absf(w)*.1,-.15+sin(_phase*.5)*.008,-.60)
+	# Die getragenen Gegenstände sind echte Weltobjekte; die Hände dazu sind nur
+	# im lokalen Kameralayer sichtbar und erscheinen nie doppelt im Spiegel.
+	var carrying: bool = state == WALK and game.held(id) != 0
+	_grip_l.visible = carrying
+	_grip_r.visible = carrying
+	if carrying:
+		var down := -.30 if game.is_ko(game.held(id)) else -.19
+		_grip_r.position = Vector3(.32,down,-.58)
+		_grip_l.position = Vector3(-.32,down,-.58)
+		_grip_r.rotation = Vector3(.43,PI/2,.27)
+		_grip_l.rotation = Vector3(.43,-PI/2,-.27)
 
 
 func net_state(pos: Vector3, qt: Quaternion, p: float, speed: float, flags: int) -> void:

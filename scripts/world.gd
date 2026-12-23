@@ -279,7 +279,10 @@ func _remove_legacy_ride(park: Node3D) -> void:
 				var inside := true
 				for k in 3:
 					var v := vertices[ix[j+k]]
-					inside = inside and Vector2(v.x-mitte.x, v.z-mitte.z).length() < 2.62 and v.y < 6.72
+					var old_ride := Vector2(v.x-mitte.x, v.z-mitte.z).length() < 2.62 and v.y < 6.72
+					var old_panel := AABB(Vector3(-52.43,-.06,-1.16),Vector3(.86,1.12,.52)).has_point(v)
+					var old_shop := AABB(Vector3(-44.1,-.1,19.5),Vector3(6.2,3.8,4.0)).has_point(v)
+					inside = inside and (old_ride or old_panel or old_shop)
 				if not inside:
 					keep.append(ix[j]); keep.append(ix[j+1]); keep.append(ix[j+2])
 			if keep.is_empty():
@@ -474,6 +477,8 @@ func label(text: String, size: float, color: Color, parent: Node3D = self) -> La
 
 func _signs() -> void:
 	for s in data["signs"]:
+		if s["name"] == "WERKZEUG":
+			continue # Schild ist jetzt Teil des neuen Budenmodells.
 		var l := label(s["name"], s.get("s", 0.56), Color(0.05, 0.05, 0.06) if s.get("paint", false) else Color(1.7, 0.42, 0.30))
 		l.position = v3(s["pos"]) + Basis(Vector3.UP, s["yaw"]) * Vector3(0, 0, 0.06)
 		if not s.get("paint", false):

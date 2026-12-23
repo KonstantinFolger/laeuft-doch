@@ -1,6 +1,10 @@
 extends RigidBody3D
 ## Eimer, Schubkarre oder abgerissener Sitz. Physik rechnet der Server.
 
+const BUCKET_STIL := preload("res://assets/models/kirmes/eimer.glb")
+const BARROW_STIL := preload("res://assets/models/kirmes/schubkarre.glb")
+const SEAT_STIL := preload("res://assets/models/kirmes/lose_sitz.glb")
+
 const HOLD := {"bucket": Vector3(0.32, 0.75, -0.55), "barrow": Vector3(0, 0.0, -1.15), "seat": Vector3(0, 0.95, -0.75)}
 
 var game: Node
@@ -25,24 +29,22 @@ func setup(g: Node, i: int, k: String) -> void:
 	var size := Vector3(0.36, 0.36, 0.36)
 	match k:
 		"bucket":
-			w.prim(_cyl(0.17, 0.13, 0.32), "car_paint", self, Vector3.ZERO)
-			w.prim(_cyl(0.18, 0.18, 0.02), "chrome", self, Vector3(0, 0.16, 0))
-			water = w.prim(_cyl(0.155, 0.155, 0.01), "glass", self, Vector3(0, 0.168, 0))
+			add_child(w.style_model(BUCKET_STIL))
+			water = w.prim(_cyl(.155,.155,.01),"glass",self,Vector3(0,.162,0))
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = Color("367b97")
+			mat.metallic = .22
+			mat.roughness = .12
+			water.material_override = mat
 		"barrow":
-			size = Vector3(0.66, 0.6, 1.2)
-			w.prim(_box(Vector3(0.62, 0.05, 0.95)), "panel_a", self, Vector3(0, 0.02, -0.05))
-			for s in [-1.0, 1.0]:
-				w.prim(_box(Vector3(0.04, 0.26, 0.95)), "panel_a", self, Vector3(s * 0.31, 0.14, -0.05)).rotation.z = -s * 0.25
-				w.prim(_box(Vector3(0.045, 0.045, 1.5)), "frame", self, Vector3(s * 0.22, -0.05, 0.28))
-				w.prim(_box(Vector3(0.045, 0.3, 0.045)), "frame", self, Vector3(s * 0.22, -0.17, 0.42))
-			w.prim(_box(Vector3(0.62, 0.26, 0.04)), "panel_a", self, Vector3(0, 0.14, -0.54)).rotation.x = 0.3
-			w.prim(_cyl(0.17, 0.17, 0.09), "dark", self, Vector3(0, -0.14, -0.62)).rotation.z = PI / 2
+			size = Vector3(.66,.6,1.2)
+			add_child(w.style_model(BARROW_STIL))
 		"seat":
-			size = Vector3(0.5, 0.5, 0.5)
-			w.prim(_box(Vector3(0.46, 0.06, 0.46)), "yellow", self, Vector3(0, -0.15, 0))
-			w.prim(_box(Vector3(0.06, 0.5, 0.46)), "yellow", self, Vector3(-0.22, 0.08, 0))
-			for s in [-1.0, 1.0]:
-				w.prim(_cyl(0.012, 0.012, 0.7), "chrome", self, Vector3(0.05, 0.1, s * 0.24)).rotation.x = s * 0.5
+			size = Vector3(.5,.5,.5)
+			var seat: Node3D = w.style_model(SEAT_STIL)
+			seat.rotation.y = PI/2
+			seat.scale = Vector3.ONE*.86
+			add_child(seat)
 	var c := CollisionShape3D.new()
 	c.shape = _box_shape(size)
 	add_child(c)

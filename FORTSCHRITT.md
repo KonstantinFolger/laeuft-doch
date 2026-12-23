@@ -23,10 +23,10 @@ Lokale Commits und verifizierte Bundles; keine Veröffentlichung.
 - [x] Fehlender Sitz mit gerissenen Ketten; Fahrt-/Strom-Lauflichter.
 
 ### Arbeitsplatz und Gegenstände
-- [ ] Steuerpult (Tempo, Notaus, Bügelschalter, Anzeigen), Motor (Hitze, Glut, Rauch).
-- [ ] Wasserfass, drei Dixis (Tür, Belegung 0–2), Werkzeugbude und Preise aus SHOP.
-- [ ] Eimer leer/voll, Schubkarre leer/beladen, abgerissener Sitz, Panzertape.
-- [ ] Ego-Hände mit Fingern, Schraubenschlüssel, sichtbare getragene Dinge.
+- [x] Steuerpult (Tempo, Notaus, Bügelschalter, Anzeigen), Motor (Hitze, Glut, Rauch).
+- [x] Wasserfass, drei Dixis (Tür, Belegung 0–2), Werkzeugbude und Preise aus SHOP.
+- [x] Eimer leer/voll, Schubkarre leer/beladen, abgerissener Sitz, Panzertape-Modell/visuelle Reparatur.
+- [x] Ego-Hände mit Fingern, Schraubenschlüssel, sichtbare getragene Dinge.
 
 ### Figuren
 - [x] Oma aus der gemeinsamen Stiltest-Geometrie als echte Gastfigur mit 10 gewichteten Knochen und 5 Materialflächen.
@@ -66,3 +66,6 @@ Lokale Commits und verifizierte Bundles; keine Veröffentlichung.
 - Teststand Etappe 2: Import grün; Grafiktest 12 OK (vier Stufen, alte Anker, Bügel, Tape, gerissene Ketten, Spiegelmasken); Spiel-Selbsttest 46 OK. Echte Forward+-Bilder und Rendering-Metriken werden gerade erzeugt.
 - Alte Parkteile werden jetzt ohne gebackene Lichtverstärkung beleuchtet; der Mast ist aus dem alten Parkmesh ausgeschnitten. Neue Bauteile nutzen die freigegebenen Modellierquellen. Die Schaukeln behalten die Originalhöhe und den Originalanker; der Sitz ist auf -5,10 m relativ zum Aufhängepunkt angepasst. Keine Änderungen an `game.gd`, Netzwerkformat oder Park-Kollisionen.
 - Vier gespeicherte Stufen schalten Beleuchtungs-/Spiegeleffekte und Auflösung um. Reale Low-End-FPS weiterhin offen. Der Spielrenderer ist Forward+; Mobile als optionaler Startparameter ist nicht die Standardansicht.
+
+- Teststand Etappe 3: Import erfolgreich, Werkstatttest 12 OK und Spiel-Selbsttest 46 OK. Echte Türen öffnen und schließen aus vorhandener Belegung, Bedienpunkte unverändert, Handlayer separat und Werkzeug beim Tragen verborgen. Keine neue Handlungsregel und kein Netzwerkfeld. Die Bildkontrolle folgt nach der auf Software-Vulkan laufenden Forward+-Probe.
+- Neue Modellquellen: `tools/kirmes/arbeitsplatz.py`; der Werkzeugladen wird aus der gemeinsamen Stiltest-Quelle geladen. Alte Pult- und Werkzeugbudendreiecke sind aus dem Parkmesh ausgeschnitten, die Kollisionen unverändert.

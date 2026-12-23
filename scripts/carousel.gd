@@ -18,6 +18,15 @@ const SITZ_STIL := preload("res://assets/models/kirmes/spiel_sitz.glb")
 const BUEGEL_STIL := preload("res://assets/models/kirmes/spiel_buegel.glb")
 const KETTE_REST := preload("res://assets/models/kirmes/ketten_rest.glb")
 const TAPE_STIL := preload("res://assets/models/kirmes/sitz_tape.glb")
+const PULT_STIL := preload("res://assets/models/kirmes/pult.glb")
+const HEBEL_STIL := preload("res://assets/models/kirmes/hebel.glb")
+const NOTAUS_STIL := preload("res://assets/models/kirmes/notaus.glb")
+const SCHALTER_STIL := preload("res://assets/models/kirmes/schalter.glb")
+const MOTOR_STIL := preload("res://assets/models/kirmes/motor.glb")
+const FASS_STIL := preload("res://assets/models/kirmes/wasserfass.glb")
+const DIXI_STIL := preload("res://assets/models/kirmes/dixi.glb")
+const DIXI_TUER := preload("res://assets/models/kirmes/dixituer.glb")
+const BUDE_STIL := preload("res://assets/models/kirmes/werkzeug.glb")
 
 var game: Node
 var world: Node
@@ -52,6 +61,9 @@ var _lever: Node3D
 var _switch: Node3D
 var _screen: Label3D
 var _dixi_lbl: Array[Label3D] = []
+var _dixi_tueren: Array[Node3D] = []
+var _dixi_vorher := PackedInt32Array([0,0,0])
+var _dixi_timer := PackedFloat32Array([0,0,0])
 var _smoke: CPUParticles3D
 var _hot: StandardMaterial3D
 var _organ: AudioStreamPlayer3D
@@ -206,57 +218,35 @@ func _sign(pos: Vector3, yaw: float, text: String, size: float) -> Node3D:
 
 
 func _build_panel() -> void:
+	var pult: Node3D = world.style_model(PULT_STIL)
+	add_child(pult)
+	pult.position = PANEL
+	_fahrt_lampen(pult, false)
+	# Sämtliche Bedienstellen behalten den bisherigen lokalen Ursprung.
 	var h := Node3D.new()
 	add_child(h)
 	h.position = PANEL + Vector3(0, 1.0, 0)
-	world.prim(_box(Vector3(1.25, 0.05, 0.5)), "dark", h, Vector3(0, 0.02, 0))
-	# Hebel
-	world.prim(_box(Vector3(0.12, 0.03, 0.36)), "chrome", h, Vector3(0, 0.05, 0))
-	_lever = Node3D.new()
+	_lever = world.style_model(HEBEL_STIL)
 	h.add_child(_lever)
-	_lever.position = Vector3(0, 0.05, 0)
-	world.prim(_cyl(0.018, 0.022, 0.34), "chrome", _lever, Vector3(0, 0.17, 0))
-	var knob := MeshInstance3D.new()
-	var sp := SphereMesh.new()
-	sp.radius = 0.055
-	sp.height = 0.11
-	knob.mesh = sp
-	knob.material_override = _glowing(Color(0.95, 0.65, 0.05), 0.5)
-	_lever.add_child(knob)
-	knob.position.y = 0.36
-	world.add_spot("lever", 0, h, Vector3(0, 0.25, 0), 0.17, 2.6)
-	# Notaus
-	var yb: MeshInstance3D = world.prim(_box(Vector3(0.26, 0.05, 0.26)), "yellow", h, Vector3(0.42, 0.06, 0))
-	yb.rotation.y = 0.0
-	var red := MeshInstance3D.new()
-	red.mesh = _cyl(0.095, 0.075, 0.09)
-	red.material_override = _glowing(Color(1.0, 0.04, 0.02), 0.8)
-	h.add_child(red)
-	red.position = Vector3(0.42, 0.13, 0)
-	world.add_spot("estop", 0, h, Vector3(0.42, 0.13, 0), 0.17, 2.6)
-	# Buegel
-	_switch = Node3D.new()
+	_lever.position = Vector3(0,.05,0)
+	world.add_spot("lever",0,h,Vector3(0,.25,0),.17,2.6)
+	var notstop: Node3D = world.style_model(NOTAUS_STIL)
+	h.add_child(notstop)
+	notstop.position = Vector3(.42,.06,0)
+	world.add_spot("estop",0,h,Vector3(.42,.13,0),.17,2.6)
+	_switch = world.style_model(SCHALTER_STIL)
 	h.add_child(_switch)
-	_switch.position = Vector3(-0.42, 0.06, 0)
-	var sw := MeshInstance3D.new()
-	sw.mesh = _box(Vector3(0.09, 0.2, 0.06))
-	sw.material_override = _glowing(Color(0.1, 0.45, 1.0), 0.8)
-	_switch.add_child(sw)
-	sw.position.y = 0.08
-	world.add_spot("bars", 0, h, Vector3(-0.42, 0.14, 0), 0.17, 2.6)
-	for d in [["TEMPO", 0.0], ["NOTAUS", 0.42], ["BÜGEL", -0.42]]:
-		var l: Label3D = world.label(d[0], 0.075, Color(1.1, 1.05, 0.9), h)
-		l.position = Vector3(d[1], 0.095, 0.21)
-		l.rotation.x = -PI / 2
-	# Anzeige
-	for s in [-1.0, 1.0]:
-		world.prim(_box(Vector3(0.05, 0.75, 0.05)), "frame", h, Vector3(s * 0.58, 0.35, -0.24))
-	world.prim(_box(Vector3(1.28, 0.36, 0.06)), "dark", h, Vector3(0, 0.68, -0.24))
-	_screen = world.label("", 0.082, Color(1.4, 0.75, 0.12), h)
-	_screen.position = Vector3(0, 0.68, -0.205)
-	var f := SystemFont.new()
-	f.font_names = PackedStringArray(["Consolas", "Courier New"])
-	_screen.font = f
+	_switch.position = Vector3(-.42,.06,0)
+	world.add_spot("bars",0,h,Vector3(-.42,.14,0),.17,2.6)
+	for d in [["TEMPO",0.0],["NOTAUS",.42],["BÜGEL",-.42]]:
+		var l: Label3D = world.label(d[0],.075,Color("ffdfaa"),h)
+		l.position = Vector3(d[1],.095,.21)
+		l.rotation.x = -PI/2
+	_screen = world.label("",.082,Color(1.4,.75,.12),h)
+	_screen.position = Vector3(0,.68,-.122)
+	var font := SystemFont.new()
+	font.font_names = PackedStringArray(["Consolas","Courier New"])
+	_screen.font = font
 
 
 func _build_motor() -> void:
@@ -264,22 +254,19 @@ func _build_motor() -> void:
 	add_child(h)
 	h.position = MOTOR
 	_hot = StandardMaterial3D.new()
-	_hot.albedo_color = Color(0.20, 0.23, 0.20)
-	_hot.metallic = 0.3
-	_hot.roughness = 0.5
+	_hot.albedo_color = Color("4d5150")
+	_hot.metallic = .44
+	_hot.roughness = .46
 	_hot.emission_enabled = true
-	_hot.emission = Color(1.0, 0.18, 0.03)
-	var b := MeshInstance3D.new()
-	b.mesh = _box(Vector3(1.3, 0.95, 0.85))
-	b.material_override = _hot
-	h.add_child(b)
-	b.position.y = 0.52
-	world.prim(_cyl(0.3, 0.3, 0.7), "frame", h, Vector3(0.95, 0.5, 0)).rotation.z = PI / 2
-	world.prim(_cyl(0.07, 0.07, 0.7), "chrome", h, Vector3(-0.4, 1.3, 0))
-	for k in 5:
-		world.prim(_box(Vector3(0.04, 0.7, 0.9)), "dark", h, Vector3(-0.4 + k * 0.2, 0.52, 0))
-	var l: Label3D = world.label("MOTOR", 0.2, Color(1.1, 0.8, 0.1), h)
-	l.position = Vector3(0, 1.12, 0.36)
+	_hot.emission = Color(1.0,.18,.03)
+	var motorbild: Node3D = world.style_model(MOTOR_STIL)
+	h.add_child(motorbild)
+	for mi: MeshInstance3D in motorbild.find_children("*","MeshInstance3D",true,false):
+		for i in mi.mesh.get_surface_count():
+			if mi.mesh.surface_get_material(i).resource_name == "MotorGlut":
+				mi.set_surface_override_material(i, _hot)
+	var l: Label3D = world.label("MOTOR",.10,Color("10252b"),h)
+	l.position = Vector3(-.05,.63,.435)
 	_smoke = CPUParticles3D.new()
 	var q := QuadMesh.new()
 	q.size = Vector2(0.8, 0.8)
@@ -321,41 +308,31 @@ func _build_motor() -> void:
 
 
 func _build_yard() -> void:
-	var h := Node3D.new()
+	var h: Node3D = world.style_model(FASS_STIL)
 	add_child(h)
 	h.position = BARREL
-	world.prim(_cyl(0.42, 0.42, 1.0), "car_paint", h, Vector3(0, 0.5, 0))
-	for y in [0.3, 0.7]:
-		world.prim(_cyl(0.435, 0.435, 0.04), "chrome", h, Vector3(0, y, 0))
-	world.prim(_cyl(0.39, 0.39, 0.02), "glass", h, Vector3(0, 0.995, 0))
-	var l: Label3D = world.label("WASSER", 0.2, Color(1.1, 1.1, 1.1), h)
-	l.position = Vector3(0, 1.3, 0)
-	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	world.add_spot("barrel", 0, h, Vector3(0, 0.8, 0), 0.7, 2.8)
-	world.solid_box(BARREL + Vector3(0, 0.5, 0), Vector3(0.75, 1.0, 0.75))
-	var blue := StandardMaterial3D.new()
-	blue.albedo_color = Color(0.03, 0.20, 0.34)
-	blue.roughness = 0.55
+	var l: Label3D = world.label("WASSER",.10,Color("10252b"),h)
+	l.position = Vector3(0,.63,.433)
+	world.add_spot("barrel",0,h,Vector3(0,.8,0),.7,2.8)
+	world.solid_box(BARREL+Vector3(0,.5,0),Vector3(.75,1.0,.75))
 	for i in DIXI.size():
 		var d := Node3D.new()
 		add_child(d)
 		d.position = DIXI[i]
-		d.rotation.y = PI / 2
-		var b := MeshInstance3D.new()
-		b.mesh = _box(Vector3(1.15, 2.25, 1.15))
-		b.material_override = blue
-		d.add_child(b)
-		b.position.y = 1.15
-		world.prim(_box(Vector3(1.25, 0.1, 1.25)), "panel_b", d, Vector3(0, 2.32, 0))
-		world.prim(_box(Vector3(0.82, 1.9, 0.03)), "sheet", d, Vector3(0, 1.05, 0.59))
-		world.prim(_box(Vector3(0.05, 0.16, 0.05)), "chrome", d, Vector3(0.32, 1.05, 0.62))
-		var t: Label3D = world.label("DIXI", 0.26, Color(0.03, 0.1, 0.2), d)
-		t.position = Vector3(0, 1.7, 0.61)
-		var n: Label3D = world.label("", 0.13, Color(0.03, 0.1, 0.2), d)
-		n.position = Vector3(0, 1.42, 0.61)
+		d.rotation.y = PI/2
+		var body: Node3D = world.style_model(DIXI_STIL)
+		d.add_child(body)
+		var door: Node3D = world.style_model(DIXI_TUER)
+		d.add_child(door)
+		door.position = Vector3(-.41,1.05,.59)
+		_dixi_tueren.append(door)
+		var t: Label3D = world.label("DIXI",.10,Color("10252b"),d)
+		t.position = Vector3(0,2.09,.57)
+		var n: Label3D = world.label("",.11,Color("10252b"),door)
+		n.position = Vector3(.41,.5,.067)
 		_dixi_lbl.append(n)
-		world.add_spot("dixi", i, d, Vector3(0, 1.1, 0.5), 0.85, 3.0)
-		world.solid_box(DIXI[i] + Vector3(0, 1.1, 0), Vector3(1.15, 2.3, 1.15))
+		world.add_spot("dixi",i,d,Vector3(0,1.1,.5),.85,3.0)
+		world.solid_box(DIXI[i] + Vector3(0,1.1,0),Vector3(1.15,2.3,1.15))
 
 
 func _build_shop() -> void:
@@ -366,24 +343,35 @@ func _build_shop() -> void:
 		add_child(base)
 		base.position = world.v3(s["counter"])
 		base.rotation.y = s["yaw"]
+		var laden: Node3D = world.style_model(BUDE_STIL, false)
+		base.add_child(laden)
+		laden.position.y = -1.12
+		laden.scale.x = 1.3 / 1.56
+		_fahrt_lampen(laden,false)
+		for mi: MeshInstance3D in laden.find_children("*","MeshInstance3D",true,false):
+			for i in mi.mesh.get_surface_count():
+				var alt := mi.mesh.surface_get_material(i) as StandardMaterial3D
+				if alt and (alt.resource_name.begins_with("Latte_") or alt.resource_name == "Brett"):
+					var wood := ShaderMaterial.new()
+					wood.shader = preload("res://shaders/kirmes/holz.gdshader")
+					wood.set_shader_parameter("grund",alt.albedo_color)
+					wood.set_shader_parameter("rauheit",alt.roughness)
+					mi.set_surface_override_material(i,wood)
 		var list: Array = game.SHOP.keys()
 		for i in list.size():
 			var h := Node3D.new()
 			base.add_child(h)
-			h.position = Vector3((i - (list.size() - 1) * 0.5) * 1.3, 0, 0)
-			match list[i]:
-				"tape":
-					world.prim(_cyl(0.13, 0.13, 0.09), "chrome", h, Vector3(0, 0.13, 0)).rotation.x = PI / 2
-				"turbo":
-					world.prim(_box(Vector3(0.34, 0.2, 0.2)), "panel_a", h, Vector3(0, 0.12, 0))
-					world.prim(_cyl(0.05, 0.05, 0.3), "chrome", h, Vector3(0.1, 0.3, 0))
-				"barrow":
-					world.prim(_box(Vector3(0.3, 0.1, 0.16)), "panel_a", h, Vector3(0, 0.15, 0))
-					world.prim(_cyl(0.06, 0.06, 0.04), "dark", h, Vector3(0.18, 0.06, 0)).rotation.x = PI / 2
+			h.position = Vector3((i - (list.size()-1)*.5)*1.3,0,0)
 			var it: Dictionary = game.SHOP[list[i]]
-			var l: Label3D = world.label("%s\n%d €" % [it["name"], it["cost"]], 0.14, Color(1.25, 1.1, 0.6), h)
-			l.position = Vector3(0, 0.55, 0.05)
-			world.add_spot("buy_" + list[i], 0, h, Vector3(0, 0.2, 0), 0.5, 2.8)
+			var l: Label3D = world.label(it["name"],.09,Color("10252b"),h)
+			l.position = Vector3(0,-.065,.532)
+			var price: Label3D = world.label("%d €" % it["cost"],.13,Color("822034"),h)
+			price.position = Vector3(0,-.183,.532)
+			world.add_spot("buy_"+list[i],0,h,Vector3(0,.2,0),.5,2.8)
+			world._dyn_omni(h.global_position+Vector3(0,1.4,0),Color("ffdda5"),2.1,3.4)
+		var humor: Label3D = world.label("GARANTIE\nBIS ZUM KAUF",.11,Color("5e2335"),laden)
+		humor.position = Vector3(0,.554,.277)
+		humor.rotation.z = .094
 
 
 # ------------------------------------------------------------------ Lage
@@ -572,7 +560,13 @@ func _process(delta: float) -> void:
 	_screen.text = "STUFE %s  %s\nMOTOR %s\nFAHRGELD %d €" % ["!!" if jam else str(level), "BÜGEL ZU" if bars else "BÜGEL AUF", bar, int(game.pot_show)]
 	_screen.modulate = Color(2.0, 0.15, 0.08) if (jam or heat > 0.8) and blink else Color(1.4, 0.75, 0.12)
 	for i in DIXI.size():
-		_dixi_lbl[i].text = ["FREI", "BESETZT", "SEHR BESETZT"][mini(game.dixi[i], 2)]
+		var belegung: int = mini(game.dixi[i], 2)
+		if belegung != _dixi_vorher[i]:
+			_dixi_timer[i] = .82
+			_dixi_vorher[i] = belegung
+		_dixi_timer[i] = maxf(0.0, _dixi_timer[i] - delta)
+		_dixi_tueren[i].rotation.y = lerpf(_dixi_tueren[i].rotation.y, -1.27 if _dixi_timer[i] > .32 else 0.0, minf(1.0,delta*11.0))
+		_dixi_lbl[i].text = "%s %d/2" % [["FREI","BESETZT","VOLL"][belegung],belegung]
 	_hot.emission_energy_multiplier = pow(maxf(0.0, heat - 0.35), 1.6) * 2.2
 	_smoke.emitting = heat > 0.6
 	_smoke.speed_scale = 0.6 + heat

@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dmf75qp1dmyd4"
-path="res://.godot/imported/werkzeug.glb-8315415a25610a004fa91b357ebfcfae.scn"
+uid="uid://bqjgkpccf1ar1"
+path="res://.godot/imported/schubkarre.glb-2680ce6c6d5d874edfa6f1a60f4a0e05.scn"
 
 [deps]
 
-source_file="res://stiltest/modelle/werkzeug.glb"
-dest_files=["res://.godot/imported/werkzeug.glb-8315415a25610a004fa91b357ebfcfae.scn"]
+source_file="res://assets/models/kirmes/schubkarre.glb"
+dest_files=["res://.godot/imported/schubkarre.glb-2680ce6c6d5d874edfa6f1a60f4a0e05.scn"]
 
 [params]
 
