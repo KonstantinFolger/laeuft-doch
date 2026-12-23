@@ -215,18 +215,43 @@ func build() -> void:
 	arrays[Mesh.ARRAY_INDEX]=indices
 	ground_mesh=ArrayMesh.new()
 	ground_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-	var mi := MeshInstance3D.new()
-	mi.name = "Terrain"
-	mi.mesh = ground_mesh
 	var mat := ShaderMaterial.new()
 	mat.shader=preload("res://shaders/kirmes/bachtal.gdshader")
 	mat.set_shader_parameter("erde",preload("res://assets/lehm.png"))
 	mat.set_shader_parameter("stein",preload("res://assets/schiefer.png"))
-	mi.material_override = mat
-	mi.layers = 16
-	add_child(mi)
+	# Die Kollisionsfläche bleibt durchgehend. Sichtbare Teilnetze teilen dieselben Kanten.
+	for z in range(0,DEPTH-1,36):
+		for x in range(0,WIDTH-1,36):
+			_tile(x,z,arrays,mat)
 	_water()
 	_depot()
+
+
+func _tile(x: int,z: int,arrays: Array,mat: Material) -> void:
+	var local := []
+	local.resize(Mesh.ARRAY_MAX)
+	var w:=mini(37,WIDTH-x)
+	var h:=mini(37,DEPTH-z)
+	for attribute in [Mesh.ARRAY_VERTEX,Mesh.ARRAY_NORMAL,Mesh.ARRAY_TEX_UV]:
+		var data=arrays[attribute].slice(0,0)
+		for j in h:
+			var start:=(z+j)*WIDTH+x
+			data.append_array(arrays[attribute].slice(start,start+w))
+		local[attribute]=data
+	var indices:=PackedInt32Array()
+	for j in h-1:
+		for k in w-1:
+			var i:=j*w+k
+			indices.append_array(PackedInt32Array([i,i+1,i+w,i+1,i+1+w,i+w]))
+	local[Mesh.ARRAY_INDEX]=indices
+	var tile:=ArrayMesh.new()
+	tile.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,local)
+	var mi:=MeshInstance3D.new()
+	mi.name="Tal_%d_%d"%[x,z]
+	mi.mesh=tile
+	mi.material_override=mat
+	mi.layers=16
+	add_child(mi)
 
 
 func _rounded(raw: Array) -> PackedVector2Array:
@@ -264,23 +289,20 @@ func _water() -> void:
 			st.add_vertex(Vector3(q,WATER,z))
 	var water := MeshInstance3D.new()
 	water.mesh = st.commit()
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color("28525b")
-	m.roughness = .21
-	m.metallic = .34
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var m := ShaderMaterial.new()
+	m.shader=preload("res://shaders/kirmes/bach.gdshader")
+	m.set_shader_parameter("wellen",preload("res://assets/lehm.png"))
 	water.material_override = m
 	water.layers = 16
 	add_child(water)
 
 
 func _depot() -> void:
-	# Ein sichtbarer Cart-Pool; fahrbare Fahrzeuge werden im nächsten Teilschritt ergänzt.
-	_box(Vector3(7,.05,-32),Vector3(17,.08,15),Color("404c48"))
+	_box(Vector3(7,-.034,-32),Vector3(17,.08,15),Color("404c48"))
 	for i in 3:
-		var at := Vector3([1.0,5.5,12.0][i],.10,-25.1)
-		_box(at,Vector3(3.6,.03,.11),Color("d4b452"))
-		_box(at+Vector3(0,0,-4),Vector3(3.6,.03,.11),Color("d4b452"))
+		var at := Vector3([1.0,5.5,12.0][i],.009,-25.1)
+		_box(at,Vector3(3.6,.005,.11),Color("d4b452"))
+		_box(at+Vector3(0,0,-4),Vector3(3.6,.005,.11),Color("d4b452"))
 
 
 func _box(p: Vector3,s: Vector3,c: Color) -> void:

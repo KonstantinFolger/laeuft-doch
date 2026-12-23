@@ -10,6 +10,7 @@ const FICHTE := preload("res://assets/models/kirmes/fichte.glb")
 const BOLT_NEU := preload("res://assets/models/kirmes/bolt_neu.glb")
 const TORFLUEGEL := preload("res://assets/models/kirmes/torfluegel.glb")
 
+var ufer := preload("res://scripts/ufer.gd").new()
 var gelaende: Node3D
 var data: Dictionary
 var track: Track
@@ -59,7 +60,10 @@ func _ready() -> void:
 	_static_models()
 	_lights()
 	_collision()
+	add_child(ufer)
+	ufer.build(self)
 	_map_details()
+	_approaches()
 	_signs()
 	_bolts()
 	_gate()
@@ -104,12 +108,14 @@ func _environment() -> void:
 	_moon.light_energy = .38
 	_moon.light_volumetric_fog_energy = .15
 	_moon.rotation_degrees = Vector3(-42,153,0)
-	_moon.directional_shadow_max_distance = 48.0
+	_moon.directional_shadow_max_distance = 36.0
+	_moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(_moon)
 
 
 func set_graphics_quality(i: int) -> void:
 	graphics_quality = clampi(i, 0, 3)
+	ufer.quality(graphics_quality)
 	var forward := RenderingServer.get_current_rendering_method() == "forward_plus"
 	var high := graphics_quality >= 2 and forward
 	var ultra := graphics_quality == 3 and forward
@@ -182,7 +188,9 @@ func style_model(vorlage: PackedScene, dynamic := true) -> Node3D:
 func _static_models() -> void:
 	# Sämtliche statischen sichtbaren Parkteile stammen jetzt direkt aus den
 	# Spielmaßen von park.json. Kein altes zusammengefasstes Parkmesh darunter.
-	add_child(style_model(PARK_NEU,false))
+	var park := style_model(PARK_NEU,false)
+	park.name="park_neu"
+	add_child(park)
 	var r: Array = data["ground"]
 	gelaende = Gelaende.new()
 	add_child(gelaende)
@@ -369,7 +377,9 @@ func _collision() -> void:
 	_solid = body
 	var shape: ConcavePolygonShape3D = gelaende.ground_mesh.create_trimesh_shape()
 	shape.backface_collision = true
-	_shape(body, shape, Transform3D.IDENTITY)
+	var floor_body := StaticBody3D.new()
+	add_child(floor_body)
+	_shape(floor_body, shape, Transform3D.IDENTITY)
 	var safety := WorldBoundaryShape3D.new()
 	safety.plane = Plane(Vector3.UP,-8.0)
 	_shape(body, safety, Transform3D.IDENTITY)
@@ -407,9 +417,11 @@ func _collision() -> void:
 
 # ------------------------------------------------------------------ Schilder, Pult, Schrauben
 func _map_details() -> void:
-	for h in Gelaende.HAZARDS:
-		var p: Vector2 = h[0]
-		var at := safe_ground(Vector3(p.x+3.4,0,p.y),0)
+	var posts := [Vector2(-14,-66),Vector2(-2,-47),Vector2(34,-40),Vector2(69,-11),Vector2(32,-10),Vector2(-34,-20)]
+	for i in posts.size():
+		var h: Array = Gelaende.HAZARDS[i]
+		var p: Vector2 = posts[i]
+		var at := safe_ground(Vector3(p.x,0,p.y),0)
 		var post := style_model(preload("res://assets/models/kirmes/rad_schild.glb"),false)
 		add_child(post)
 		post.position = at
@@ -820,3 +832,57 @@ func safe_ground(p: Vector3,lift := .05) -> Vector3:
 
 func terrain_surface(p: Vector3) -> String:
 	return Gelaende.surface_at(p)
+
+
+func _festoon(a: Vector3,b: Vector3) -> void:
+	var last := a
+	for i in range(1,17):
+		var t:=i/16.0
+		var p:=a.lerp(b,t)-Vector3.UP*(.83*4*t*(1-t))
+		var wire:=_timber((p+last)*.5,Vector3(.028,.028,last.distance_to(p)+.02),Color("2d2726"))
+		wire.look_at(p)
+		_timber(p-Vector3.UP*.096,Vector3(.092,.15,.092),[Color("ffaa43"),Color("fc4d41"),Color("71ebd9")][i%3],false,true)
+		last=p
+
+
+func _approaches() -> void:
+	var poles: Array[Vector3]=[]
+	for p: Vector2 in [Vector2(-12,-38),Vector2(-7,-23),Vector2(-1,-23),Vector2(16,-23),
+			Vector2(16,-41),Vector2(33,-30),Vector2(23,-36),Vector2(30,-48),
+			Vector2(44,-41),Vector2(63,-41),Vector2(71,-34),Vector2(77,-25),
+			Vector2(68,-13),Vector2(55,-7),Vector2(41,-9),Vector2(28,-3),Vector2(15,-9),
+			Vector2(-10,-49),Vector2(-6,-60),Vector2(-36,-59),Vector2(-51,-55),Vector2(-62,-45),Vector2(-51,-28)]:
+		var at:=safe_ground(Vector3(p.x,0,p.y),-.16)
+		_timber(at+Vector3.UP*2.15,Vector3(.15,4.3,.15),Color("583e31"))
+		_timber(at+Vector3.UP*3.92,Vector3(.29,.44,.29),Color("ffbc67"),false,true)
+		_timber(at+Vector3.UP*4.18,Vector3(.49,.10,.49),Color("283438"))
+		_dyn_omni(at+Vector3.UP*3.82,Color("ffb765"),3.65,11.8)
+		poles.append(at+Vector3.UP*4.25)
+	for pair in [[1,2],[2,3],[3,4],[12,13],[19,20]]:
+		_festoon(poles[pair[0]],poles[pair[1]])
+	for z in [-83,-71,-53,-40,-20,1,14]:
+		var at:=safe_ground(Vector3(Gelaende.creek_x(z)+3.9,0,z),0)
+		_timber(at+Vector3.UP*.46,Vector3(.13,1.05,.13),Color("623d2b"))
+		_timber(at+Vector3.UP,Vector3(.18,.21,.18),Color("96faff"),false,true)
+		_dyn_omni(at+Vector3.UP*1.52,Color("80e9ff"),2.8,8.5)
+	for p in [Vector3(-25,0,-12.49),Vector3(-12,0,-12.49),Vector3(-25,0,-7.51),Vector3(-12,0,-7.51)]:
+		_timber(p+Vector3.UP*1.98,Vector3(.17,4.0,.17),Color("78452e"))
+	for z in [-12.49,-7.51]:
+		_festoon(Vector3(-25,4,z),Vector3(-12,4,z))
+	for x in [-25,-12]:
+		_festoon(Vector3(x,4,-12.49),Vector3(x,4,-7.51))
+	for i in 5:
+		var pos:=Vector3(14.55,.56,-38.9+i*.84)
+		var hay:=i<3
+		_timber(pos,Vector3(1.43,1.04,.79),Color("b89140" if hay else "77543d"),true)
+		for s in [-1,1]:
+			_timber(pos+Vector3(s*.43,0,0),Vector3(.07,1.06,.81),Color("43352e"))
+	for i in 19:
+		_timber(Vector3(-.94+i*.26,1,-37.9),Vector3(.042,2,.05),Color("777b75"))
+	for i in 6:
+		_timber(Vector3(1.4,.15+i*.36,-37.9),Vector3(4.85,.04,.05),Color("8b8b75"))
+	solid_box(Vector3(1.4,1,-37.9),Vector3(4.85,2,.05))
+	for i in 8:
+		_timber(Vector3(-.45+.42*i,.19+i*.04,-38.7),Vector3(1.6,.18,.48),Color("704638")).rotation.y=i*.72
+	var sign := label("BETRIEBSHOF",.54,Color("ffcf74"))
+	sign.position=Vector3(7,3.54,-34.2)

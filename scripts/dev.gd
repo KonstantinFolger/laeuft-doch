@@ -38,7 +38,7 @@ static func wanted() -> bool:
 
 
 func _ready() -> void:
-	await wait(0.6)
+	await wait(.01 if args()[0].begins_with("talbilder=") else .6)
 	for a in args():
 		if a.begins_with("shots="):
 			await _shots(a.trim_prefix("shots="))
@@ -60,6 +60,8 @@ func _ready() -> void:
 			await _fig_shots(a.trim_prefix("fig-bilder="))
 		elif a == "parktest":
 			await _parktest()
+		elif a.begins_with("talbilder="):
+			await _valley_shots(a.trim_prefix("talbilder="))
 		elif a == "routentest":
 			await _routes()
 		elif a == "maptest":
@@ -1319,4 +1321,43 @@ func _routes() -> void:
 			check("Cart vom Bach %d / %d"%[z,side],await _travel(path,true))
 			game.carts[0].reset()
 			check("Gast vom Bach %d / %d"%[z,side],await _travel(path,false,true))
+	finished+=1
+
+
+func _valley_shots(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	game.quiet=true
+	game.start_solo("Kamera")
+	game.hud._ui.hide()
+	game.me().lamp_on=false
+	game.time_left=game.DAY_TIME*.28
+	game.world.dawn=.17
+	var views:=[
+		["01-huegel",Vector3(35,2.2,-33),Vector3(24,8.9,-41)],
+		["02-bach",Vector3(-15,2.2,-16),Vector3(-20,-.55,-24)],
+		["03-bruecke",Vector3(-10,1.82,-10),Vector3(-37,2.0,-10)],
+		["04-schlamm",Vector3(70.4,2.2,-19),Vector3(64,2,-1)],
+		["05-wald",Vector3(-57,1.9,-39),Vector3(-55,2.3,-57)],
+		["06-geisterbahn",Vector3(-54,2.0,-53),Vector3(-55,4,-63)],
+		["07-senke",Vector3(20,1.9,-9),Vector3(49,.6,-5)],
+		["08-betriebshof",Vector3(-2,2.4,-24),Vector3(8,1.2,-32)]]
+	for q in [2,0]:
+		if q==0 and not dir.ends_with("final"):
+			break
+		game.hud.set_quality(q)
+		for entry in views:
+			var cam:=Camera3D.new()
+			cam.fov=64
+			cam.near=.07
+			game.add_child(cam)
+			cam.position=game.world.safe_ground(entry[1],entry[1].y)
+			cam.look_at(entry[2])
+			cam.current=true
+			await RenderingServer.frame_post_draw
+			if q==2:
+				await _snap(dir,entry[0])
+			else:
+				await RenderingServer.frame_post_draw
+			print("BUDGET ",q," ",entry[0]," gesamt ",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)," sichtbar ",get_viewport().get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME))
+			cam.queue_free()
 	finished+=1

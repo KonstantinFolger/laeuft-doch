@@ -28,9 +28,9 @@ void fragment() {
 	float nass = max(ufer,max(matsch*.88,senke));
 	float kies = smoothstep(.45,.79,bruch.b*.56+wolke.b*.44+humus.a*.13);
 	vec3 gras = mix(vec3(.016,.040,.021),vec3(.089,.112,.036),smoothstep(.28,.78,struktur));
-	vec3 lehm = mix(vec3(.144,.079,.041),vec3(.30,.223,.149),struktur);
+	vec3 lehm = mix(vec3(.090,.046,.023),vec3(.212,.142,.077),struktur);
 	vec3 fels = mix(vec3(.038,.042,.049),vec3(.184,.168,.126),bruch.b);
-	vec3 spur = mix(lehm,vec3(.28,.26,.222),kies*.58);
+	vec3 spur = mix(lehm,vec3(.19,.168,.139),kies*.39);
 	vec3 grund = mix(gras, fels, abriss);
 	grund = mix(grund,mix(spur,vec3(.104,.051,.021),matsch*.84),max(weg,pfad*.88));
 	grund = mix(grund,vec3(.065,.042,.023),max(ufer,matsch*.53));
@@ -39,8 +39,8 @@ void fragment() {
 	grund = mix(grund,vec3(.043,.079,.088),pfuetze*.8);
 	ALBEDO = OUTPUT_IS_SRGB ? pow(grund,vec3(.4545)) : grund;
 	ROUGHNESS = mix(.94,.26,pfuetze*.94+.06*nass);
-	SPECULAR = mix(.15,.55,pfuetze);
+	SPECULAR = mix(.055,.4,pfuetze);
 	vec2 drall = mix(humus.rg,bruch.rg,abriss)-.5;
-	vec3 n = normalize(oben+vec3(drall.x,0.,drall.y)*(.63*nah*(1.-pfuetze)));
+	vec3 n = normalize(oben+vec3(drall.x,0.,drall.y)*(.40*nah*(1.-pfuetze)));
 	NORMAL = normalize((VIEW_MATRIX*vec4(n,0.)).xyz);
 }

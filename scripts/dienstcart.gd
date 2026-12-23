@@ -17,6 +17,7 @@ var command_t := 0.0
 var wobble := 0.0
 var bog := 0.0
 var roll := 0.0
+var _box: CollisionShape3D
 var _model: Node3D
 var _net_pos := Vector3.ZERO
 var _net_yaw := 0.0
@@ -36,6 +37,7 @@ func setup(g: Node, i: int, p: Vector3) -> void:
 	var c := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(1.48,.90,2.77)
+	_box=c
 	c.shape = shape
 	c.position.y = .45
 	add_child(c)
@@ -72,14 +74,15 @@ func reset() -> void:
 	_net_pos = position
 	_net_yaw = heading
 	_net_roll = 0
+	_align_axles(0)
 
 
 func seat_pos(id: int) -> Vector3:
-	return global_position + Basis(Vector3.UP,heading)*Vector3(-.43 if id==driver else .43,.64,-.16)
+	return _model.to_global(Vector3(-.43 if id==driver else .43,.64,-.16))
 
 
 func load_pos() -> Vector3:
-	return global_position+Basis(Vector3.UP,heading)*Vector3(0,.87,1.04)
+	return _model.to_global(Vector3(0,.87,1.04))
 
 
 func exit_pos(id: int) -> Vector3:
@@ -98,6 +101,19 @@ func drive(input: Vector2, stop: bool) -> void:
 	throttle = clampf(-input.y,-1,1)
 	brake = stop
 	command_t = .38
+
+
+# Das Fahrwerk folgt der Steigung zwischen den Achsen und der Querneigung der Spur.
+# Lenkwackeln wirkt nur auf den Aufbau. Auch Clients werten exakt dieselben Höhen aus.
+func _align_axles(lean: float) -> void:
+	var f := -global_basis.z*1.04
+	var r := global_basis.x*.77
+	var p := global_position
+	var slope: float = (game.world.ground_height(p.x+f.x,p.z+f.z)-game.world.ground_height(p.x-f.x,p.z-f.z))/2.08
+	var tilt: float = (game.world.ground_height(p.x+r.x,p.z+r.z)-game.world.ground_height(p.x-r.x,p.z-r.z))/1.54
+	var chassis := Basis(Vector3.RIGHT,clampf(atan(slope),-.63,.63))*Basis(Vector3.BACK,clampf(atan(tilt),-.52,.52))
+	_box.transform=Transform3D(chassis,chassis.y*.45)
+	_model.basis=chassis*Basis(Vector3.BACK,lean)
 
 
 func tick(delta: float) -> void:
@@ -172,8 +188,7 @@ func tick(delta: float) -> void:
 		game.cart_tip(self,forward*speed*.72+Vector3.UP*2.0)
 		wobble=0
 	roll = lerpf(roll,signf(steer)*minf(.30,absf(steer)*absf(speed)*.043) if not tipped else 1.18, minf(delta*6.0,1.0))
-	_model.rotation.z = roll
-	_model.rotation.x = lerpf(_model.rotation.x,clampf(-grade*.5,-.35,.35),minf(delta*5,1.0))
+	_align_axles(roll)
 	_lamp.visible = driver !=0
 
 
@@ -211,5 +226,6 @@ func _process(delta: float) -> void:
 	global_position = _net_pos if global_position.distance_to(_net_pos)>9 else global_position.lerp(_net_pos,f)
 	heading = lerp_angle(heading,_net_yaw,f)
 	rotation.y = heading
-	_model.rotation.z = lerpf(_model.rotation.z,_net_roll,f)
+	roll=lerpf(roll,_net_roll,f)
+	_align_axles(roll)
 	_lamp.visible = driver!=0

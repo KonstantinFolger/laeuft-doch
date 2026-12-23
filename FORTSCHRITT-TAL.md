@@ -13,3 +13,8 @@ Ausgangspunkt ist map-03 (aa92db9), lokaler Branch weiter. Die kumulativen Bundl
 ## Boden und Wege
 - Feste Höhenprofile, Serpentine, gerader Brückenkopf, Stellflächen am Hof und korrigierter Bachverlauf am Hauptplatz. 25/25 Jolt-Proben ohne Bewuchs bestanden.
 - Gemeinsame Dreiecke im Halbmeterraster. Wegekanten, Kies und Schmutz liegen im Bodenmaterial, sodass kein Straßenstreifen mehr unter dem Terrain verschwinden kann. Normalen und Materialmasken stammen aus tools/kirmes/boden.py.
+
+## Erste Sichtprüfung
+- Die ersten acht Godot-PNGs zeigten einen verdeckten Blick auf die Schlammwiese, fast einfarbiges Wasser und stellenweise zu blassen Boden. In Runde zwei laufen eigene Normalen im Wasser, Schotter ist dunkler, die Kiefern haben einen gezackten Rand. Zusätzliche Lichterketten weisen zur Fußbrücke.
+- Erste Messung auf Hoch mit OpenGL über alle Durchgänge bis 5.531.271 Primitive, sichtbar bis 719.443. Zu viel für das Ziel. Das Terrain wird daher in Teilnetzen gezeichnet. Die gemeinsame Kollision ist davon unabhängig.
+- Jolt meldete eine zu große kombinierte Form. Separater Boden und statische Körper je Waldzelle beheben das. Alle sechs Strahlproben und der gesamte maptest sind wieder grün.
