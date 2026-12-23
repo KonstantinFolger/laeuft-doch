@@ -1310,8 +1310,27 @@ func _routes() -> void:
 	game.start_solo("Strecke")
 	await wait(.45)
 	var terrain = game.world.gelaende
+	var gaps := 0
+	var space: PhysicsDirectSpaceState3D = game.me().get_world_3d().direct_space_state
+	for z in range(-93,27,3):
+		for x in range(-80,95,3):
+			var at := Vector3(x+.16,terrain.height_at(x+.16,z+.31),z+.31)
+			var ray := PhysicsRayQueryParameters3D.create(at+Vector3.UP*.1,at-Vector3.UP*.12,1)
+			if space.intersect_ray(ray).is_empty():
+				gaps+=1
+	check("Raster mit 2360 Strahlen, fehlende Treffer %d"%gaps,gaps==0)
+	for i in [28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,63,64,65,66,67,93,94]:
+		var collider: Dictionary=game.world.data["colliders"][i]
+		var at: Vector3=game.world.v3(collider.c)
+		var dy: float=at.y-(collider.h if collider.t=="cyl" else collider.s[1])*.5-terrain.height_at(at.x,at.z)
+		check("Auflage %d, Abstand %.2f m"%[i,dy],absf(dy)<.12)
 	for i in terrain.routes.size():
 		check("Solo-Cart Straße %d"%i, await _travel(terrain.routes[i],true))
+	# Den gefahrenen Wagen zum Schluss neben der Route parken.
+	game.carts[0].reset()
+	game.carts[0].position=game.world.safe_ground(Vector3(-68,0,10))
+	for i in terrain.routes.size():
+		check("Straße zu Fuß %d"%i, await _travel(terrain.routes[i],false))
 	for i in terrain.PATHS.size():
 		check("Fußweg %d"%i, await _travel(terrain._smooth(terrain.PATHS[i]),false))
 	for z in [-78,-49,-20,7]:
@@ -1333,12 +1352,12 @@ func _valley_shots(dir: String) -> void:
 	game.time_left=game.DAY_TIME*.28
 	game.world.dawn=.17
 	var views:=[
-		["01-huegel",Vector3(35,2.2,-33),Vector3(24,8.9,-41)],
+		["01-huegel",Vector3(35,2.2,-34),Vector3(24,8.9,-41)],
 		["02-bach",Vector3(-15,2.2,-16),Vector3(-20,-.55,-24)],
 		["03-bruecke",Vector3(-10,1.82,-10),Vector3(-37,2.0,-10)],
-		["04-schlamm",Vector3(70.4,2.2,-19),Vector3(64,2,-1)],
+		["04-schlamm",Vector3(70.4,2.2,-19),Vector3(63,3.8,-1)],
 		["05-wald",Vector3(-57,1.9,-39),Vector3(-55,2.3,-57)],
-		["06-geisterbahn",Vector3(-54,2.0,-53),Vector3(-55,4,-63)],
+		["06-geisterbahn",Vector3(-55,2.0,-52),Vector3(-55,4,-63)],
 		["07-senke",Vector3(20,1.9,-9),Vector3(49,.6,-5)],
 		["08-betriebshof",Vector3(-2,2.4,-24),Vector3(8,1.2,-32)]]
 	for q in [2,0]:

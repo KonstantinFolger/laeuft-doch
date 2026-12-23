@@ -417,7 +417,7 @@ func _collision() -> void:
 
 # ------------------------------------------------------------------ Schilder, Pult, Schrauben
 func _map_details() -> void:
-	var posts := [Vector2(-14,-66),Vector2(-2,-47),Vector2(34,-40),Vector2(69,-11),Vector2(32,-10),Vector2(-34,-20)]
+	var posts := [Vector2(-14,-66),Vector2(-2,-47),Vector2(31,-41),Vector2(68,-9),Vector2(32,-10),Vector2(-34,-20)]
 	for i in posts.size():
 		var h: Array = Gelaende.HAZARDS[i]
 		var p: Vector2 = posts[i]
@@ -428,6 +428,9 @@ func _map_details() -> void:
 		post.rotation.y = .45
 		var text := label(h[1],.15,Color("ffe0a6"),post)
 		text.position = Vector3(0,1.51,.165)
+		var rear := label(h[1],.126,Color("221c1d"),post)
+		rear.position=Vector3(0,1.51,-.115)
+		rear.rotation.y=PI
 	for z in Gelaende.CROSSINGS:
 		_bridge(z, 2.12 if z == -63.0 else 2.52)
 	_haunt_front()
@@ -444,7 +447,7 @@ func _timber(p: Vector3, size: Vector3, tint: Color, solid := false, glow := fal
 	if glow:
 		mat.emission_enabled = true
 		mat.emission = tint
-		mat.emission_energy_multiplier = 2.1
+		mat.emission_energy_multiplier = 1.15
 	mi.material_override = mat
 	add_child(mi)
 	if solid:
@@ -841,23 +844,28 @@ func _festoon(a: Vector3,b: Vector3) -> void:
 		var p:=a.lerp(b,t)-Vector3.UP*(.83*4*t*(1-t))
 		var wire:=_timber((p+last)*.5,Vector3(.028,.028,last.distance_to(p)+.02),Color("2d2726"))
 		wire.look_at(p)
-		_timber(p-Vector3.UP*.096,Vector3(.092,.15,.092),[Color("ffaa43"),Color("fc4d41"),Color("71ebd9")][i%3],false,true)
+		_timber(p-Vector3.UP*.096,Vector3(.092,.15,.092),[Color("ff9420"),Color("ef2019"),Color("16c8ad")][i%3],false,true)
 		last=p
 
 
 func _approaches() -> void:
 	var poles: Array[Vector3]=[]
 	for p: Vector2 in [Vector2(-12,-38),Vector2(-7,-23),Vector2(-1,-23),Vector2(16,-23),
-			Vector2(16,-41),Vector2(33,-30),Vector2(23,-36),Vector2(30,-48),
+			Vector2(16,-41),Vector2(33,-30),Vector2(26,-36),Vector2(30,-48),
 			Vector2(44,-41),Vector2(63,-41),Vector2(71,-34),Vector2(77,-25),
-			Vector2(68,-13),Vector2(55,-7),Vector2(41,-9),Vector2(28,-3),Vector2(15,-9),
-			Vector2(-10,-49),Vector2(-6,-60),Vector2(-36,-59),Vector2(-51,-55),Vector2(-62,-45),Vector2(-51,-28)]:
+			Vector2(70,-10),Vector2(55,-7),Vector2(41,-9),Vector2(28,-3),Vector2(15,-9),
+			Vector2(-10,-49),Vector2(-6,-60),Vector2(-36,-59),Vector2(-51,-55),Vector2(-62,-45),Vector2(-51,-28),Vector2(32,-41)]:
 		var at:=safe_ground(Vector3(p.x,0,p.y),-.16)
 		_timber(at+Vector3.UP*2.15,Vector3(.15,4.3,.15),Color("583e31"))
 		_timber(at+Vector3.UP*3.92,Vector3(.29,.44,.29),Color("ffbc67"),false,true)
 		_timber(at+Vector3.UP*4.18,Vector3(.49,.10,.49),Color("283438"))
 		_dyn_omni(at+Vector3.UP*3.82,Color("ffb765"),3.65,11.8)
 		poles.append(at+Vector3.UP*4.25)
+	# Reflektierende Markierung am Abbruch über dem Betriebshof.
+	for i in 6:
+		var at:=safe_ground(Vector3(27+i*1.14,0,-36.3+i*.43),-.16)
+		_timber(at+Vector3.UP*.54,Vector3(.14,1.3,.14),Color("4b3127"))
+		_timber(at+Vector3.UP*1.1,Vector3(.15,.16,.15),Color("ff8211"),false,true)
 	for pair in [[1,2],[2,3],[3,4],[12,13],[19,20]]:
 		_festoon(poles[pair[0]],poles[pair[1]])
 	for z in [-83,-71,-53,-40,-20,1,14]:

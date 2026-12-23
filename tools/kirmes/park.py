@@ -257,7 +257,37 @@ def park():
     vehicles()
     with local(v(WHEEL)): wheel_supports()
     D=transform();C=D['colliders'];fence();D=BASE;C=D['colliders']
-    finish('park_neu')
+    finish_sections()
+
+
+def finish_sections():
+    """Eine gemeinsame GLB, räumlich getrennte Teilnetze für Sichtbarkeit und LOD."""
+    import bpy
+    from collections import defaultdict
+    groups=defaultdict(list)
+    for i,face in enumerate(w.FACES):
+        a=w.VERTS[face[0]]
+        groups[(int(a[0]//24),int(a[1]//24))].append(i)
+    for cell,indices in sorted(groups.items()):
+        vertices={}
+        faces=[tuple(vertices.setdefault(index,len(vertices)) for index in w.FACES[i]) for i in indices]
+        name='Abschnitt_%d_%d'%cell
+        mesh=bpy.data.meshes.new(name)
+        mesh.from_pydata([w.VERTS[j] for j in vertices],[],faces)
+        materials=list(dict.fromkeys(w.MATS[i] for i in indices))
+        for key in materials:mesh.materials.append(w.material(key))
+        mesh.polygons.foreach_set('material_index',[materials.index(w.MATS[i]) for i in indices])
+        mesh.polygons.foreach_set('use_smooth',[w.SMOOTH[i] for i in indices])
+        mesh.validate()
+        mesh.update()
+        mesh.set_sharp_from_angle(angle=pi*.3)
+        obj=bpy.data.objects.new(name,mesh)
+        bpy.context.collection.objects.link(obj)
+    bpy.ops.export_scene.gltf(filepath=str(ROOT/'assets/models/kirmes/park_neu.glb'),
+                              export_format="GLB",export_yup=True,export_animations=False,
+                              export_texcoords=False,export_cameras=False,export_lights=False)
+    for data in (w.VERTS,w.FACES,w.MATS,w.SMOOTH,w.VERTEX_BONES):
+        data.clear()
 
 def rad():
     for side in (-1,1):

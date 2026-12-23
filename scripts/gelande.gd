@@ -146,7 +146,7 @@ func raw_height(x: float,z: float,i: int) -> float:
 	h = lerpf(h,12,_terrace(p,Rect2(25,-87,59,40),2.6))
 	h = lerpf(h,2,_terrace(p,Rect2(-69,-84,30,25),3.0))
 	h = lerpf(h,-2,_terrace(p,Rect2(44,-10,38,25),3.0))
-	h = lerpf(h,0,maxf(plaza,yard))
+	h = lerpf(h,0,maxf(maxf(plaza,yard),_terrace(p,Rect2(-12.6,-28.6,1.2,1.2),1.6)))
 	# Sanfte Kiesbänke, auch vor und hinter den Brücken.
 	var width := 5.85+meadow*.65+bump*.19
 	var bed := (1.0-smoothstep(1.28,width,valley))*crossing
