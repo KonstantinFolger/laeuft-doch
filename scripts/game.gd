@@ -16,7 +16,7 @@ const Dev := preload("res://scripts/dev.gd")
 
 enum Phase { MENU, WORK, RESULT }
 
-const VERSION := "laeuft-doch-8" # Gast-Persönlichkeiten und servergesteuerte Reaktionen.
+const VERSION := "laeuft-doch-9" # Acht zufällige hostgesteuerte Ereignisse je Spieltag.
 var river := preload("res://scripts/stroemung.gd").new()
 const PORT := 24817
 const SPAWNS: Array[Vector3] = [Vector3(-52.0, 0.1, 1.6), Vector3(-53.3, 0.1, 2.2), Vector3(-50.7, 0.1, 2.2), Vector3(-52.0, 0.1, 3.2)]
@@ -39,6 +39,7 @@ const SHOP := {
 	"barrow": {"name": "SCHUBKARRE", "cost": 120, "info": "Bewusstlose allein wegfahren. Nicht rennen."},
 }
 
+var events:Node
 var side: Node
 var world: World
 var car: Carousel
@@ -114,6 +115,9 @@ func _ready() -> void:
 	side=preload("res://scripts/nebenfahrten.gd").new()
 	add_child(side)
 	side.setup(self,wagon)
+	events=preload("res://scripts/ereignisse.gd").new()
+	add_child(events)
+	events.setup(self)
 	for i in GUESTS:
 		var a := Actor.new()
 		add_child(a)
@@ -325,7 +329,7 @@ func push() -> void:
 		return
 	var d := {"phase": phase, "names": names, "seats": seats, "hangs": hangs, "holds": holds, "cargo": cargo, "bucket": bucket_full, "dixi": dixi,
 		"up": up, "tape": tape, "day": day, "money": money, "quota": quota, "time": time_left, "lying": lying,
-		"level": car.level, "jam": car.jam, "bars": car.bars, "lt": car.lever_tape, "seat": car.seat, "carts": carts.map(func(c: Dienstcart) -> Array: return c.pack()), "job":job, "jobs_done":jobs_done, "service_paid":service_paid,"side":side.state_pack()}
+		"level": car.level, "jam": car.jam, "bars": car.bars, "lt": car.lever_tape, "seat": car.seat, "carts": carts.map(func(c: Dienstcart) -> Array: return c.pack()), "job":job, "jobs_done":jobs_done, "service_paid":service_paid,"side":side.state_pack(),"events":events.state_pack()}
 	rpc("_state", d)
 	_apply(day)
 
@@ -357,6 +361,7 @@ func _state(d: Dictionary) -> void:
 	jobs_done = int(d.get("jobs_done",0))
 	service_paid = int(d.get("service_paid",0))
 	side.state_unpack(d.get("side",[]))
+	events.state_unpack(d.get("events",[]))
 	_update_service_signs()
 	for i in mini(carts.size(),d.get("carts",[]).size()):
 		carts[i].unpack(d["carts"][i])
@@ -510,6 +515,7 @@ func _clear_yard() -> void:
 	_line.clear()
 	car.reset()
 	side.reset()
+	events.reset()
 	job=-1
 	jobs_done=0
 	service_paid=0
@@ -724,6 +730,9 @@ func on_knocked(a: Actor) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func req_lever(d: int) -> void:
 	if _busy() or not is_server():
+		return
+	if world.power<.2:
+		say_to(_sender(),"Kein Strom. Sicherung am Betriebshof!")
 		return
 	effect("clack", Carousel.PANEL + Vector3.UP)
 	if car.jam:
@@ -1471,6 +1480,7 @@ func _physics_process(delta: float) -> void:
 		return
 	car.tick(delta)
 	side.tick(delta)
+	events.tick(delta)
 	for cart in carts:
 		cart.tow_velocity=Vector3.ZERO
 	for cart in carts:
@@ -1502,7 +1512,18 @@ func _send_world() -> void:
 			p.pack(a)
 	rpc("_world", a)
 	rpc("_side_motion",side.motion_pack())
+	rpc("_event_motion",events.remaining)
 	rpc("_cart_motion",carts.map(func(c: Dienstcart) -> Array: return [c.global_position,c.heading,c.roll,c.speed]))
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _event_motion(remaining:float)->void:
+	if phase==Phase.WORK and events.current>=0:events.remaining=remaining
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func req_event_action(index:int)->void:
+	if is_server() and not _busy():events.action(_sender(),index)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")

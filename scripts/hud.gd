@@ -525,6 +525,8 @@ func _process(delta: float) -> void:
 			if game.side.states[i]["fault"]:
 				_buff.text+="\n"+game.side.NAMES[i]+": PANNE"
 				break
+	if game.events and game.events.current>=0:
+		_buff.text+="\n"+game.events.NAMES[game.events.current]+" · %ds"%ceili(game.events.remaining)
 	_dark.color.a = move_toward(_dark.color.a, 0.72 if p.ko_t > 0.0 else 0.0, delta * 2.0)
 	var hanging: bool = p.state == p.HANG
 	_bar.visible = p.progress > 0.01 or hanging
@@ -562,6 +564,8 @@ func _prompt_text(p: Node) -> String:
 			return "[E] Ladung abladen"
 		"deliver":
 			return "[E] Ersatzteile liefern · %d €" % game.SERVICE_PAY
+		"event_action":
+			return game.events.hint(arg)
 		"side_control":
 			return game.side.control_hint(arg)
 		"side_repair":

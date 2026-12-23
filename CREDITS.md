@@ -105,3 +105,8 @@ Fässer, Reifen und Fluter werden prozedural in `scripts/zonenbild.gd` erstellt.
 Zusätzlicher Spukwagen, Bedienpulte und physische Ersatzteile aus eigenen
 Godot-Meshes (`scripts/nebenfahrten.gd`, `scripts/prop.gd`). Die vorhandenen
 Gondeln und Achterbahnwagen werden weiterverwendet.
+
+## Nachtschicht: Ereignisse
+
+Wildschwein, Hauptsicherung, Tape-Kiste und Prüferdarstellung aus eigener
+Godot-Geometrie und vorhandenen eigenen Figuren, keine Fremdmodelle.

@@ -7,7 +7,7 @@ Basis: `fe78530` (grafik-pbr-fix, verifiziert aus dem Nutzer-Bundle). Branch `na
 - [x] 2 Orte: Riesenrad, Achterbahn, Geisterbahn, Budengasse, Betriebshof, Eingang optisch aufwerten.
 - [x] 3 Fahrgeschäfte: eigene Pannen, Reparaturen, Tempo/Geld/ausfliegende Teile/Gäste, Koop.
 - [x] 4 Gasttypen/Reaktionen: Macken, Sprüche, klauen, verlaufen, ausflippen, kotzen.
-- [ ] 5 Mindestens acht echte Zufallsereignisse pro Spiel.
+- [x] 5 Mindestens acht echte Zufallsereignisse pro Spiel.
 - [ ] 6 Friendslop-Physik: Tragen, Werfen, Schubsen, Festtapen, Schubkarre.
 - [ ] 7 Spieltage, Quoten, sichtbare Upgrades, Abrechnung.
 - [ ] 8 Geräusche, Musik, Durchsagen.
@@ -36,3 +36,7 @@ Forward+ und echte GPU-Metriken am Cloud-PC bislang nicht verfügbar; lokale Dis
 - Acht individuelle Profile (Wartezeit, Übelkeit, Lastgewicht, Ärgerverhalten, Sprüche). Anzugtyp stiehlt echtes Geld und kann gepackt werden; Tourist verläuft sich und kommt zur Schlange zurück; JGA kotzt schon beim Warten; Nebenfahrtgäste reagieren ebenfalls auf zu hohes Tempo. Host-gesteuerte Sprechblasen für alle Spieler.
 - Netzwerkversion 8. 78 Prüfungen grün: Gasttest 10, Selbsttest 47, Zwei-Spieler-Gasttest 4, Viererparty 17.
 - Keine Kopien fremder Figuren oder Töne. Noch keine GPU-Abnahme.
+
+## Etappe 05 – acht Ereignisse
+- Acht unterschiedliche Ereignisse im gemischten Host-Deck: Stromausfall mit Sicherung, TÜV-Kontrolle, JGA-Ansturm, echtes Wildschwein, Sturm, Wartungsbonus, Tape-Kiste und Materialermüdung. Alle acht werden bis zum Tagende zeitlich eingeplant, mit konkreter Spielwirkung. Eventtest 14/14 grün, einschließlich tatsächlichem Wildschwein-Schubser und Windböe am Cart. Netzwerkversion 9.
+- 84 Prüfungen grün: Eventtest 14, Selbsttest 47, Event-Koop Host/Client 6, Viererparty 17. Stromausfall und Reparatur durch echten Client synchronisiert. Bekannte ObjectDB-/Ressourcenwarnungen beim Schließen bleiben.

@@ -50,6 +50,12 @@ func _ready() -> void:
 			await _oma_shots(a.trim_prefix("oma-bilder="))
 		elif a.begins_with("zonen-bilder="):
 			await _zone_shots(a.trim_prefix("zonen-bilder="))
+		elif a == "eventtest":
+			await _event_test()
+		elif a == "eventhost":
+			await _event_host()
+		elif a == "eventjoin":
+			await _event_join()
 		elif a == "gasttest":
 			await _guest_test()
 		elif a == "gastnethost":
@@ -403,6 +409,101 @@ func _zone_shots(dir:String)->void:
 		await _snap(dir,entry[0])
 		_render_metrics()
 		cam.queue_free()
+	finished+=1
+
+
+func _event_view(index:int)->void:
+	var p:Vector3=game.events.ACTIONS[index]
+	_view(p+Vector3(0,.05,.95),p+Vector3.UP)
+
+
+func _event_test()->void:
+	game.quiet=true
+	game.start_solo("Ereignisse")
+	await wait(.25)
+	var e=game.events
+	var unique:Dictionary={}
+	for k in e.deck: unique[k]=true
+	check("Acht verschiedene Zwischenfälle im gemischten Deck",unique.size()==8 and e.TIMES.size()==8)
+	e.begin(0)
+	check("Stromausfall schaltet echte Lichter und Fahrt",game.world.power<.2 and game.car.level==0)
+	_event_view(0)
+	await wait(.12)
+	game.ask("req_event_action",[0])
+	check("Sicherung durch Spieler repariert",e.current==-1 and game.world.power==1.)
+	game.money=100
+	e.begin(1)
+	game.lying=2
+	e.finish(false)
+	check("TÜV zieht sichtbare Strafe ab",game.money==40)
+	e.begin(2)
+	check("JGA bringt echte Besucher",game._line.size()>=4)
+	e.finish(false)
+	e.begin(3)
+	var start: Vector3=e._boar_at()
+	await wait(.8)
+	check("Wildschwein bewegt sich durch den Platz",e.boar.visible and e._boar_at().distance_to(start)>1.)
+	game.me().place(e._boar_at(),0.)
+	e.tick(.016)
+	check("Wildschwein wirft einen Spieler um",game.me().state==Player.RAG)
+	game.me().place(Vector3(-52,.05,1.6),0.)
+	e.finish(false)
+	e.begin(4)
+	check("Sturm aktiviert Regen",game.world.raining)
+	game.carts[0].speed=3.0
+	var wobble_before:float=game.carts[0].wobble
+	e.gust_time=.001
+	e.tick(.02)
+	check("Windböe bringt Cart ins Wackeln",game.carts[0].wobble>wobble_before)
+	game.carts[0].reset()
+	e.finish(false)
+	check("Regen beendet sich",not game.world.raining)
+	e.begin(5)
+	var before: int=game.money
+	game.earned+=32
+	e.finish(false)
+	check("Wartungsbonus zahlt sich tatsächlich aus",game.money==before+35)
+	e.begin(6)
+	var tape_before: int=game.tape
+	_event_view(2)
+	await wait(.15)
+	game.ask("req_event_action",[2])
+	check("Tape-Ereignis gibt zwei Streifen",game.tape==tape_before+2)
+	e.begin(7)
+	var loose:=0
+	for k in game.car.seat:
+		if k==game.car.LOOSE:loose+=1
+	check("Materialermüdung lockert echte zwei Sitze",loose>=2)
+	e.finish(false)
+	check("Acht Zwischenfälle gezählt",e.triggered==8)
+	finished+=1
+
+
+func _event_host()->void:
+	game.quiet=true
+	game.start_host("Eventhost")
+	await until(func()->bool:return game.names.size()==2,40)
+	check("Eventhost verbunden",game.names.size()==2)
+	game.events.begin(0)
+	check("Host bestimmt Stromausfall",game.world.power<.2)
+	await until(func()->bool:return game.events.current==-1,18)
+	check("Host sieht durch Client reparierte Sicherung",game.world.power==1. and game.events.current==-1)
+	await wait(3.)
+	finished+=1
+
+
+func _event_join()->void:
+	game.quiet=true
+	game.start_join("Eventclient","127.0.0.1")
+	await until(func()->bool:return game.me()!=null,35)
+	check("Eventclient verbunden",game.me()!=null)
+	await until(func()->bool:return game.events.current==0,20)
+	check("Client sieht Host-Stromausfall",game.world.power<.2)
+	_event_view(0)
+	await wait(.8)
+	game.ask("req_event_action",[0])
+	await until(func()->bool:return game.events.current==-1,12)
+	check("Client sieht reparierten Zustand",game.world.power==1. and game.events.current==-1)
 	finished+=1
 
 

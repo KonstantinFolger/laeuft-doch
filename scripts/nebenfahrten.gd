@@ -137,6 +137,9 @@ func _near(id:int,i:int,repair:bool)->bool:
 
 func control(id:int,i:int,d:int)->void:
 	if not game.is_server() or not _near(id,i,false):return
+	if world.power<.2:
+		game.say_to(id,"Kein Strom. Sicherung am Hof!")
+		return
 	if game.held(id)!=0:return
 	var s:=states[i]
 	if s["fault"]:
@@ -317,6 +320,7 @@ func _return_to_station(i:int,delta:float)->void:
 
 
 func tick(delta:float)->void:
+	if world.power<.2:return
 	for i in 3:
 		var s:=states[i]
 		if s["fault"]:

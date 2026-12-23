@@ -46,7 +46,7 @@ zwei am Betriebshof. Der Host entscheidet über Fahrzeuge und Ladung.
 
 - **Q** vom Fahrersitz oder neben einem freien Wagen aktiviert die Winde. Mit leeren Händen einen Baum oder großen Fels in bis zu 19 m Entfernung anvisieren, um den eigenen Wagen heranzuziehen. Einen zweiten Wagen anvisieren, um ihn zu bergen. Erneut **Q** löst das Seil. Bei blockiertem Zugweg schaltet die Winde ab.
 - Die breite Lichterbrücke verbindet Drehwurm und Hof. Im Bach treiben auch Gäste und lose Ladung ein Stück flussabwärts. Die Strömung trägt dich ans Ufer, seitliches Steuern hilft.
-- Für Koop müssen alle Netzwerkversion 8 verwenden.
+- Für Koop müssen alle Netzwerkversion 9 verwenden.
 
 Die neuen Prüfungen laufen mit `-- routentest`, `-- bachtest` und `-- windentest`. Für die gemeinsame Bergungsprobe zuerst `-- talnethost` starten und in der zweiten Instanz `-- talnetjoin`.
 
@@ -136,3 +136,13 @@ Touristen verlaufen sich und finden zurück, Junggesellen vertragen die
 Fahrt und Wartezeit schlechter. Die Oma wird schneller sauer, der
 Kraftsportler ist schwerer zu schleppen, der Metaller hält mehr aus.
 `-- gasttest` sowie `-- gastnethost` / `-- gastnetjoin` prüfen die Mechaniken.
+
+### Zufallsereignisse
+
+Pro vollständigem Tag werden alle acht Ereignisse in wechselnder Reihenfolge
+geplant: Stromausfall, TÜV, Junggesellenabschied, Wildschwein, Sturm,
+Wartungsbonus, Tape-Kiste und Materialermüdung. Strom, TÜV und Tape haben
+zusätzliche Interaktionspunkte. Alles entscheidet der Host. Die Sicherung
+kann man am Betriebshof reparieren; die Polizei der Kirmes kennt nur die
+Währung Euro. `-- eventtest` und `-- eventhost` / `-- eventjoin` prüfen die
+Ereignisse und ihre Übertragung.

@@ -510,7 +510,7 @@ func _physics_process(delta: float) -> void:
 	var goal := SPEEDS[level]
 	if jam:
 		goal = SPEEDS[top_level_now()] + 0.35
-	if stop_t > 0.0:
+	if stop_t > 0.0 or world.power<.2:
 		goal = 0.0
 	var rate := 0.17 if goal > omega else (3.2 if stop_t > 0.0 else 0.26)
 	omega = move_toward(omega, goal, rate * delta)

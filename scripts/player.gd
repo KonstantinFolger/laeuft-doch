@@ -448,6 +448,8 @@ func _spot(sp: Dictionary, code: int) -> Dictionary:
 			return {"kind": "dixi", "arg": arg} if body else {}
 		"deliver":
 			return {"kind":"deliver","arg":arg} if arg==game.job and code==game.service_crate().code() else {}
+		"event_action":
+			return {"kind":kind,"arg":arg} if code==0 and game.events.active_action(arg) else {}
 		"side_control":
 			return {"kind":kind,"arg":arg} if code==0 else {}
 		"side_repair":
@@ -583,6 +585,8 @@ func _interact(delta: float) -> void:
 			game.ask("req_cart_unload",[arg])
 		"deliver":
 			game.ask("req_service",[arg])
+		"event_action":
+			game.ask("req_event_action",[arg])
 		"side_control":
 			game.ask("req_side_control",[arg,1])
 		"lever":
