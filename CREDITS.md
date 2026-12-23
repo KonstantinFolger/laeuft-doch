@@ -133,3 +133,8 @@ eSpeak NG selbst (GPL-3+) wird nicht mitgeliefert.
 Neue Becher, Schalen, Verpackungen, Werkstattkram und Kugellampen sind
 eigene Godot-Geometrie. Dichte Vegetation und Ufer-Shader bleiben prozedural.
 Keine neuen Fremdtexturen oder Modelle.
+
+## Nachtschicht: fiktives Spielgeld
+
+Automat, Hütchentisch, Hütchen und Kugel aus selbst erstellter
+Godot-Geometrie (`scripts/spielglueck.gd`), eigener vorhandener Figurenrig.

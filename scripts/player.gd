@@ -263,6 +263,9 @@ func _physics_process(delta: float) -> void:
 	if game.phase != game.Phase.WORK:
 		return
 	if controls:
+		if game.gamble.vote_active:
+			if Input.is_action_just_pressed("gamble_yes"):game.ask("req_gamble",["vote",1])
+			elif Input.is_action_just_pressed("gamble_no"):game.ask("req_gamble",["vote",0])
 		var joy:=Input.get_vector("look_left","look_right","look_up","look_down",.21)
 		if joy.length_squared()>.001:look(joy*920.*delta)
 	current_t=maxf(0,current_t-delta)
@@ -488,6 +491,12 @@ func _spot(sp: Dictionary, code: int) -> Dictionary:
 			return {"kind":"deliver","arg":arg} if arg==game.job and code==game.service_crate().code() else {}
 		"event_action":
 			return {"kind":kind,"arg":arg} if code==0 and game.events.active_action(arg) else {}
+		"gamble_shell_start":
+			return {"kind":kind,"arg":arg} if code==0 and game.gamble.shell_phase==0 else {}
+		"gamble_shell_pick":
+			return {"kind":kind,"arg":arg} if code==0 and game.gamble.shell_phase==2 and game.gamble.shell_owner==id else {}
+		"gamble_shell_shove":
+			return {"kind":kind,"arg":arg} if code==0 and game.gamble.shell_refund>0. else {}
 		"side_control":
 			return {"kind":kind,"arg":arg} if code==0 else {}
 		"side_repair":
@@ -597,6 +606,9 @@ func _interact(delta: float) -> void:
 			elif _work(delta, 1.6):
 				game.ask("req_fix", [arg])
 			return
+		"gamble_shell_shove":
+			if Input.is_action_just_pressed("shove"):game.ask("req_gamble",["shell_shove",0])
+			return
 		"friend":
 			var pid:int=target["code"]
 			if alt:game.ask("req_friend_action",[pid,"carry"])
@@ -640,6 +652,14 @@ func _interact(delta: float) -> void:
 			game.ask("req_service",[arg])
 		"event_action":
 			game.ask("req_event_action",[arg])
+		"gamble_slot":
+			game.ask("req_gamble",["slot",arg])
+		"gamble_hit":
+			game.ask("req_gamble",["hit",0])
+		"gamble_shell_start":
+			game.ask("req_gamble",["shell_start",0])
+		"gamble_shell_pick":
+			game.ask("req_gamble",["shell_pick",arg])
 		"side_control":
 			game.ask("req_side_control",[arg,1])
 		"lever":

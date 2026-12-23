@@ -16,7 +16,8 @@ const Dev := preload("res://scripts/dev.gd")
 
 enum Phase { MENU, WORK, RESULT }
 
-const VERSION := "laeuft-doch-13" # Faire Soloschicht und Notsicherung.
+const VERSION := "laeuft-doch-14" # Fiktiver Bandit, Hütchenspiel und Chef-Abstimmung.
+var gamble:Node
 var parkton:Node
 var river := preload("res://scripts/stroemung.gd").new()
 const PORT := 24817
@@ -128,6 +129,9 @@ func _ready() -> void:
 	events=preload("res://scripts/ereignisse.gd").new()
 	add_child(events)
 	events.setup(self)
+	gamble=preload("res://scripts/spielglueck.gd").new()
+	add_child(gamble)
+	gamble.setup(self)
 	for i in GUESTS:
 		var a := Actor.new()
 		add_child(a)
@@ -167,7 +171,7 @@ func _ready() -> void:
 
 func _input_map() -> void:
 	var keys := {"forward": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT],
-		"run": [KEY_SHIFT], "jump": [KEY_SPACE], "use": [KEY_E], "alt": [KEY_R], "lamp": [KEY_F], "talk": [KEY_V], "winch":[KEY_Q],"shove":[KEY_G],"friend_tape":[KEY_T]}
+		"run": [KEY_SHIFT], "jump": [KEY_SPACE], "use": [KEY_E], "alt": [KEY_R], "lamp": [KEY_F], "talk": [KEY_V], "winch":[KEY_Q],"shove":[KEY_G],"friend_tape":[KEY_T],"gamble_yes":[KEY_J],"gamble_no":[KEY_N]}
 	for a in keys:
 		if InputMap.has_action(a):
 			continue
@@ -363,7 +367,7 @@ func push() -> void:
 		return
 	var d := {"phase": phase, "names": names, "seats": seats, "hangs": hangs, "holds": holds, "cargo": cargo, "bucket": bucket_full, "dixi": dixi,
 		"up": up, "tape": tape, "day": day, "money": money, "quota": quota, "time": time_left, "lying": lying,
-		"level": car.level, "jam": car.jam, "bars": car.bars, "lt": car.lever_tape, "seat": car.seat, "carts": carts.map(func(c: Dienstcart) -> Array: return c.pack()), "job":job, "jobs_done":jobs_done, "service_paid":service_paid,"side":side.state_pack(),"events":events.state_pack(),"friend_tape":friend_tape}
+		"level": car.level, "jam": car.jam, "bars": car.bars, "lt": car.lever_tape, "seat": car.seat, "carts": carts.map(func(c: Dienstcart) -> Array: return c.pack()), "job":job, "jobs_done":jobs_done, "service_paid":service_paid,"side":side.state_pack(),"events":events.state_pack(),"friend_tape":friend_tape,"gamble":gamble.state_pack()}
 	rpc("_state", d)
 	_apply(day)
 
@@ -397,6 +401,7 @@ func _state(d: Dictionary) -> void:
 	side.state_unpack(d.get("side",[]))
 	events.state_unpack(d.get("events",[]))
 	friend_tape=d.get("friend_tape",{})
+	gamble.state_unpack(d.get("gamble",{}))
 	_update_service_signs()
 	for i in mini(carts.size(),d.get("carts",[]).size()):
 		carts[i].unpack(d["carts"][i])
@@ -555,6 +560,7 @@ func _clear_yard() -> void:
 	car.reset()
 	side.reset()
 	events.reset()
+	gamble.reset()
 	job=-1
 	jobs_done=0
 	service_paid=0
@@ -596,7 +602,7 @@ func day_awards()->Array:
 	var result:Array=[]
 	var ids:Array=daily_stats.keys()
 	ids.sort()
-	for pair in [["repariert","SCHRAUBENSCHLÜSSEL DES TAGES"],["dixi","DIXI-ZAUBERER"],["service","KIRMES-KURIER"],["shove","SCHUBS-GEWERKSCHAFT"]]:
+	for pair in [["gamble","SPIELSÜCHTIGER DES TAGES"],["repariert","SCHRAUBENSCHLÜSSEL DES TAGES"],["dixi","DIXI-ZAUBERER"],["service","KIRMES-KURIER"],["shove","SCHUBS-GEWERKSCHAFT"]]:
 		var best:=0
 		var count:=0
 		for id in ids:
@@ -655,6 +661,7 @@ func _end_day() -> void:
 		var a := guest_on(i)
 		if a:
 			_collect(a)
+	gamble.finish_day()
 	var bodies := 0
 	for a in actors:
 		if a.state != Actor.HIDDEN and a.ko:
@@ -672,6 +679,8 @@ func _end_day() -> void:
 		lines.append(["Geklautes Geld (bereits abgezogen)",-stolen_today])
 	if spent > 0:
 		lines.append(["Einkäufe (schon bezahlt)", -spent])
+	if gamble.net_loss!=0:lines.append(["Bandit & Hütchen (bereits verrechnet)",-gamble.net_loss])
+	if gamble.coin_accepted:lines.append(["Münzwurf des Chefs",gamble.coin_net])
 	var fine := bodies * KO_FINE
 	if bodies > 0:
 		lines.append(["%d Bewusstlose lagen offen rum" % bodies, -fine])
@@ -1649,6 +1658,7 @@ func _physics_process(delta: float) -> void:
 	car.tick(delta)
 	side.tick(delta)
 	events.tick(delta)
+	gamble.tick(delta)
 	for cart in carts:
 		cart.tow_velocity=Vector3.ZERO
 	for cart in carts:
@@ -1688,6 +1698,11 @@ func _send_world() -> void:
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _event_motion(remaining:float)->void:
 	if phase==Phase.WORK and events.current>=0:events.remaining=remaining
+
+
+@rpc("any_peer","call_remote","reliable")
+func req_gamble(kind:String,arg:int=0)->void:
+	if is_server() and not _busy():gamble.action(_sender(),kind,arg)
 
 
 @rpc("any_peer", "call_remote", "reliable")

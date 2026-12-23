@@ -65,7 +65,7 @@ Forward+ und echte GPU-Metriken am Cloud-PC bislang nicht verfügbar; lokale Dis
 
 ## Neue Reihenfolge ab 00:32
 - [x] A Grafik: subtileres Bachufer, dichte Wegrandflächen, wärmere Buden und Hof, runde Lampen, freie Budenkamera.
-- [ ] B Glücksspiel ausschließlich mit fiktiver Kirmeskasse.
+- [x] B Glücksspiel ausschließlich mit fiktiver Kirmeskasse.
 - [ ] C Fiktives Rauchen, Cartoonbrände und TÜV.
 - [ ] D Roboteransager-Spruch und seltene Versprecher.
 - [ ] E Wiederholte vollständige Solo- und Koop-Tage; jeweils drei Schwächen verbessern.
@@ -75,3 +75,9 @@ Forward+ und echte GPU-Metriken am Cloud-PC bislang nicht verfügbar; lokale Dis
 - Dichte zusammenhängende Wegrand- und Wiesenbüschel, Hoch mit größerer Nahdetailreichweite; Niedrig/Mittel dünnen nur visuelle Grasinstanzen aus. 13.181 Grasbüschel im gesamten Park, keine neuen Graskollisionen.
 - Budentheken mit Bechern, Verpackungen und passenden kleinen Waren; zusätzliche Werkstattkisten, Reifen und Werkzeug am Betriebshof, 16 warme Lichtquellen in den überprüften Laufbereichen. Geisterbahnfront und Brückenpfosten mit 82 runden, stromabhängigen Kugellampen. Kontrollkamera 04-buden versetzt, freie Raycast-Linie zum Motiv.
 - 184 Prüfungen grün: Fokus (Grafik A, Wald, Look, Zonen, Map, Service) 58, Selbsttest 47, kompletter Routentest 58 mit fünf Straßen zu Fuß/Cart, allen Fußwegen und Bachbergungen, Viererparty 21. Netzwerkformat unverändert. Tatsächlicher Forward+-Bildvergleich weiterhin auf Nutzer-PC nötig, nicht vorgetäuscht.
+
+## Block B – fiktives Kirmes-Spielgeld
+- Einarmiger Bandit hinter der Losbude: eigene abgerundete Maschine mit Hebel, drei Einsatzknöpfen (10/25/50 €), sichtbarem Namen und Ergebnis für alle, Klemmern, Schlägen und Automatenalarm. Erwartungswert 90 % des rein fiktiven Einsatzes.
+- Hütchentisch mit zwielichtigem Gast, drei sichtbar vertauschten Hütchen und tatsächlicher Kugel-Permutation. Ein korrekter Tipp kann betrogen werden; G am Betrüger gibt den Einsatz einmalig zurück. Gemeinsame Kasse, keine Echtgeld-/Kauf-/Auszahlungsfunktion.
+- Kurz vor Feierabend 12-sekündige Chef-Abstimmung (J/N), Mehrheit entscheidet, bei Gleichstand entscheidet der Chef. Auszahlung/Verlust auf tatsächliche Tageseinnahmen, getrennt in Abrechnung. Automaten/Hütchen können zusammen nur höchstens die Hälfte des Spielgelds netto verspielen; Gewinne vergrößern nicht künstlich die Verlustbasis. Echte Tagesauszeichnung für höchsten Einsatz.
+- Netzwerkversion 14. 144 Prüfungen grün: Glücksspiel 20, Selbsttest 47, Politur/UI/Fortschritt/Map 47, echter Zwei-Spieler-Einsatz und Gleichstand 9, Viererparty 21.

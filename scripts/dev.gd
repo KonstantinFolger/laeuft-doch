@@ -63,6 +63,12 @@ func _ready() -> void:
 			await budget.run(game)
 			budget.queue_free()
 			finished+=1
+		elif a == "glueckstest":
+			await _gamble_test()
+		elif a == "glueckhost":
+			await _gamble_host()
+		elif a == "glueckjoin":
+			await _gamble_join()
 		elif a == "nacht-a-test":
 			await _night_a_test()
 		elif a == "fluss-test":
@@ -446,6 +452,123 @@ func _buy_view(item:String)->void:
 			var side:Vector3=sp["node"].global_basis.z
 			_view(game.world.safe_ground(pos+side*1.25,.04),pos)
 			return
+
+
+func _slot_view()->void:
+	var g=game.gamble
+	var pos:Vector3=game.world.safe_ground(g.slot.to_global(Vector3(0,0,1.25)),.05)
+	_view(pos,g.slot.to_global(Vector3(-.24,.90,.41)))
+
+func _shell_view()->void:
+	var g=game.gamble
+	var pos:Vector3=game.world.safe_ground(g.table.to_global(Vector3(0,0,1.18)),.05)
+	_view(pos,g.table.to_global(Vector3(0,.92,.44)))
+
+func _gamble_test()->void:
+	game.quiet=true
+	game.start_solo("Spielgeld")
+	await wait(.2)
+	var g=game.gamble
+	game.money=100
+	game.ask("req_gamble",["slot",0])
+	check("Host lehnt entfernte Automatenbuchung ab",game.money==100 and g.slot_owner==0)
+	_slot_view()
+	await wait(.2)
+	check("Automat hinter der Losbude erreichbar",game.me().find_target().get("kind","")=="gamble_slot")
+	game.ask("req_gamble",["slot",0])
+	check("10 € echtes gemeinsames Spielgeld bezahlt",game.money==90 and g.net_loss==10 and g.slot_owner==1)
+	check("Name und Einsatz für alle sichtbar",g.slot_last.contains("Spielgeld") and g.slot_last.contains("10"))
+	var house:=0
+	for k in 1000:house+=g.multiplier(k)
+	check("Hausvorteil des Automaten 10 Prozent Erwartungswert",house==900)
+	# Exercise the jam branch without waiting for a random jam in the test.
+	g.slot_jammed=true
+	game.ask("req_gamble",["hit",0])
+	check("Draufhauen löst Klemmer",not g.slot_jammed)
+	g.slot_hit_cooldown=0.
+	game.ask("req_gamble",["hit",0])
+	g.slot_hit_cooldown=0.
+	game.ask("req_gamble",["hit",0])
+	check("Zu viele Schläge lösen Sperre/Alarm aus",g.slot_lock>0.)
+	g._slot_finish()
+	check("Auszahlung erfolgt einmal und beendet Drehung",g.slot_owner==0 and g.slot_timer==0.)
+	game.money=100
+	g.net_loss=0
+	check("Halbe Kasse darf höchstens riskiert werden",g.debit(1,50) and not g.can_bet(10))
+	g.credit(20)
+	check("Gewinne öffnen nur tatsächlichen Verlustspielraum",g.net_loss==30 and g.can_bet(20) and not g.can_bet(25))
+	game.money=100;g.net_loss=0
+	_shell_view()
+	await wait(.2)
+	check("Hütchentisch tatsächlich anvisierbar",game.me().find_target().get("kind","")=="gamble_shell_start")
+	game.ask("req_gamble",["shell_start",0])
+	check("Hütchen verlangt zehn Euro und startet Mischfolge",game.money==90 and g.shell_phase==1 and g.shell_swaps.size()==3)
+	g.shell_timer=.001
+	g.tick(.01)
+	var correct:int=g.permutation(3)[g.shell_ball_cup]
+	check("Host hält echte Cup-Permutation fest",g.shell_phase==2 and correct in [0,1,2])
+	var sd:=1
+	while true:
+		g.rng.seed=sd
+		if g.rng.randf()<.5:break
+		sd+=1
+	g.rng.seed=sd
+	game.ask("req_gamble",["shell_pick",correct])
+	check("Zwielichtiger Gast kann korrekten Tipp betrügen",g.shell_refund>0. and game.money==90)
+	game.ask("req_gamble",["shell_shove",0])
+	check("Schubs holt den Einsatz zurück",game.money==100 and g.shell_refund==0. and g.net_loss==0)
+	game.ask("req_gamble",["shell_shove",0])
+	check("Keine doppelte Erstattung",game.money==100)
+	g.offer_coin()
+	check("Chef-Abstimmung startet",g.vote_active and g.coin_offered)
+	game.ask("req_gamble",["vote",1])
+	check("Solo-Stimme entscheidet verbindlich",not g.vote_active and g.coin_accepted)
+	game.earned=80
+	game.service_paid=20
+	game.money=120
+	g.finish_day()
+	check("Münzwurf verdoppelt Tageseinnahmen oder halbiert sie",game.money==220 if g.coin_win else game.money==70)
+	check("Spielsüchtiger-Auszeichnung aus tatsächlichen Einsätzen",game.day_awards().any(func(a):return str(a[0]).begins_with("SPIELSÜCHTIGER")))
+	finished+=1
+
+func _gamble_host()->void:
+	game.quiet=true
+	game.start_host("Glückshost")
+	await until(func()->bool:return game.names.size()==2,40)
+	check("Glückshost mit Client",game.names.size()==2)
+	game.money=100
+	game.push()
+	await until(func()->bool:return game.gamble.slot_owner!=0,30)
+	check("Client-Einsatz vom Host verbucht",game.money==90 and game.gamble.net_loss==10 and game.gamble.slot_owner!=1)
+	await until(func()->bool:return game.gamble.slot_owner==0,15)
+	check("Host entscheidet Auszahlung",game.gamble.slot_owner==0 and game.money>=90)
+	game.gamble.offer_coin()
+	game.ask("req_gamble",["vote",1])
+	await until(func()->bool:return not game.gamble.vote_active,15)
+	check("Zwei unterschiedliche Stimmen, Chef entscheidet Gleichstand",game.gamble.coin_note.begins_with("CHEF ENTSCHEIDET"))
+	await wait(2.)
+	finished+=1
+
+func _gamble_join()->void:
+	game.quiet=true
+	game.start_join("Glücksclient","127.0.0.1")
+	await until(func()->bool:return game.me()!=null and game.money==100,40)
+	check("Spielgeld auf Client identisch",game.money==100)
+	game.ask("req_gamble",["slot",0])
+	await wait(.55)
+	check("Ferneinsatz vom Host abgelehnt",game.money==100 and game.gamble.slot_owner==0)
+	_slot_view()
+	await wait(.65)
+	game.ask("req_gamble",["slot",0])
+	await until(func()->bool:return game.gamble.slot_owner==game.me().id,8)
+	check("Client sieht von Host akzeptierten Einsatz",game.money==90 and game.gamble.slot_owner==game.me().id)
+	await until(func()->bool:return game.gamble.slot_owner==0,15)
+	check("Client sieht Host-Gewinn und Ergebnis",game.money==100-game.gamble.net_loss and game.gamble.slot_owner==0)
+	await until(func()->bool:return game.gamble.vote_active,10)
+	game.ask("req_gamble",["vote",0])
+	await until(func()->bool:return not game.gamble.vote_active,10)
+	check("Client sieht dieselbe Chef-Entscheidung",game.gamble.coin_note.begins_with("CHEF ENTSCHEIDET"))
+	finished+=1
 
 
 func _night_a_test()->void:

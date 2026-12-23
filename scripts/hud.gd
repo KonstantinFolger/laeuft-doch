@@ -49,6 +49,8 @@ var tutorial_enabled:=true
 var tutorial_stage:=0
 var _settings:Control
 var _guide:Panel
+var _vote_panel:Panel
+var _vote_text:Label
 var _guide_text:Label
 var _guide_title:Label
 var _guide_t:=0.
@@ -228,6 +230,18 @@ func _build_cam_ui() -> void:
 	_guide_text.size=Vector2(278,94)
 	_guide_text.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	_guide.visible=false
+	_vote_panel=_plate(_cam_ui,Color(.12,.07,.045,.95))
+	_vote_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_vote_panel.offset_left=-200
+	_vote_panel.offset_right=200
+	_vote_panel.offset_top=19
+	_vote_panel.offset_bottom=119
+	_vote_text=_label(_vote_panel,17,_mono,Color("ffdc86"))
+	_vote_text.position=Vector2(12,9)
+	_vote_text.size=Vector2(376,90)
+	_vote_text.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	_vote_text.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_vote_panel.hide()
 
 
 func _box(c: Color, margin := 0.0) -> StyleBoxFlat:
@@ -708,6 +722,17 @@ func _process(delta: float) -> void:
 	_blink += delta
 	var p = game.me()
 	_tutorial(delta,p)
+	var casino=game.gamble
+	_vote_panel.visible=casino.vote_active and game.phase==game.Phase.WORK
+	if _vote_panel.visible:
+		var yes:=0
+		var no:=0
+		for pid in casino.votes:
+			if not game.names.has(pid):continue
+			if casino.votes[pid]:yes+=1
+			else:no+=1
+		var mine:String="Deine Stimme: "+("JA" if casino.votes[p.id] else "NEIN") if casino.votes.has(p.id) else "[J] Ja  ·  [N] Nein"
+		_vote_text.text="CHEF · MÜNZWURF (%ds)\nDoppelte Einnahmen oder Hälfte weg.\n%s   ·   %d:%d"%[ceili(casino.vote_timer),mine,yes,no]
 	_tl.text = "TAG %d   ·   %s" % [game.day, str(game.names[p.id]).to_upper().left(16)]
 	_tr.text = "TAG %d%s" % [game.day, "\nRAUM  " + game.room if game.room != "" else ""]
 	var t: float = game.time_left
@@ -774,6 +799,16 @@ func _prompt_text(p: Node) -> String:
 			return "[E] Ersatzteile liefern · %d €" % game.SERVICE_PAY
 		"event_action":
 			return game.events.hint(arg)
+		"gamble_slot":
+			return "[E] %d € aus Kasse einsetzen · Limit noch %d €"%[game.gamble.BETS[arg],game.gamble.loss_remaining()]
+		"gamble_hit":
+			return "[E] Draufhauen" if game.gamble.slot_jammed else "[E] Draufhauen? Der Automat hat nichts getan."
+		"gamble_shell_start":
+			return "[E] Hütchen spielen · 10 €"
+		"gamble_shell_pick":
+			return "[E] Hütchen %d öffnen"%[arg+1]
+		"gamble_shell_shove":
+			return "[G] Betrüger schubsen · 10 € zurück"
 		"side_control":
 			return game.side.control_hint(arg)
 		"side_repair":

@@ -46,7 +46,7 @@ zwei am Betriebshof. Der Host entscheidet über Fahrzeuge und Ladung.
 
 - **Q** vom Fahrersitz oder neben einem freien Wagen aktiviert die Winde. Mit leeren Händen einen Baum oder großen Fels in bis zu 19 m Entfernung anvisieren, um den eigenen Wagen heranzuziehen. Einen zweiten Wagen anvisieren, um ihn zu bergen. Erneut **Q** löst das Seil. Bei blockiertem Zugweg schaltet die Winde ab.
 - Die breite Lichterbrücke verbindet Drehwurm und Hof. Im Bach treiben auch Gäste und lose Ladung ein Stück flussabwärts. Die Strömung trägt dich ans Ufer, seitliches Steuern hilft.
-- Für Koop müssen alle Netzwerkversion 13 verwenden.
+- Für Koop müssen alle Netzwerkversion 14 verwenden.
 
 Die neuen Prüfungen laufen mit `-- routentest`, `-- bachtest` und `-- windentest`. Für die gemeinsame Bergungsprobe zuerst `-- talnethost` starten und in der zweiten Instanz `-- talnetjoin`.
 
@@ -184,3 +184,11 @@ RB Werfen, Steuerkreuz Lampe/Winde/Tape/Sprechen, Start Pause.
 Eingaben, ohne Teleports; der zweite Parameter ist der Zufallsseed und
 der dritte die Zeitskalierung. `-- meshbudget` schätzt CPU-seitig sichtbare
 Mesh-Dreiecke ab (keine GPU-Messung).
+
+### Fiktives Kirmes-Glück
+Hinter der Losbude steht der einarmige Bandit. Einsätze 10/25/50 € aus
+der gemeinsamen **rein fiktiven Spielkasse**. Bei Klemmer draufhauen;
+bei zu vielen Schlägen gibt's Alarm. Am Hütchentisch mit E starten,
+einem Hütchen folgen, E wählen und bei Betrug G am Gast zum Schubsen.
+Kurz vor Feierabend: J/N für den Münzwurf des Chefs. Automaten und
+Hütchen dürfen netto nur die halbe Kasse leeren. Kein Echtgeld.
