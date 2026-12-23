@@ -4,7 +4,18 @@ extends CharacterBody3D
 const Figure := preload("res://scripts/figure.gd")
 const Ragdoll := preload("res://scripts/ragdoll.gd")
 
-enum { HIDDEN, QUEUE, BOARD, RIDE, LEAVE, RAG, ANGRY, SIDE }
+enum { HIDDEN, QUEUE, BOARD, RIDE, LEAVE, RAG, ANGRY, SIDE, THIEF, LOST }
+
+const PERSONA := {
+	"oma":{"name":"Oma","patience":.68,"nausea":1.35,"walk":.75,"carry":.93,"shove":.95,"line":"FRÜHER WAR DAS HIER BILLIGER!"},
+	"kraft":{"name":"Kraftsportler","patience":.86,"nausea":.90,"walk":1.02,"carry":.78,"shove":1.4,"line":"ICH HAB HEUTE BEINTAG."},
+	"tourist":{"name":"Tourist","patience":1.22,"nausea":1.02,"walk":.93,"carry":1.,"shove":.85,"line":"WO IST DAS RIESENRAD?"},
+	"anzug":{"name":"Anzugtyp","patience":.79,"nausea":.86,"walk":1.06,"carry":1.,"shove":.9,"line":"DAS GEHT AUCH OHNE RECHNUNG."},
+	"metaller":{"name":"Metaller","patience":1.30,"nausea":.57,"walk":1.,"carry":.92,"shove":1.2,"line":"LAUTER! SCHNELLER!"},
+	"junggeselle":{"name":"JGA","patience":.76,"nausea":2.05,"walk":.87,"carry":.96,"shove":.92,"line":"MIR IST GAR NICHT SCHLECHT."},
+	"riesin":{"name":"Riesin","patience":.98,"nausea":1.05,"walk":1.06,"carry":.83,"shove":1.28,"line":"DER SITZ IST ZU KLEIN."},
+	"maskottchen":{"name":"Maskottchen","patience":1.45,"nausea":1.23,"walk":.81,"carry":.9,"shove":1.1,"line":"ICH BIN HIER NUR PRIVAT."},
+}
 
 var game: Node
 var idx := 0
@@ -31,6 +42,12 @@ var _last := Vector3.ZERO
 var _speed := 0.0
 var _cheer := 0.0
 var sick_t := 0.0
+var stolen_cash:=0
+var behavior_clock:=0.0
+var misbehaved:=false
+var lost_target:=Vector3.ZERO
+var speech_t:=0.0
+var speech:Label3D
 var side_leaving:=false
 var side_exit:=Vector3.ZERO
 
@@ -58,7 +75,26 @@ func setup(g: Node, i: int) -> void:
 		"skin": pick.call([Color(0.75, 0.53, 0.42), Color(0.45, 0.28, 0.19), Color(0.62, 0.42, 0.30), Color(0.26, 0.16, 0.11)]), "yellow": Color(0.62, 0.42, 0.32)}, Figure.GUEST_TYPES[i % Figure.GUEST_TYPES.size()])
 	fig.guest_variant(i)
 	fig.scale = Vector3.ONE * rng.randf_range(0.86, 1.08)
+	speech=game.world.label("",.14,Color("fff0c4"),self)
+	speech.name="Sprechblase"
+	speech.position=Vector3(0,fig.figure_height+.38,0)
+	speech.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	speech.outline_size=8
+	speech.outline_modulate=Color("292629")
+	speech.visibility_range_end=12.0
+	speech.visible=false
 	visible = false
+
+
+func persona()->Dictionary:
+	return PERSONA.get(fig.kind,PERSONA["tourist"])
+
+
+func say_line(line:String)->void:
+	if not speech:return
+	speech.text=line
+	speech_t=3.0
+	speech.visible=true
 
 
 func code() -> int:
@@ -86,6 +122,10 @@ func home(pos: Vector3, yaw := 0.0, st := QUEUE) -> void:
 
 ## frisch eingetroffen
 func arrive(pos: Vector3) -> void:
+	stolen_cash=0
+	misbehaved=false
+	behavior_clock=9.+float(idx%6)*1.6
+	speech_t=0.
 	side_leaving=false
 	ko = false
 	sick_t = 0.0
@@ -216,6 +256,8 @@ func unpack(a: PackedFloat32Array, o: int) -> void:
 
 
 func gone() -> void:
+	stolen_cash=0
+	speech_t=0.
 	side_leaving=false
 	_drop_doll()
 	state = HIDDEN
@@ -231,8 +273,10 @@ func _process(delta: float) -> void:
 	if game == null:
 		return
 	visible = state != HIDDEN
+	speech_t=maxf(0.,speech_t-delta)
+	if speech:speech.visible=visible and state!=RAG and speech_t>0.
 	sick_t = maxf(0.0,sick_t-delta)
-	fig.face = Figure.Face.KO if ko else (Figure.Face.SICK if sick_t > 0 else (Figure.Face.ANGRY if state == ANGRY else (Figure.Face.FEAR if state == RAG or (state == RIDE and game.car.omega > 1.2) else Figure.Face.NORMAL)))
+	fig.face = Figure.Face.KO if ko else (Figure.Face.SICK if sick_t > 0 else (Figure.Face.ANGRY if state in [ANGRY,THIEF] else (Figure.Face.FEAR if state == RAG or (state == RIDE and game.car.omega > 1.2 and fig.kind!="metaller") else Figure.Face.NORMAL)))
 	if not visible or state == RAG:
 		return
 	var before := global_position
@@ -257,7 +301,7 @@ func _process(delta: float) -> void:
 	_speed = lerpf(_speed, walked, 0.15)
 	fig.speed = _speed if _speed > 0.4 else 0.0
 	_cheer += delta
-	if state == ANGRY:
+	if state in [ANGRY,THIEF]:
 		fig.pose = Figure.Pose.CHEER
 	elif state == QUEUE and _speed < 0.4 and fmod(_cheer + idx * 1.7, 11.0) < 1.8:
 		fig.pose = Figure.Pose.CHEER

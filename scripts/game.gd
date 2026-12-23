@@ -16,7 +16,7 @@ const Dev := preload("res://scripts/dev.gd")
 
 enum Phase { MENU, WORK, RESULT }
 
-const VERSION := "laeuft-doch-7" # Nebenfahrten und ihre hostgesteuerten Pannen.
+const VERSION := "laeuft-doch-8" # Gast-Persönlichkeiten und servergesteuerte Reaktionen.
 var river := preload("res://scripts/stroemung.gd").new()
 const PORT := 24817
 const SPAWNS: Array[Vector3] = [Vector3(-52.0, 0.1, 1.6), Vector3(-53.3, 0.1, 2.2), Vector3(-50.7, 0.1, 2.2), Vector3(-52.0, 0.1, 3.2)]
@@ -68,6 +68,7 @@ var money := 0
 var quota := 300
 var earned := 0
 var spent := 0
+var stolen_today:=0
 var time_left := DAY_TIME
 var pot_show := 0.0
 var lying := 0
@@ -470,7 +471,8 @@ func load_factor(id: int) -> float:
 		return 0.85 if c == props[1].code() else 0.95
 	if not is_ko(c):
 		return 0.8
-	return 0.85 if holders(c).size() > 1 else 0.42
+	var a:=guest(c)
+	return 0.85 if holders(c).size() > 1 else (.42*float(a.persona()["carry"]) if a else .42)
 
 
 ## Augenhoehe und Blickrichtung (-z) eines Sitzes
@@ -542,6 +544,7 @@ func new_day() -> void:
 	time_left = DAY_TIME
 	earned = 0
 	spent = 0
+	stolen_today=0
 	lying = 0
 	fired = false
 	_warned = 0
@@ -581,6 +584,8 @@ func _end_day() -> void:
 	var lines := [["Fahrgeld", earned]]
 	if service_paid>0:
 		lines.append(["Serviceaufträge",service_paid])
+	if stolen_today>0:
+		lines.append(["Geklautes Geld (bereits abgezogen)",-stolen_today])
 	if spent > 0:
 		lines.append(["Einkäufe (schon bezahlt)", -spent])
 	var fine := bodies * KO_FINE
@@ -868,6 +873,12 @@ func req_grab(code: int) -> void:
 		if cargo == code:
 			cargo = 0
 		if a:
+			if a.state==Actor.THIEF and (not players.has(id) or players[id].global_position.distance_to(a.global_position)>3.6):return
+			if a.stolen_cash>0:
+				money+=a.stolen_cash
+				stolen_today=maxi(0,stolen_today-a.stolen_cash)
+				shout("Kasse gerettet: %d € zurück!"%a.stolen_cash)
+				a.stolen_cash=0
 			_line.erase(a.idx)
 			if a.state != Actor.RAG:
 				a.limp(Vector3.UP * 1.5)
@@ -1280,6 +1291,47 @@ func req_buy(item: String) -> void:
 
 
 # ------------------------------------------------------------------ Besucher (nur Server)
+@rpc("authority", "call_local", "reliable")
+func guest_line(index:int,text:String)->void:
+	if index>=0 and index<actors.size():actors[index].say_line(text.left(60))
+
+
+func _guest_macke(a:Actor,delta:float)->void:
+	if a.state not in [Actor.QUEUE,Actor.RIDE,Actor.SIDE]:return
+	a.behavior_clock-=delta
+	if a.behavior_clock>0:return
+	a.behavior_clock=13.+float((a.idx+day)%5)*2.
+	var persona:Dictionary=a.persona()
+	if a.state==Actor.QUEUE and not a.misbehaved:
+		if a.fig.kind=="anzug" and a.wait>15. and money>=10 and not someone_near(a.global_position,4.0):
+			a.misbehaved=true
+			a.stolen_cash=mini(money,15+day*2)
+			money-=a.stolen_cash
+			stolen_today+=a.stolen_cash
+			a.state=Actor.THIEF
+			a.t=0.
+			_line.erase(a.idx)
+			rpc("guest_line",a.idx,"ICH WAR DAS NICHT!")
+			shout("Der Anzugtyp hat %d € geklaut! Schnappt ihn!"%a.stolen_cash)
+			push()
+			return
+		if a.fig.kind=="tourist" and a.wait>12.:
+			a.misbehaved=true
+			a.state=Actor.LOST
+			a.lost_target=world.safe_ground(Vector3(-33.,0,8.),.05)
+			a.t=0.
+			_line.erase(a.idx)
+			rpc("guest_line",a.idx,"WO GEHT'S ZUR SCHLANGE?")
+			return
+		if a.fig.kind=="junggeselle" and a.wait>8.:
+			a.misbehaved=true
+			effect("puke",world.safe_ground(a.global_position,0.))
+			a.sick_t=3.2
+			rpc("guest_line",a.idx,"DAS WAR NUR DIE BRATWURST.")
+			return
+	rpc("guest_line",a.idx,persona["line"])
+
+
 func _guests_tick(delta: float) -> void:
 	lying = 0
 	for a in actors:
@@ -1295,6 +1347,7 @@ func _guests_tick(delta: float) -> void:
 					_line.append(a.idx)
 					break
 	for a in actors:
+		if not quiet:_guest_macke(a,delta)
 		match a.state:
 			Actor.RAG:
 				if a.doll:
@@ -1304,10 +1357,10 @@ func _guests_tick(delta: float) -> void:
 				if n < 0:
 					_line.append(a.idx)
 					n = _line.size() - 1
-				if a.walk_to(_slot(n), 2.6, delta):
+				if a.walk_to(_slot(n), 2.6*float(a.persona()["walk"]), delta):
 					a.face(car.hub, delta)
 				a.wait += delta
-				if a.wait > PATIENCE and not quiet:
+				if a.wait > PATIENCE*float(a.persona()["patience"]) and not quiet:
 					a.state = Actor.ANGRY
 					a.t = 0.0
 					_line.erase(a.idx)
@@ -1331,6 +1384,15 @@ func _guests_tick(delta: float) -> void:
 					a.gone()
 			Actor.ANGRY:
 				_angry(a, delta)
+			Actor.THIEF:
+				a.t+=delta
+				if a.walk_to(DOOR,3.8,delta,1.1) or a.t>35.:a.gone()
+			Actor.LOST:
+				a.t+=delta
+				if a.walk_to(a.lost_target,2.2,delta) or a.t>17.:
+					a.state=Actor.QUEUE
+					_line.append(a.idx)
+					rpc("guest_line",a.idx,"AH DA WAR'S JA.")
 
 
 func _angry(a: Actor, delta: float) -> void:
@@ -1342,11 +1404,12 @@ func _angry(a: Actor, delta: float) -> void:
 	if best == null or a.t > 16.0:
 		a.state = Actor.LEAVE
 		return
-	if a.walk_to(best.global_position, 4.3, delta, 1.0):
+	if a.walk_to(best.global_position, 4.3*float(a.persona()["walk"]), delta, 1.0):
 		var d := best.global_position - a.global_position
 		d.y = 0.0
-		tell(best.id, "fling", [d.normalized() * 5.0 + Vector3.UP * 3.0, false])
+		tell(best.id, "fling", [d.normalized() * (5.0*float(a.persona()["shove"])) + Vector3.UP * 3.0, false])
 		effect("slap", best.global_position + Vector3.UP * 1.2)
+		if a.fig.kind=="oma":rpc("guest_line",a.idx,"DAS WAR DIE HANDTASCHE!")
 		a.state = Actor.LEAVE
 
 
@@ -1571,9 +1634,9 @@ func fx(kind: String, pos: Vector3, k: int) -> void:
 			var naechster: Actor
 			var dist := INF
 			for gast: Actor in actors:
-				if gast.state != Actor.RIDE:
+				if gast.state in [Actor.HIDDEN,Actor.RAG]:
 					continue
-				var q := car.seat_pos(gast.link)
+				var q:Vector3 = car.seat_pos(gast.link) if gast.state==Actor.RIDE else gast.global_position
 				var d := Vector2(q.x-pos.x,q.z-pos.z).length_squared()
 				if d < dist:
 					naechster = gast

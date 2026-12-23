@@ -348,6 +348,14 @@ func tick(delta:float)->void:
 			s["time"]+=delta
 			s["cycle"]+=delta*float(s["riders"].size())*.42*level
 			_pose_riders(i)
+			if not game.quiet:
+				for idx in s["riders"]:
+					var a:Actor=game.actors[idx]
+					if a.state!=Actor.SIDE or a.ko:continue
+					a.nausea+=delta*.014*level*float(a.persona()["nausea"])
+					if a.nausea>=1.:
+						a.nausea=0.
+						game.effect("puke",world.safe_ground(a.centre(),0.))
 			if s["time"]>=[18.,12.,16.][i] and _at_station(i):
 				_pay(i)
 				_unboard(i,false)

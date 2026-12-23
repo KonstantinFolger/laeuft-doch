@@ -6,7 +6,7 @@ Basis: `fe78530` (grafik-pbr-fix, verifiziert aus dem Nutzer-Bundle). Branch `na
 - [x] 1 Wald: Blattbüsche, dichter Bewuchs, Schaum am Ufer, runde Lampen, warmes Licht, Bodennebel, Glühwürmchen. Hoch Ziel 2,5 Mio. Dreiecke.
 - [x] 2 Orte: Riesenrad, Achterbahn, Geisterbahn, Budengasse, Betriebshof, Eingang optisch aufwerten.
 - [x] 3 Fahrgeschäfte: eigene Pannen, Reparaturen, Tempo/Geld/ausfliegende Teile/Gäste, Koop.
-- [ ] 4 Gasttypen/Reaktionen: Macken, Sprüche, klauen, verlaufen, ausflippen, kotzen.
+- [x] 4 Gasttypen/Reaktionen: Macken, Sprüche, klauen, verlaufen, ausflippen, kotzen.
 - [ ] 5 Mindestens acht echte Zufallsereignisse pro Spiel.
 - [ ] 6 Friendslop-Physik: Tragen, Werfen, Schubsen, Festtapen, Schubkarre.
 - [ ] 7 Spieltage, Quoten, sichtbare Upgrades, Abrechnung.
@@ -31,3 +31,8 @@ Forward+ und echte GPU-Metriken am Cloud-PC bislang nicht verfügbar; lokale Dis
 - Riesenrad, Wilde Hilde und Geisterbahn fahren mit tatsächlichen Gästen, eigenem Bedienpult, drei Tempostufen, Einnahmen und unterschiedlichen hostgesteuerten Pannen. Riesenrad-Bremse lösen/resetten, Achterbahn-Kettenteil physisch bergen/einsetzen, Geisterbahn Sicherung ausschalten/tauschen. Schwere Ausfälle schleudern echte Ragdolls und greifbare Teile. Rücklauf zur Station statt Sofortausstieg beim Stoppen.
 - Netzwerkversion 7; Host validiert Distanz/Spielerzustand und Reparaturfolge. 96 Prüfungen grün: Fahrtest 23, Selbsttest 47, Zwei-Spieler-Fahrtest 9, Viererparty 17 (zwei Clients steuern verschiedene Fahrgeschäfte, alle sehen Zustand).
 - Echte GPU-Bilder noch nicht möglich. Gäste-/Pannenpositionen rechnerisch und in Koop geprüft.
+
+## Etappe 04 – Gäste
+- Acht individuelle Profile (Wartezeit, Übelkeit, Lastgewicht, Ärgerverhalten, Sprüche). Anzugtyp stiehlt echtes Geld und kann gepackt werden; Tourist verläuft sich und kommt zur Schlange zurück; JGA kotzt schon beim Warten; Nebenfahrtgäste reagieren ebenfalls auf zu hohes Tempo. Host-gesteuerte Sprechblasen für alle Spieler.
+- Netzwerkversion 8. 78 Prüfungen grün: Gasttest 10, Selbsttest 47, Zwei-Spieler-Gasttest 4, Viererparty 17.
+- Keine Kopien fremder Figuren oder Töne. Noch keine GPU-Abnahme.

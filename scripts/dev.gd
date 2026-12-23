@@ -50,6 +50,12 @@ func _ready() -> void:
 			await _oma_shots(a.trim_prefix("oma-bilder="))
 		elif a.begins_with("zonen-bilder="):
 			await _zone_shots(a.trim_prefix("zonen-bilder="))
+		elif a == "gasttest":
+			await _guest_test()
+		elif a == "gastnethost":
+			await _guest_net_host()
+		elif a == "gastnetjoin":
+			await _guest_net_join()
 		elif a == "fahrtest":
 			await _side_test()
 		elif a == "fahrhost":
@@ -397,6 +403,75 @@ func _zone_shots(dir:String)->void:
 		await _snap(dir,entry[0])
 		_render_metrics()
 		cam.queue_free()
+	finished+=1
+
+
+func _guest_test()->void:
+	game.quiet=true
+	game.start_solo("Gäste")
+	await wait(.25)
+	var profiles:Dictionary={}
+	for a in game.actors:
+		profiles[a.persona()["name"]]=a.persona()
+	check("Acht unterscheidbare Gast-Persönlichkeiten",profiles.size()==8)
+	check("Oma ungeduldig, Metaller geduldig",profiles["Oma"]["patience"]<profiles["Metaller"]["patience"])
+	check("JGA schneller übel als Metaller",profiles["JGA"]["nausea"]>profiles["Metaller"]["nausea"]*2.)
+	check("Kraftsportler schwerer zu tragen",profiles["Kraftsportler"]["carry"]<profiles["Tourist"]["carry"])
+	var thief:Actor=game.actors[3]
+	thief.arrive(Vector3(-45.6,.05,1.))
+	thief.wait=20.
+	thief.behavior_clock=0.
+	game.money=50
+	_view(Vector3(-59,.05,4),Vector3(-59,1.2,0))
+	await wait(.1)
+	game._guest_macke(thief,0.)
+	check("Anzugtyp klaut echtes Geld",thief.state==Actor.THIEF and thief.stolen_cash>0 and game.money<50)
+	_view(thief.global_position+Vector3(0,.05,1.),thief.centre())
+	await wait(.1)
+	game.ask("req_grab",[thief.code()])
+	check("Gestohlenes Geld durch Packen gerettet",game.money==50 and thief.stolen_cash==0)
+	game.ask("req_drop",[Vector3.ZERO])
+	var tourist:Actor=game.actors[2]
+	tourist.arrive(Vector3(-45.6,.05,2.))
+	tourist.wait=20.
+	tourist.behavior_clock=0.
+	game._guest_macke(tourist,0.)
+	check("Tourist verläuft sich mit neuem Ziel",tourist.state==Actor.LOST)
+	tourist.t=18.
+	game._guests_tick(.1)
+	check("Tourist findet wieder zur Schlange",tourist.state==Actor.QUEUE)
+	var party:Actor=game.actors[5]
+	party.arrive(Vector3(-45.3,.05,2.6))
+	party.wait=12.
+	party.behavior_clock=0.
+	game._guest_macke(party,0.)
+	check("JGA erbricht sich in Schlange",party.misbehaved and party.sick_t>0.)
+	check("Sprechblase mit typischem Spruch",party.speech.text.length()>0 and party.speech_t>0.)
+	finished+=1
+
+
+func _guest_net_host()->void:
+	game.quiet=true
+	game.start_host("Gast-Host")
+	await until(func()->bool:return game.names.size()==2,40)
+	check("Gast-Host verbunden",game.names.size()==2)
+	var guest:Actor=game.actors[0]
+	guest.arrive(Vector3(-45.6,.05,2.))
+	await wait(1.)
+	game.rpc("guest_line",0,"FRÜHER WAR DAS BILLIGER!")
+	await wait(.25)
+	check("Host sieht Spruch",guest.speech.text=="FRÜHER WAR DAS BILLIGER!")
+	await wait(4.)
+	finished+=1
+
+
+func _guest_net_join()->void:
+	game.quiet=true
+	game.start_join("Gast-Client","127.0.0.1")
+	await until(func()->bool:return game.me()!=null,35)
+	check("Gast-Client verbunden",game.me()!=null)
+	await until(func()->bool:return game.actors[0].speech.text=="FRÜHER WAR DAS BILLIGER!",12)
+	check("Client sieht hostgesteuerten Gast-Spruch",game.actors[0].speech.text=="FRÜHER WAR DAS BILLIGER!")
 	finished+=1
 
 

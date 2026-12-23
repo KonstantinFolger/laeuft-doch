@@ -486,7 +486,7 @@ func tick(delta: float) -> void:
 			if not a.paid and a.ridden < game.RIDE_TIME:
 				a.pot += game.FARE * pace() * (0.33 if a.ko else 1.0) * delta
 			if not a.ko:
-				a.nausea += omega * 0.02 * delta
+				a.nausea += omega * .02 * float(a.persona()["nausea"]) * delta
 				if a.nausea > 1.0 and not game.quiet:
 					a.nausea = 0.0
 					game.puke(i)
