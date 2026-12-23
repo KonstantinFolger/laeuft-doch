@@ -110,3 +110,7 @@ Gondeln und Achterbahnwagen werden weiterverwendet.
 
 Wildschwein, Hauptsicherung, Tape-Kiste und Prüferdarstellung aus eigener
 Godot-Geometrie und vorhandenen eigenen Figuren, keine Fremdmodelle.
+
+## Nachtschicht: Mitspielerquatsch
+
+Eigene Tape-Bänder aus Godot-Geometrie und bestehendes eigenes Figurenrig.

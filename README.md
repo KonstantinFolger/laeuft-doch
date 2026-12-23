@@ -46,7 +46,7 @@ zwei am Betriebshof. Der Host entscheidet über Fahrzeuge und Ladung.
 
 - **Q** vom Fahrersitz oder neben einem freien Wagen aktiviert die Winde. Mit leeren Händen einen Baum oder großen Fels in bis zu 19 m Entfernung anvisieren, um den eigenen Wagen heranzuziehen. Einen zweiten Wagen anvisieren, um ihn zu bergen. Erneut **Q** löst das Seil. Bei blockiertem Zugweg schaltet die Winde ab.
 - Die breite Lichterbrücke verbindet Drehwurm und Hof. Im Bach treiben auch Gäste und lose Ladung ein Stück flussabwärts. Die Strömung trägt dich ans Ufer, seitliches Steuern hilft.
-- Für Koop müssen alle Netzwerkversion 9 verwenden.
+- Für Koop müssen alle Netzwerkversion 10 verwenden.
 
 Die neuen Prüfungen laufen mit `-- routentest`, `-- bachtest` und `-- windentest`. Für die gemeinsame Bergungsprobe zuerst `-- talnethost` starten und in der zweiten Instanz `-- talnetjoin`.
 
@@ -146,3 +146,14 @@ zusätzliche Interaktionspunkte. Alles entscheidet der Host. Die Sicherung
 kann man am Betriebshof reparieren; die Polizei der Kirmes kennt nur die
 Währung Euro. `-- eventtest` und `-- eventhost` / `-- eventjoin` prüfen die
 Ereignisse und ihre Übertragung.
+
+### Quatsch unter Freunden
+
+Einen stehenden Mitspieler ansehen: **E** abklatschen, **R** packen,
+**G** schubsen, **T** mit sichtbarem Panzertape kurz festsetzen. Tape kostet einen
+Streifen, der Betroffene kann es mit **T** sofort abreißen (sonst nach fünf
+Sekunden). Getragene Mitspieler lassen sich wie Gäste werfen, in die
+Schubkarre und ins Karussell setzen; mit **Leertaste** können sie sich aus
+dem freiwilligen Kurzzeit-Tragezustand befreien. Host prüft Reichweite,
+Zustand und kurze Abklingzeit. `-- freundhost` / `-- freundjoin` prüfen
+Abklatschen, Tape, Tragen, Schubkarre, Werfen und Schubsen im LAN.

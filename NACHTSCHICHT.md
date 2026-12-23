@@ -8,7 +8,7 @@ Basis: `fe78530` (grafik-pbr-fix, verifiziert aus dem Nutzer-Bundle). Branch `na
 - [x] 3 Fahrgeschäfte: eigene Pannen, Reparaturen, Tempo/Geld/ausfliegende Teile/Gäste, Koop.
 - [x] 4 Gasttypen/Reaktionen: Macken, Sprüche, klauen, verlaufen, ausflippen, kotzen.
 - [x] 5 Mindestens acht echte Zufallsereignisse pro Spiel.
-- [ ] 6 Friendslop-Physik: Tragen, Werfen, Schubsen, Festtapen, Schubkarre.
+- [x] 6 Friendslop-Physik: Tragen, Werfen, Schubsen, Festtapen, Schubkarre.
 - [ ] 7 Spieltage, Quoten, sichtbare Upgrades, Abrechnung.
 - [ ] 8 Geräusche, Musik, Durchsagen.
 - [ ] 9 Menü, Einstellungen, 2min Einstieg, Animationen, Kamera/Partikel.
@@ -40,3 +40,7 @@ Forward+ und echte GPU-Metriken am Cloud-PC bislang nicht verfügbar; lokale Dis
 ## Etappe 05 – acht Ereignisse
 - Acht unterschiedliche Ereignisse im gemischten Host-Deck: Stromausfall mit Sicherung, TÜV-Kontrolle, JGA-Ansturm, echtes Wildschwein, Sturm, Wartungsbonus, Tape-Kiste und Materialermüdung. Alle acht werden bis zum Tagende zeitlich eingeplant, mit konkreter Spielwirkung. Eventtest 14/14 grün, einschließlich tatsächlichem Wildschwein-Schubser und Windböe am Cart. Netzwerkversion 9.
 - 84 Prüfungen grün: Eventtest 14, Selbsttest 47, Event-Koop Host/Client 6, Viererparty 17. Stromausfall und Reparatur durch echten Client synchronisiert. Bekannte ObjectDB-/Ressourcenwarnungen beim Schließen bleiben.
+
+## Etappe 06 – Quatsch unter Freunden
+- Wache Spieler gezielt abklatschen, packen, schubsen und mit sichtbarem Tape kurz festsetzen. Gehostete Reichweiten-/Zustands- und Cooldown-Prüfungen; Tape selbst nach 5 Sekunden oder sofort mit T lösbar; mit Sprung kann der frisch Getragene aussteigen. Ragdoll-Tragen/-Werfen, Karussell, Cart/Karre nutzen die bestehenden Physiksysteme.
+- Netzwerkversion 10. 81 Prüfungen grün: Selbsttest 47, Freund-Host 9 / Client 8, Viererparty 17. Abklatschen, sichtbares Tape, Lösen, wacher Mitspieler, Schubkarre und echter Ragdollwurf/-schubser in zwei Instanzen getestet.

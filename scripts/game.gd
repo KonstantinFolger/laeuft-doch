@@ -16,7 +16,7 @@ const Dev := preload("res://scripts/dev.gd")
 
 enum Phase { MENU, WORK, RESULT }
 
-const VERSION := "laeuft-doch-9" # Acht zufällige hostgesteuerte Ereignisse je Spieltag.
+const VERSION := "laeuft-doch-10" # Schubsen, Tragen, Abklatschen und Tape unter Freunden.
 var river := preload("res://scripts/stroemung.gd").new()
 const PORT := 24817
 const SPAWNS: Array[Vector3] = [Vector3(-52.0, 0.1, 1.6), Vector3(-53.3, 0.1, 2.2), Vector3(-50.7, 0.1, 2.2), Vector3(-52.0, 0.1, 3.2)]
@@ -58,6 +58,9 @@ var _service_signs: Array[Label3D] = []
 var props: Array[Prop] = []      # 0 Eimer, 1 Schubkarre, ab 2 abgerissene Sitze
 var seats: Array = []            # Ding-Nummer je Sitz
 var hangs := {}                  # Peer -> Sitz, an dem er haengt
+var friend_tape:Dictionary={}
+var friend_cooldown:Dictionary={}
+var carry_grace:Dictionary={}
 var holds := {}                  # Peer -> Ding-Nummer
 var cargo := 0                   # Ding in der Schubkarre
 var bucket_full := false
@@ -154,7 +157,7 @@ func _ready() -> void:
 
 func _input_map() -> void:
 	var keys := {"forward": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT],
-		"run": [KEY_SHIFT], "jump": [KEY_SPACE], "use": [KEY_E], "alt": [KEY_R], "lamp": [KEY_F], "talk": [KEY_V], "winch":[KEY_Q]}
+		"run": [KEY_SHIFT], "jump": [KEY_SPACE], "use": [KEY_E], "alt": [KEY_R], "lamp": [KEY_F], "talk": [KEY_V], "winch":[KEY_Q],"shove":[KEY_G],"friend_tape":[KEY_T]}
 	for a in keys:
 		if InputMap.has_action(a):
 			continue
@@ -329,7 +332,7 @@ func push() -> void:
 		return
 	var d := {"phase": phase, "names": names, "seats": seats, "hangs": hangs, "holds": holds, "cargo": cargo, "bucket": bucket_full, "dixi": dixi,
 		"up": up, "tape": tape, "day": day, "money": money, "quota": quota, "time": time_left, "lying": lying,
-		"level": car.level, "jam": car.jam, "bars": car.bars, "lt": car.lever_tape, "seat": car.seat, "carts": carts.map(func(c: Dienstcart) -> Array: return c.pack()), "job":job, "jobs_done":jobs_done, "service_paid":service_paid,"side":side.state_pack(),"events":events.state_pack()}
+		"level": car.level, "jam": car.jam, "bars": car.bars, "lt": car.lever_tape, "seat": car.seat, "carts": carts.map(func(c: Dienstcart) -> Array: return c.pack()), "job":job, "jobs_done":jobs_done, "service_paid":service_paid,"side":side.state_pack(),"events":events.state_pack(),"friend_tape":friend_tape}
 	rpc("_state", d)
 	_apply(day)
 
@@ -362,6 +365,7 @@ func _state(d: Dictionary) -> void:
 	service_paid = int(d.get("service_paid",0))
 	side.state_unpack(d.get("side",[]))
 	events.state_unpack(d.get("events",[]))
+	friend_tape=d.get("friend_tape",{})
 	_update_service_signs()
 	for i in mini(carts.size(),d.get("carts",[]).size()):
 		carts[i].unpack(d["carts"][i])
@@ -471,7 +475,8 @@ func hold_point(code: int) -> Vector3:
 func load_factor(id: int) -> float:
 	var c := held(id)
 	if c == 0:
-		return 1.0
+		return 0.20 if friend_tape.has(id) else 1.0
+	if friend_tape.has(id):return .20
 	if c <= -101:
 		return 0.85 if c == props[1].code() else 0.95
 	if not is_ko(c):
@@ -509,6 +514,9 @@ func _clear_yard() -> void:
 	seats.fill(0)
 	hangs = {}
 	holds = {}
+	friend_tape.clear()
+	friend_cooldown.clear()
+	carry_grace.clear()
 	cargo = 0
 	bucket_full = false
 	dixi = PackedInt32Array([0, 0, 0])
@@ -850,6 +858,78 @@ func req_leave() -> void:
 	if k >= 0:
 		seats[k] = 0
 	push()
+
+
+func _friend_tick(delta:float)->void:
+	for id in friend_cooldown.keys():
+		friend_cooldown[id]-=delta
+		if friend_cooldown[id]<=0.:friend_cooldown.erase(id)
+	for id in carry_grace.keys():
+		carry_grace[id]-=delta
+		if carry_grace[id]<=0.:carry_grace.erase(id)
+	var changed:=false
+	for id in friend_tape.keys():
+		friend_tape[id]-=delta
+		if friend_tape[id]<=0. or not players.has(id):
+			friend_tape.erase(id)
+			changed=true
+	if changed:push()
+
+
+@rpc("any_peer","call_remote","reliable")
+func req_friend_action(pid:int,action:String)->void:
+	if _busy() or not is_server():return
+	var id:=_sender()
+	if action=="free" and pid==id:
+		friend_tape.erase(id)
+		push()
+		return
+	if id==pid or not players.has(id) or not players.has(pid) or friend_cooldown.has(id):return
+	var p:Player=players[id]
+	var other:Player=players[pid]
+	if p.state!=Player.WALK or other.state!=Player.WALK or p.global_position.distance_to(other.global_position)>2.8 or held(id)!=0 or cart_for(id)!=null or cart_for(pid)!=null:return
+	var dir:=other.global_position-p.global_position
+	dir.y=0.
+	if dir.length_squared()<.02:dir=Vector3.FORWARD
+	dir=dir.normalized()
+	match action:
+		"shove":
+			friend_cooldown[id]=1.7
+			tell(pid,"fling",[dir*3.0+Vector3.UP*1.1,false])
+			effect("slap",other.global_position+Vector3.UP)
+		"carry":
+			if not holders(pid).is_empty():return
+			friend_cooldown[id]=1.2
+			carry_grace[id]=.95
+			holds[id]=pid
+			tell(pid,"friend_trip",[6.0])
+			push()
+		"tape":
+			if tape<=0 or friend_tape.has(pid):return
+			tape-=1
+			friend_tape[pid]=5.
+			friend_cooldown[id]=2.
+			effect("tape",other.global_position+Vector3.UP)
+			say_to(pid,"FESTGETAPET. [T] Lösen.")
+			push()
+		"highfive":
+			friend_cooldown[id]=1.
+			rpc("friend_highfive",id,pid)
+
+
+@rpc("authority","call_remote","reliable")
+func friend_trip(duration:float)->void:
+	if me():
+		me().rag(Vector3.UP*.7,false)
+		me().ko_t=maxf(me().ko_t,clampf(duration,0.0,6.0))
+		me().friend_carry_t=clampf(duration,0.,6.)
+
+
+@rpc("authority","call_local","reliable")
+func friend_highfive(a:int,b:int)->void:
+	for id in [a,b]:
+		if players.has(id):players[id].highfive_t=.9
+	if players.has(a):sfx.at("slap",players[a].global_position+Vector3.UP,-8.,1.4,14.)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1457,6 +1537,7 @@ func _grip_tick() -> void:
 			continue
 		var lost := false
 		if c > 0:
+			if carry_grace.has(id):continue
 			# frisch umgefallene Mitspieler melden sich erst mit dem naechsten Paket
 			lost = not players.has(c) or players[c].state != Player.RAG or players[c].body_pos().distance_to(players[id].global_position) > 3.8
 		else:
@@ -1491,6 +1572,7 @@ func _physics_process(delta: float) -> void:
 	_guests_tick(delta)
 	_barrow_tick(delta)
 	river.tick(self,delta)
+	_friend_tick(delta)
 	_grip_tick()
 	pot_show = 0.0
 	for i in Carousel.SEATS:

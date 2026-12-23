@@ -26,6 +26,9 @@ var target := {}
 var progress := 0.0
 var cam: Camera3D
 var controls := true
+var highfive_t:=0.0
+var _friend_bands:Node3D
+var friend_carry_t:=0.0
 var ko_t := 0.0        # Restzeit bewusstlos
 var grip := 1.0        # Kraft beim Haengen
 var pace_now := 0.0    # Laufgeschwindigkeit, auch bei Mitspielern
@@ -80,6 +83,7 @@ func setup(g: Node, peer: int, me: bool, display_name: String) -> void:
 	_fig = Figure.new()
 	add_child(_fig)
 	_fig.setup(g.world, {}, "aushilfe")
+	_build_friend_bands()
 	var ids: Array = g.names.keys()
 	ids.sort()
 	_fig.set_worker_slot(maxi(ids.find(id),0))
@@ -129,7 +133,31 @@ func setup(g: Node, peer: int, me: bool, display_name: String) -> void:
 		_speaker.position.y = 1.6
 
 
+func _build_friend_bands()->void:
+	_friend_bands=Node3D.new()
+	_friend_bands.name="FreundTape"
+	_fig.add_child(_friend_bands)
+	var tape_mat:=StandardMaterial3D.new()
+	tape_mat.albedo_color=Color("bbb6a2")
+	tape_mat.roughness=.76
+	for y in [.91,1.08]:
+		var band:=CylinderMesh.new()
+		band.top_radius=.265
+		band.bottom_radius=.265
+		band.height=.075
+		band.radial_segments=16
+		var piece:=MeshInstance3D.new()
+		piece.mesh=band
+		piece.material_override=tape_mat
+		piece.position.y=y
+		piece.scale.z=.74
+		piece.layers=LAYER_MIRROR if is_me else 2
+		_friend_bands.add_child(piece)
+	_friend_bands.visible=false
+
+
 func _drop_doll() -> void:
+	friend_carry_t=0.0
 	if doll:
 		doll.end()
 		doll = null
@@ -204,6 +232,12 @@ func _stand_up() -> void:
 
 
 func _rag_tick(delta: float) -> void:
+	friend_carry_t=maxf(0.,friend_carry_t-delta)
+	if friend_carry_t>0. and Input.is_action_just_pressed("jump") and not game.holders(id).is_empty():
+		ko_t=0.
+		friend_carry_t=0.
+		_stand_up()
+		return
 	_rag_t += delta
 	global_position = doll.torso.global_position - Vector3(0, 0.9, 0)
 	var goal: Vector3 = game.hold_point(id)
@@ -509,6 +543,11 @@ func find_target() -> Dictionary:
 			best = {"kind": "guest", "code": a.code(), "ko": a.ko}
 	for pid in game.players:
 		var p = game.players[pid]
+		if pid!=id and p.state==WALK and game.cart_for(pid)==null:
+			var q:=_aim(p.global_position+Vector3.UP*1.0,.62,2.7)
+			if q<score:
+				score=q
+				best={"kind":"friend","code":pid}
 		if pid != id and p.state == RAG and game.holders(pid).size() < 2:
 			var q := _aim(p.body_pos(), 0.6, 2.9)
 			if q < score:
@@ -534,6 +573,9 @@ func _interact(delta: float) -> void:
 	var use := Input.is_action_just_pressed("use")
 	var alt := Input.is_action_just_pressed("alt")
 	var click := Input.is_action_just_pressed("throw")
+	if game.friend_tape.has(id) and Input.is_action_just_pressed("friend_tape"):
+		game.ask("req_friend_action",[id,"free"])
+		return
 	var code: int = game.held(id)
 	if code != 0 and click:
 		var fwd := -cam.global_basis.z
@@ -550,6 +592,13 @@ func _interact(delta: float) -> void:
 				game.ask("req_tape", [arg])
 			elif _work(delta, 1.6):
 				game.ask("req_fix", [arg])
+			return
+		"friend":
+			var pid:int=target["code"]
+			if alt:game.ask("req_friend_action",[pid,"carry"])
+			elif Input.is_action_just_pressed("shove"):game.ask("req_friend_action",[pid,"shove"])
+			elif Input.is_action_just_pressed("friend_tape"):game.ask("req_friend_action",[pid,"tape"])
+			elif use:game.ask("req_friend_action",[pid,"highfive"])
 			return
 		"mate":
 			if alt:
@@ -646,6 +695,9 @@ func _process(delta: float) -> void:
 		_camera(delta)
 	else:
 		_remote(delta)
+	if _friend_bands:_friend_bands.visible=game.friend_tape.has(id) and state==WALK
+	highfive_t=maxf(0.,highfive_t-delta)
+	if highfive_t>0. and state==WALK:_fig.pose=Figure.Pose.HANDS_UP
 
 
 func _camera(delta: float) -> void:

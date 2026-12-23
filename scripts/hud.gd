@@ -527,6 +527,7 @@ func _process(delta: float) -> void:
 				break
 	if game.events and game.events.current>=0:
 		_buff.text+="\n"+game.events.NAMES[game.events.current]+" · %ds"%ceili(game.events.remaining)
+	if game.friend_tape.has(p.id):_buff.text+="\nFESTGETAPET · [T] Lösen"
 	_dark.color.a = move_toward(_dark.color.a, 0.72 if p.ko_t > 0.0 else 0.0, delta * 2.0)
 	var hanging: bool = p.state == p.HANG
 	_bar.visible = p.progress > 0.01 or hanging
@@ -602,6 +603,8 @@ func _prompt_text(p: Node) -> String:
 			if p.target["ko"]:
 				return "[E] Mit anpacken" if game.holders(p.target["code"]).size() == 1 else "[E] Wegschleifen   (zu zweit geht's schneller)"
 			return "[E] Besucher packen"
+		"friend":
+			return "[E] Abklatschen · [R] Packen · [G] Schubsen · [T] Tape"
 		"mate":
 			return "[E halten] Aufwecken   [R] Wegtragen"
 		"prop":

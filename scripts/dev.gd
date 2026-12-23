@@ -50,6 +50,10 @@ func _ready() -> void:
 			await _oma_shots(a.trim_prefix("oma-bilder="))
 		elif a.begins_with("zonen-bilder="):
 			await _zone_shots(a.trim_prefix("zonen-bilder="))
+		elif a == "freundhost":
+			await _friend_host()
+		elif a == "freundjoin":
+			await _friend_join()
 		elif a == "eventtest":
 			await _event_test()
 		elif a == "eventhost":
@@ -409,6 +413,79 @@ func _zone_shots(dir:String)->void:
 		await _snap(dir,entry[0])
 		_render_metrics()
 		cam.queue_free()
+	finished+=1
+
+
+func _friend_host()->void:
+	game.quiet=true
+	game.start_host("Freundhost")
+	await until(func()->bool:return game.names.size()==2,40)
+	check("Freundhost verbunden",game.names.size()==2)
+	if game.names.size()!=2:return
+	var pid:int=game.names.keys()[-1]
+	var other:Player=game.players[pid]
+	var p:Vector3=other.global_position
+	_view(p+Vector3(0,.05,.95),p+Vector3.UP)
+	await wait(.5)
+	game.ask("req_friend_action",[pid,"highfive"])
+	check("Abklatschen auf Host",other.highfive_t>0.)
+	await wait(1.3)
+	var tape_before:int=game.tape
+	game.ask("req_friend_action",[pid,"tape"])
+	check("Tape kostet einen Streifen",game.tape==tape_before-1 and game.friend_tape.has(pid))
+	await until(func()->bool:return not game.friend_tape.has(pid),10)
+	check("Mitspieler kann sich aus Tape lösen",not game.friend_tape.has(pid))
+	await wait(2.2)
+	p=other.global_position
+	_view(p+Vector3(0,.05,.95),p+Vector3.UP)
+	await wait(.3)
+	game.ask("req_friend_action",[pid,"carry"])
+	await until(func()->bool:return game.players.has(pid) and game.players[pid].state==Player.RAG,3)
+	check("Wacher Mitspieler wird tragbar",game.held(1)==pid and other.state==Player.RAG)
+	game.props[1].appear(Transform3D(Basis.IDENTITY,game.me().global_position+Vector3(1.,.35,0)))
+	game.ask("req_put",["barrow",0])
+	check("Mitspieler in Schubkarre gesetzt",game.cargo==pid)
+	await wait(.75)
+	game.ask("req_grab",[pid])
+	check("Mitspieler wieder aus Karre",game.held(1)==pid and game.cargo==0)
+	game.ask("req_drop",[Vector3(2.,2.,0.)])
+	check("Mitspieler aus der Hand geworfen",game.held(1)==0)
+	await until(func()->bool:return game.players.has(pid) and game.players[pid].state==Player.WALK,12)
+	p=other.global_position
+	_view(p+Vector3(0,.05,.8),p+Vector3.UP)
+	await wait(.3)
+	game.ask("req_friend_action",[pid,"shove"])
+	await until(func()->bool:return game.players.has(pid) and game.players[pid].state==Player.RAG,3)
+	check("Schubser wirft Mitspieler um",game.players.has(pid) and game.players[pid].state==Player.RAG)
+	await wait(3.)
+	finished+=1
+
+
+func _friend_join()->void:
+	game.quiet=true
+	game.start_join("Freundclient","127.0.0.1")
+	await until(func()->bool:return game.me()!=null,35)
+	check("Freundclient verbunden",game.me()!=null)
+	if not game.me():return
+	var id:int=game.me().id
+	await until(func()->bool:return game.me().highfive_t>0.,12)
+	check("Client sieht Abklatschgeste",game.me().highfive_t>0.)
+	await until(func()->bool:return game.friend_tape.has(id),12)
+	await wait(.12)
+	check("Client sieht Tape-Effekt und sichtbare Bänder",game.friend_tape.has(id) and game.me()._friend_bands.visible)
+	game.ask("req_friend_action",[id,"free"])
+	await until(func()->bool:return not game.friend_tape.has(id),8)
+	check("Client reißt Tape ab",not game.friend_tape.has(id))
+	await until(func()->bool:return game.holders(id).size()>0,12)
+	check("Client wird getragen",not game.holders(id).is_empty())
+	await until(func()->bool:return game.cargo==id,6)
+	check("Client sieht sich in Schubkarre",game.cargo==id)
+	await until(func()->bool:return game.cargo!=id and game.holders(id).is_empty(),6)
+	check("Client wird geworfen",game.me().state==Player.RAG)
+	await until(func()->bool:return game.me().state==Player.WALK,12)
+	await until(func()->bool:return game.me().state==Player.RAG,8)
+	check("Client sieht echten Schubser",game.me().state==Player.RAG)
+	await wait(3.0)
 	finished+=1
 
 
