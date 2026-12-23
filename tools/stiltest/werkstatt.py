@@ -7,7 +7,7 @@ Keine Texturdateien, Bibliotheken oder Schriften nötig.
 import math
 from contextlib import contextmanager
 from functools import lru_cache
-from math import cos, sin, tau, pi, sqrt
+from math import cos, sin, tau, pi
 from pathlib import Path
 
 import bmesh
@@ -16,8 +16,8 @@ from mathutils import Matrix, Vector
 
 AUSGABE = Path(__file__).resolve().parents[2] / "stiltest" / "modelle"
 
-# sRGB, Rauheit, Metallanteil, Leuchtstärke. Die Lampengläser werden
-# auch in Godot über ihre Namen erkannt (unabhängig vom glTF-Importer).
+# sRGB, Rauheit, Metallanteil und optional eigene Leuchtstärke.
+# Die Materialnamen dienen in Godot auch zur Auswahl von Stoff, Holz und Haut.
 FARBEN = {
     "Emaille": ("135459", .30, .18), "Benzin": ("0c313b", .36, .34),
     "Himbeere": ("bc1f43", .29, .19), "Kirsch": ("771931", .35, .18),

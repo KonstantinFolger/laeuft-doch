@@ -2,7 +2,7 @@
 from math import cos, sin, tau, pi
 
 from werkstatt import (FARBEN, add, badge, ball, beam, box, curve, disk, finish, hoop,
-                       local, loft, rod, rx, ry, rz, star, tube)
+                       local, rod, rx, ry, rz, star, tube)
 from schrift import schrift
 
 FARBEN.update({

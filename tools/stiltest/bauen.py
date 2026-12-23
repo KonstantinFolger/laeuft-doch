@@ -7,8 +7,9 @@ import werkstatt
 import karussell
 import bude
 import gaeste
+import festschmuck
 
-module = {"karussell": karussell, "bude": bude, "gaeste": gaeste}
+module = {"karussell": karussell, "bude": bude, "gaeste": gaeste, "schmuck": festschmuck}
 auswahl = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 werkstatt.start()
 for name in auswahl or module:

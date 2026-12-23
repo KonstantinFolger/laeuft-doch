@@ -1,8 +1,8 @@
 """Drehwurm. Mittelmast, Drehkranz und ein Hängesitz mit eigenem Aufhängepunkt."""
 from math import cos, sin, tau, pi
 
-from werkstatt import (V, add, badge, ball, beam, box, curve, disk, finish, hoop,
-                       lathe, local, loft, rod, rx, ry, rz, star, tube)
+from werkstatt import (add, badge, ball, beam, box, disk, finish, hoop,
+                       lathe, local, rod, rx, ry, rz, star, tube)
 from schrift import schrift
 
 

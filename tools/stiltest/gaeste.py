@@ -1,5 +1,5 @@
 """Drei eigens modellierte Standposen. Das Spiel-Skelett bleibt unangetastet."""
-from math import cos, sin, tau, pi
+from math import cos, sin, pi
 
 from werkstatt import (V, FARBEN, badge, ball, box, curve, disk, finish, hoop,
                        local, loft, rod, rx, ry, rz, star, tube)

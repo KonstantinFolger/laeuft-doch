@@ -58,9 +58,26 @@ blender -b --factory-startup --python-exit-code 1 -P tools/stiltest/bauen.py
 godot --headless --path . --import
 ```
 
-Für eine einzelne Gruppe `-- karussell`, `-- bude` oder `-- gaeste` an den Blender-Aufruf anhängen.
+Für eine einzelne Gruppe `-- karussell`, `-- bude`, `-- gaeste` oder `-- schmuck` an den Blender-Aufruf anhängen.
 Alle Maßangaben sind in Metern. Lokales -Y in Blender zeigt nach +Z in Godot.
 Das Sitzmodell hat seinen Ursprung zwischen den oberen Kettengelenken.
 Für die Studie liegt der Kranz 45 cm tiefer als im Spiel. Die Gäste sind
 Standmodelle ohne Rig. Weder Sitzpositionen noch Ragdolls des Spiels werden
 auf diese Proportionen umgestellt.
+
+## Prüfungen
+
+```sh
+godot --headless --path . --import
+godot --headless --path . --script res://stiltest/test_kamera.gd -- sparsam
+godot --headless --path . -- selftest
+```
+
+Der Kameratest prüft die drei Gäste, die vier Ansichten, das Schließen per
+Escape sowie deaktivierte teure Effekte im Sparmodus. Die acht GLBs wurden
+mit den mitgelieferten Blender-Generatoren bytegenau reproduziert. Das
+ursprüngliche Spiel hat den Selbsttest bestanden. Die grafische Mobile-
+Sparprobe auf llvmpipe lief in ein 180-Sekunden-Zeitlimit, daher keine
+Aussage zur realen Low-End-Bildrate. Die Fotoprobe ist bewusst
+statisch; Bildrate auf schwachen PCs, animierte Figuren, deren Ragdolls,
+Netzwerk und Windows-Export wurden durch diesen Stiltest nicht validiert.

@@ -5,6 +5,7 @@ const BODEN := 1 << 15
 var sparsam := false
 var umwelt := Environment.new()
 var boden := ShaderMaterial.new()
+var portraet: CameraAttributesPractical
 var spiegel: SubViewport
 var spiegelkamera: Camera3D
 
@@ -44,6 +45,11 @@ func _himmel() -> void:
 	umwelt.glow_hdr_threshold = 1.4
 	umwelt.glow_bloom = .014
 	if not sparsam:
+		portraet = CameraAttributesPractical.new()
+		portraet.dof_blur_far_enabled = true
+		portraet.dof_blur_far_distance = 4.5
+		portraet.dof_blur_far_transition = 6.
+		portraet.dof_blur_amount = .083
 		umwelt.volumetric_fog_enabled = true
 		umwelt.volumetric_fog_density = .017
 		umwelt.volumetric_fog_length = 36.
@@ -123,20 +129,23 @@ func _wald() -> void:
 	var form := SurfaceTool.new()
 	form.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for stock in 7:
-		var y := stock*.116
+		var y := stock*.126
 		var kranz := PackedVector3Array()
 		for j in 18:
-			var r := (1.-.103*stock) * zufall.randf_range(.66,1.05)
+			var r := (1.-.127*stock) * zufall.randf_range(.68,1.09)
+			if j % 2:
+				r *= .67
 			var a := j*TAU/18. + stock*.55
-			kranz.append(Vector3(r*sin(a), y+zufall.randf_range(-.047,.042), r*cos(a)))
+			var zweig := .062 if j % 2 else -.034
+			kranz.append(Vector3(r*sin(a), y+zweig+zufall.randf_range(-.04,.04), r*cos(a)))
 		for j in 18:
 			form.add_vertex(kranz[j])
-			form.add_vertex(Vector3(.11,y+.30,0))
+			form.add_vertex(Vector3(.08,y+.27,0))
 			form.add_vertex(kranz[(j+1)%18])
 	form.generate_normals()
 	var mesh := form.commit()
 	var farbe := StandardMaterial3D.new()
-	farbe.albedo_color = Color("101829")
+	farbe.albedo_color = Color("142337")
 	farbe.cull_mode = BaseMaterial3D.CULL_DISABLED
 	farbe.roughness = 1.
 	mesh.surface_set_material(0, farbe)
@@ -147,10 +156,10 @@ func _wald() -> void:
 	for i in baum.instance_count:
 		var winkel := i * TAU / 76. + zufall.randf_range(-.04, .04)
 		var ursprung := Vector3(sin(winkel), 0, cos(winkel)) * zufall.randf_range(22,28)
-		var h := zufall.randf_range(4.2, 8.9)
+		var h := zufall.randf_range(3.1, 8.1)
 		var tiefe := floorf(i / 76.)
 		ursprung *= 1. + tiefe*.52
-		h *= 1. + tiefe*.66
+		h *= 1. + tiefe*.71
 		var r := h * zufall.randf_range(.18,.32)
 		var b := Basis(Vector3.UP, zufall.randf()*TAU).scaled(Vector3(r,h,r))
 		baum.set_instance_transform(i, Transform3D(b, ursprung))
@@ -202,9 +211,9 @@ func _licht(rad: Vector3) -> void:
 	mond.light_volumetric_fog_energy = .15
 	mond.rotation_degrees = Vector3(-42, 153, 0)
 	add_child(mond)
-	spot(Vector3(-3.2,4.7,3.8), Vector3(-.25,1.1,0), Color("ffdda5"), 12., 39, 10, true)
-	spot(Vector3(2.6,3.8,-1.7), Vector3(-.15,1.3,0), Color("5bfff4"), 9., 53, 7, false, .18)
-	spot(Vector3(-3.3,2.7,-2.5), Vector3(-.9,1.3,.3), Color("ff3861"), 8., 50, 7)
+	spot(Vector3(-3.2,4.7,3.8), Vector3(-.25,1.1,0), Color("ffdaac"), 7.1, 39, 10, true).light_specular = .40
+	spot(Vector3(2.6,3.8,-1.7), Vector3(-.15,1.3,0), Color("5bfff4"), 7.3, 53, 7, false, .18)
+	spot(Vector3(-3.3,2.7,-2.5), Vector3(-.9,1.3,.3), Color("ff3861"), 5.6, 50, 7)
 	# Die Lichtfarbe des Kranzes fällt tatsächlich auf Sitz, Kette und Boden.
 	for i in 6:
 		var a := i*TAU/6.
@@ -215,3 +224,6 @@ func _licht(rad: Vector3) -> void:
 	lampe(rad + Vector3(-2.2,2.1,-.8), Color("2ed8ff"), 5., 5.)
 	spot(rad + Vector3(2.2,5.0,8.5), rad + Vector3(0,7.2,0), Color("ffe0ba"), 3.8, 53, 16., false, .1).light_specular = .08
 	lampe(rad + Vector3(0,3,-5), Color("ff2158"), 8., 7., 2.0)
+	# Die zwei Enden der Absperrung erhalten nur einen schmalen Lichtsaum.
+	lampe(rad + Vector3(-6.8,1.65,-1.7), Color("ee2a62"), 2.9, 6.8, 1.5)
+	lampe(rad + Vector3(5.5,2.4,-3.6), Color("39dbc8"), 3.2, 7.9, 1.0)

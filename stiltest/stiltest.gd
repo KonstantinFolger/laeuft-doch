@@ -13,6 +13,7 @@ const GAESTE := [
 	preload("res://stiltest/modelle/kraft.glb"),
 	preload("res://stiltest/modelle/tourist.glb"),
 ]
+const FESTLICHT := preload("res://stiltest/modelle/festlicht.glb")
 const SITZ := preload("res://stiltest/modelle/sitz.glb")
 
 var licht := LICHT.new()
@@ -27,6 +28,7 @@ func _ready() -> void:
 	_karussell()
 	_bude()
 	_gaeste()
+	_fussabdruecke()
 	super()
 	get_viewport().size_changed.connect(licht.spiegeln.bind(kamera))
 
@@ -35,7 +37,9 @@ func _blick(i: int) -> void:
 	# Die beiden Detailkameras stehen unmittelbar an der Warteschlange.
 	for gast in gruppe:
 		gast.visible = i < 2
+	licht.boden.set_shader_parameter("mit_gaesten", i < 2)
 	super(i)
+	kamera.attributes = licht.portraet if i == 1 else null
 	licht.spiegeln(kamera)
 
 
@@ -48,6 +52,7 @@ func _modell(vorlage: PackedScene, ort: Vector3, winkel := 0.) -> Node3D:
 
 
 func _karussell() -> void:
+	_modell(FESTLICHT, RAD)
 	_modell(MAST, RAD).scale.y = (6.5-ABSENKUNG)/6.5
 	_modell(KRANZ, RAD - Vector3.UP*ABSENKUNG)
 	for i in 12:
@@ -134,3 +139,20 @@ func _gaeste() -> void:
 					haut.subsurf_scatter_strength = .12
 					haut.subsurf_scatter_skin_mode = true
 					teil.set_surface_override_material(j, haut)
+
+
+func _fussabdruecke() -> void:
+	# Halbbreite der Stellung, Versatz und Länge aus den drei Standposen.
+	# Vormarkierte Kontaktflächen sind auch ohne SSAO sichtbar.
+	var masse := [Vector3(.115, -.014, .98), Vector3(.245, 0, 1.20), Vector3(.139, -.052, .96)]
+	var sohlen := PackedVector4Array()
+	for i in gruppe.size():
+		var m: Vector3 = masse[i]
+		var gast := gruppe[i]
+		for seite: int in [-1, 1]:
+			var blick := gast.rotation.y + .19 * seite
+			var achse := Vector2(sin(blick), cos(blick))
+			var ort := gast.to_global(Vector3(m.x * seite, 0, m.y * seite))
+			var v := Vector2(ort.x, ort.z) + achse * (.067 if i != 1 else .052)
+			sohlen.append(Vector4(v.x, v.y, achse.x / m.z, achse.y / m.z))
+	licht.boden.set_shader_parameter("sohlen", sohlen)

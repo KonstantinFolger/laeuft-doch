@@ -48,6 +48,8 @@ func _ready() -> void:
 		push_error("Aufnahmen brauchen einen Grafiktreiber. Ohne --headless starten.")
 		get_tree().quit(1)
 		return
+	if ausgabe.is_relative_path():
+		ausgabe = ProjectSettings.globalize_path("res://").path_join(ausgabe).simplify_path()
 	if DirAccess.make_dir_recursive_absolute(ausgabe) != OK:
 		push_error("Bildordner nicht verfügbar: " + ausgabe)
 		get_tree().quit(1)
