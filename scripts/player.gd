@@ -1,0 +1,635 @@
+extends CharacterBody3D
+## Aushilfe. Eigene Figur wird lokal gesteuert, fremde Figuren kommen aus Netzpaketen.
+
+const Figure := preload("res://scripts/figure.gd")
+const Ragdoll := preload("res://scripts/ragdoll.gd")
+const Voice := preload("res://scripts/voice.gd")
+const Actor := preload("res://scripts/actor.gd")
+const Carousel := preload("res://scripts/carousel.gd")
+
+enum { WALK, SEAT, HANG, RAG }
+
+const EYE := 1.62
+const LAYER_HAND := 4
+const LAYER_MIRROR := 8
+
+var game: Node
+var id := 1
+var is_me := false
+var state := WALK
+var yaw := 0.0
+var pitch := 0.0
+var lamp_on := false
+var working := false
+var talking := false
+var target := {}
+var progress := 0.0
+var cam: Camera3D
+var controls := true
+var ko_t := 0.0        # Restzeit bewusstlos
+var grip := 1.0        # Kraft beim Haengen
+var pace_now := 0.0    # Laufgeschwindigkeit, auch bei Mitspielern
+var doll: Ragdoll
+
+var _fig: Figure
+var _lamp: SpotLight3D
+var _wrench: Node3D
+var _name_tag: Label3D
+var _speaker: AudioStreamPlayer3D
+var _rag_t := 0.0
+var _phase := 0.0
+var _step_side := false
+var _cam_basis := Basis.IDENTITY
+var _net_pos := Vector3.ZERO
+var _net_quat := Quaternion.IDENTITY
+var _send := 0.0
+var _ratchet := 0.0
+var _place := -1       # Sitz oder Haengeplatz
+var _leaving := 0.0    # Abmeldung vom Sitz ist unterwegs
+var _talk_t := 0.0
+var _slip_t := 0.0
+var _hop_t := 0.0
+
+
+func setup(g: Node, peer: int, me: bool, display_name: String) -> void:
+	game = g
+	id = peer
+	is_me = me
+	var c := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.3
+	cap.height = 1.75
+	c.shape = cap
+	c.position.y = 0.875
+	add_child(c)
+	collision_layer = 2 if me else 0
+	collision_mask = 1
+	floor_snap_length = 0.3
+	_fig = Figure.new()
+	add_child(_fig)
+	_fig.setup(g.world)
+	_lamp = SpotLight3D.new()
+	_lamp.light_color = Color(1.0, 0.96, 0.88)
+	_lamp.light_energy = 4.6
+	_lamp.spot_range = 24.0
+	_lamp.spot_angle = 27.0
+	_lamp.spot_angle_attenuation = 0.7
+	_lamp.spot_attenuation = 1.1
+	if me:
+		_fig.set_layers(LAYER_MIRROR, false)
+		cam = Camera3D.new()
+		cam.fov = 82.0
+		cam.near = 0.06
+		cam.far = 190.0
+		cam.cull_mask = 0xFFFFF & ~LAYER_MIRROR
+		cam.top_level = true
+		add_child(cam)
+		cam.add_child(_lamp)
+		_lamp.position = Vector3(0.18, -0.12, 0.0)
+		_lamp.shadow_enabled = true
+		_lamp.shadow_bias = 0.06
+		_wrench = g.world.load_model("wrench", true)
+		cam.add_child(_wrench)
+		var steel := StandardMaterial3D.new()
+		steel.albedo_color = Color(0.055, 0.055, 0.06)
+		steel.metallic_specular = 0.7
+		steel.roughness = 0.42
+		var glove := StandardMaterial3D.new()
+		glove.albedo_color = Color(0.050, 0.028, 0.010)
+		glove.roughness = 0.9
+		for mi: MeshInstance3D in _wrench.find_children("*", "MeshInstance3D", true, false):
+			mi.layers = LAYER_HAND
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			for i in mi.mesh.get_surface_count():
+				var nm := mi.mesh.surface_get_material(i).resource_name
+				if nm == "yellow":
+					mi.set_surface_override_material(i, glove)
+				elif nm != "cloth" and nm != "vest":
+					mi.set_surface_override_material(i, steel)
+	else:
+		add_child(_lamp)
+		_lamp.position = Vector3(0, 1.35, -0.25)
+		_name_tag = g.world.label(display_name, 0.16, Color(0.9, 0.95, 0.9), self)
+		_name_tag.position.y = 2.05
+		_name_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_speaker = Voice.make_speaker()
+		add_child(_speaker)
+		_speaker.position.y = 1.6
+
+
+func _drop_doll() -> void:
+	if doll:
+		doll.end()
+		doll = null
+
+
+func place(pos: Vector3, look_yaw: float) -> void:
+	_drop_doll()
+	global_transform = Transform3D(Basis.IDENTITY if is_me else Basis(Vector3.UP, look_yaw), pos)
+	_net_pos = pos
+	_net_quat = Quaternion(Vector3.UP, look_yaw)
+	yaw = look_yaw
+	pitch = 0.0
+	velocity = Vector3.ZERO
+	state = WALK
+	_place = -1
+	_cam_basis = Basis(Vector3.UP, yaw)
+
+
+func facing() -> float:
+	return yaw if is_me else global_rotation.y
+
+
+func body_pos() -> Vector3:
+	return doll.torso.global_position if doll else global_position + Vector3(0, 0.9, 0)
+
+
+func look(rel: Vector2) -> void:
+	yaw -= rel.x * 0.0024
+	pitch = clampf(pitch - rel.y * 0.0024, -1.45, 1.45)
+
+
+func hear(pkt: PackedByteArray) -> void:
+	Voice.feed(_speaker, pkt)
+	_talk_t = 0.3
+
+
+# ------------------------------------------------------------------ Eigene Figur
+## Umfallen; knock = danach bewusstlos
+func rag(vel: Vector3, knock: bool) -> void:
+	if knock:
+		ko_t = maxf(ko_t, 5.0 if game.names.size() < 2 else 25.0)
+	if state == RAG:
+		doll.kick(vel)
+		return
+	if state == SEAT or state == HANG:
+		_place = -1
+		_leaving = 1.0
+		yaw = atan2(-vel.x, -vel.z)
+		game.ask("req_leave", [])
+	state = RAG
+	_rag_t = 0.0
+	target = {}
+	progress = 0.0
+	working = false
+	doll = Ragdoll.new()
+	add_child(doll)
+	doll.setup(_fig, Transform3D(Basis(Vector3.UP, yaw), global_position), vel)
+	if game.held(id) != 0:
+		game.ask("req_drop", [Vector3.ZERO])
+	game.hud.glitch(0.8)
+	game.sfx.at("oof", global_position + Vector3.UP, -2.0, 1.0, 30.0)
+
+
+func _stand_up() -> void:
+	var p := doll.torso.global_position
+	var y := doll.yaw()
+	if game.holders(id).size() > 0 or game.cargo == id:
+		game.ask("req_free", [])
+	place(Vector3(clampf(p.x, -81.0, 35.0), maxf(p.y - 0.9, 0.05), clampf(p.z, -25.0, 26.0)), y)
+
+
+func _rag_tick(delta: float) -> void:
+	_rag_t += delta
+	global_position = doll.torso.global_position - Vector3(0, 0.9, 0)
+	var goal: Vector3 = game.hold_point(id)
+	if goal != Vector3.INF:
+		doll.pull(goal)
+		if ko_t <= 0.0 and _rag_t > 1.0:
+			_stand_up()
+	elif ko_t <= 0.0 and ((_rag_t > 1.2 and doll.torso.linear_velocity.length() < 0.9) or _rag_t > 7.0):
+		_stand_up()
+
+
+func _physics_process(delta: float) -> void:
+	if game == null:
+		return
+	if not is_me:
+		if doll:
+			doll.pull(_net_pos, 14.0, 30.0)
+		return
+	if game.phase != game.Phase.WORK:
+		return
+	_leaving = maxf(0.0, _leaving - delta)
+	ko_t = maxf(0.0, ko_t - delta)
+	_sync_place()
+	match state:
+		WALK:
+			_walk(delta)
+			_bumped()
+		SEAT:
+			global_position = game.seat_xf(_place).origin - Vector3(0, EYE, 0)
+			pace_now = 0.0
+		HANG:
+			_hang(delta)
+		RAG:
+			_rag_tick(delta)
+	if state != RAG:
+		_interact(delta)
+	talking = game.voice.talking
+	_send -= delta
+	if _send <= 0.0:
+		_send = 0.05
+		var flags := (1 if lamp_on else 0) | (2 if state == RAG else 0) | (4 if working else 0)
+		var xf := doll.root_xf() if doll else Transform3D(Basis(Vector3.UP, yaw), global_position)
+		game.send_player(xf.origin, Quaternion(xf.basis.orthonormalized()), pitch, pace_now, flags)
+
+
+## Der Server sagt, ob wir sitzen oder haengen
+func _sync_place() -> void:
+	var seat: int = game.seat_of(id)
+	var hang: int = game.hang_of(id)
+	if seat < 0 and hang < 0:
+		_leaving = 0.0
+		if state == SEAT or state == HANG:
+			_off()
+		return
+	if _leaving > 0.0:
+		return
+	var st := SEAT if seat >= 0 else HANG
+	if state != st:
+		_drop_doll()
+		ko_t = minf(ko_t, 3.0)
+		state = st
+		yaw = 0.0
+		pitch = 0.0
+		target = {}
+	_place = seat if seat >= 0 else hang
+
+
+func _off() -> void:
+	var k := _place
+	var vel: Vector3 = game.car.seat_velocity(k)
+	_place = -1
+	if vel.length() > 2.5:
+		state = WALK
+		yaw = atan2(-vel.x, -vel.z)
+		rag(vel + Vector3.UP * 2.0, vel.length() > 9.0)
+	else:
+		var f: Vector3 = game.car.seat_foot(k)
+		var out: Vector3 = f - game.car.hub
+		place(f + Vector3(out.x, 0, out.z).normalized() * 0.4, atan2(out.x, out.z))
+
+
+func _hang(delta: float) -> void:
+	global_position = game.hang_xf(_place).origin - Vector3(0, EYE, 0)
+	pace_now = 0.0
+	var w: float = game.car.omega
+	grip -= (0.03 + 0.05 * w * w) * delta
+	_hop_t -= delta
+	if grip <= 0.0:
+		game.hud.toast("Finger waren alle.")
+		grip = 0.2
+		game.ask("req_leave", [])
+		return
+	if not controls:
+		return
+	if Input.is_action_just_pressed("jump"):
+		game.ask("req_leave", [])
+	elif _hop_t <= 0.0:
+		var d := int(Input.is_action_pressed("right")) - int(Input.is_action_pressed("left"))
+		if d != 0:
+			_hop_t = 0.8
+			var k := posmod(_place + d, Carousel.SEATS)
+			if game.car.seat[k] == Carousel.TORN:
+				game.hud.toast("Da ist kein Sitz mehr.")
+			else:
+				grip -= 0.06
+				game.sfx.at("clack", global_position, -6.0, 1.5, 20.0)
+				game.ask("req_hang", [k])
+
+
+## Kreisende Sitze hauen einen um
+func _bumped() -> void:
+	var c = game.car
+	if state != WALK or c.omega < 0.3:
+		return
+	var mid := global_position + Vector3(0, 1.0, 0)
+	for i in Carousel.SEATS:
+		if c.seat[i] == Carousel.TORN:
+			continue
+		var d: Vector3 = c.seat_pos(i) - mid
+		if absf(d.y) < 1.0 and Vector2(d.x, d.z).length() < 0.62:
+			var v: Vector3 = c.seat_velocity(i)
+			if v.length() > 1.8:
+				game.sfx.at("thud", global_position + Vector3.UP, 2.0)
+				rag(v * 0.9 + Vector3.UP * 3.0, v.length() > 6.0)
+				game.hud.toast(["Vom Kettenkarussell geküsst.", "Kopf einziehen wäre eine Option.", "Sitz 1, Aushilfe 0."].pick_random())
+			return
+
+
+func _walk(delta: float) -> void:
+	grip = minf(1.0, grip + delta * 0.25)
+	_slip_t = maxf(0.0, _slip_t - delta)
+	var dir := Vector2.ZERO
+	var run := false
+	if controls:
+		dir = Input.get_vector("left", "right", "forward", "back")
+		run = Input.is_action_pressed("run")
+	var pace: float = (5.6 if run else 3.3) * game.load_factor(id)
+	var want := Basis(Vector3.UP, yaw) * Vector3(dir.x, 0, dir.y) * pace
+	if working:
+		want *= 0.15
+	var acc := 11.0 if is_on_floor() else 2.5
+	velocity.x = lerpf(velocity.x, want.x, 1.0 - exp(-acc * delta))
+	velocity.z = lerpf(velocity.z, want.z, 1.0 - exp(-acc * delta))
+	velocity.y -= 14.0 * delta
+	if controls and is_on_floor() and Input.is_action_just_pressed("jump"):
+		velocity.y = 5.2
+	move_and_slide()
+	pace_now = Vector2(velocity.x, velocity.z).length()
+	if is_on_floor() and pace_now > 0.4:
+		_phase += delta * (3.6 + pace_now * 1.35)
+		var side := sin(_phase) > 0.0
+		if side != _step_side:
+			_step_side = side
+			game.sfx.at("step%d" % randi_range(0, 2), global_position, -13.0 if pace_now < 4 else -8.0, 1.0, 16.0)
+		if pace_now > 2.5 and _slip_t <= 0.0 and game.in_puddle(global_position):
+			_slip_t = 4.0
+			game.sfx.at("splash", global_position, -4.0, 0.8, 20.0)
+			rag(velocity * 1.3 + Vector3.UP * 2.5, false)
+			game.hud.toast("In die Kotze getreten.")
+
+
+# ------------------------------------------------------------------ Interaktion
+func _aim(pos: Vector3, radius: float, reach: float) -> float:
+	var d := pos - cam.global_position
+	var fwd := -cam.global_basis.z
+	var along := d.dot(fwd)
+	if along < 0.1 or d.length() > reach:
+		return INF
+	var off := (d - fwd * along).length()
+	return off / radius if off < radius else INF
+
+
+## Was an einer festen Stelle gerade moeglich ist; code = was man in der Hand hat
+func _spot(sp: Dictionary, code: int) -> Dictionary:
+	var kind: String = sp["kind"]
+	var arg: int = sp["arg"]
+	var c = game.car
+	var body: bool = code > -101 and code != 0 or (code == game.props[1].code() and game.cargo != 0)
+	match kind:
+		"swing":
+			var torn: bool = c.seat[arg] == Carousel.TORN
+			if code != 0:
+				var p = game.prop(code)
+				if not c.still():
+					return {}
+				if p and p.kind == "seat":
+					return {"kind": "mount", "arg": arg} if torn else {}
+				return {"kind": "stuff", "arg": arg} if body and not torn and game.seats[arg] == 0 else {}
+			if torn:
+				return {"kind": "missing", "arg": arg} if c.still() else {}
+			if not c.still():
+				return {"kind": "hang", "arg": arg}
+			if c.seat[arg] == Carousel.LOOSE:
+				return {"kind": "fix", "arg": arg}
+			var who: int = game.seats[arg]
+			if who == 0:
+				return {"kind": "sit", "arg": arg}
+			return {"kind": "pull", "arg": arg, "code": who} if who < 0 else {}
+		"dixi":
+			return {"kind": "dixi", "arg": arg} if body else {}
+		"barrel":
+			return {"kind": "barrel"} if code == game.props[0].code() and not game.bucket_full else {}
+	if code != 0 or (kind.begins_with("buy_") and game.up.get(kind.trim_prefix("buy_"), false)):
+		return {}
+	return {"kind": kind, "arg": arg}
+
+
+func find_target() -> Dictionary:
+	if state == SEAT:
+		return {"kind": "seated"}
+	if state == HANG:
+		return {"kind": "fix" if game.car.seat[_place] == Carousel.LOOSE else "hanging", "arg": _place}
+	var code: int = game.held(id)
+	var best := {}
+	var score := INF
+	var moving: bool = not game.car.still()
+	for sp in game.world.spots:
+		var pos: Vector3 = sp["node"].global_transform * sp["off"]
+		if pos.distance_squared_to(cam.global_position) > 30.0:
+			continue
+		var fly: bool = moving and sp["kind"] == "swing"
+		var q := _aim(pos, 1.1 if fly else sp["radius"], 4.6 if fly else sp["reach"])
+		if q < score:
+			var t := _spot(sp, code)
+			if not t.is_empty():
+				score = q
+				best = t
+	if code != 0:
+		if code > -101 and game.props[1].active and game.cargo == 0:
+			if _aim(game.props[1].global_position + Vector3(0, 0.2, 0), 0.8, 2.9) < score:
+				best = {"kind": "load"}
+		return best if not best.is_empty() else {"kind": "carry"}
+	for a: Actor in game.actors:
+		if a.state in [Actor.HIDDEN, Actor.RIDE, Actor.BOARD] or game.holders(a.code()).size() > 1:
+			continue
+		var q := _aim(a.centre(), 0.55, 2.9)
+		if q < score:
+			score = q
+			best = {"kind": "guest", "code": a.code(), "ko": a.ko}
+	for pid in game.players:
+		var p = game.players[pid]
+		if pid != id and p.state == RAG and game.holders(pid).size() < 2:
+			var q := _aim(p.body_pos(), 0.6, 2.9)
+			if q < score:
+				score = q
+				best = {"kind": "mate", "code": pid}
+	for p in game.props:
+		if p.active and game.holders(p.code()).is_empty():
+			var q := _aim(p.global_position, 0.5, 2.8)
+			if q < score:
+				score = q
+				best = {"kind": "prop", "code": p.code()}
+	return best
+
+
+func _interact(delta: float) -> void:
+	var t := find_target()
+	if t.hash() != target.hash():
+		target = t
+		progress = 0.0
+	working = false
+	if not controls:
+		return
+	var use := Input.is_action_just_pressed("use")
+	var alt := Input.is_action_just_pressed("alt")
+	var click := Input.is_action_just_pressed("throw")
+	var code: int = game.held(id)
+	if code != 0 and click:
+		var fwd := -cam.global_basis.z
+		if code == game.props[0].code() and game.bucket_full:
+			game.ask("req_splash", [cam.global_position, fwd])
+		else:
+			game.ask("req_drop", [fwd * 9.0 + Vector3(0, 2.5, 0) + velocity])
+		return
+	var arg: int = target.get("arg", 0)
+	var kind: String = target.get("kind", "")
+	match kind:
+		"fix":
+			if alt:
+				game.ask("req_tape", [arg])
+			elif _work(delta, 1.6):
+				game.ask("req_fix", [arg])
+			return
+		"mate":
+			if alt:
+				game.ask("req_grab", [target["code"]])
+			elif _work(delta, 1.0):
+				game.ask("req_wake", [target["code"]])
+			return
+		"lever":
+			if alt:
+				game.ask("req_lever", [-1])
+			elif click:
+				game.ask("req_tape", [-1])
+		"seated":
+			if Input.is_action_just_pressed("jump"):
+				game.ask("req_leave", [])
+	if not use:
+		return
+	match kind:
+		"lever":
+			game.ask("req_lever", [1])
+		"estop":
+			game.ask("req_estop", [])
+		"bars":
+			game.ask("req_bars", [])
+		"hang":
+			game.ask("req_hang", [arg])
+		"sit":
+			game.ask("req_sit", [arg])
+		"pull", "guest", "prop":
+			game.ask("req_grab", [target["code"]])
+		"mount", "stuff":
+			game.ask("req_put", ["swing", arg])
+		"dixi":
+			game.ask("req_put", ["dixi", arg])
+		"load":
+			game.ask("req_put", ["barrow", 0])
+		"barrel":
+			game.ask("req_fill", [])
+		"carry":
+			game.ask("req_drop", [Vector3.ZERO])
+		_:
+			if kind.begins_with("buy_"):
+				game.ask("req_buy", [kind.trim_prefix("buy_")])
+
+
+## E halten; true, wenn fertig
+func _work(delta: float, seconds: float) -> bool:
+	if not Input.is_action_pressed("use"):
+		progress = 0.0
+		return false
+	working = true
+	progress += delta / seconds
+	_ratchet -= delta
+	if _ratchet <= 0.0:
+		_ratchet = 0.5
+		game.sfx.at("ratchet", global_position + Vector3.UP, -5.0, 1.0, 25.0)
+	if progress < 1.0:
+		return false
+	progress = 0.0
+	target = {}
+	return true
+
+
+# ------------------------------------------------------------------ Darstellung
+func _process(delta: float) -> void:
+	if game == null:
+		return
+	if is_me:
+		_camera(delta)
+	else:
+		_remote(delta)
+
+
+func _camera(delta: float) -> void:
+	var want: Basis
+	var pos: Vector3
+	var follow := 20.0
+	match state:
+		SEAT, HANG:
+			var k := maxi(_place, 0)
+			var xf: Transform3D = game.seat_xf(k) if state == SEAT else game.hang_xf(k)
+			var sb := xf.basis.orthonormalized()
+			want = sb * Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
+			pos = xf.origin
+			follow = 28.0
+			_fig.global_transform = Transform3D(sb, xf.origin - sb.y * 1.32)
+			_fig.pose = Figure.Pose.SIT if state == SEAT else Figure.Pose.HANDS_UP
+		RAG:
+			var h := doll.head.get_global_transform_interpolated()
+			want = h.basis.orthonormalized()
+			pos = h.origin + Vector3(0, 0.08, 0)
+			follow = 14.0
+		_:
+			want = Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
+			var amp := clampf(pace_now / 5.0, 0.0, 1.0)
+			pos = global_position + Vector3(0, EYE, 0)
+			pos += want * Vector3(sin(_phase * 0.5) * 0.035, absf(cos(_phase * 0.5)) * 0.055 - 0.03, 0) * amp
+			want = want * Basis(Vector3.FORWARD, sin(_phase * 0.5) * 0.017 * amp)
+			_fig.global_transform = Transform3D(Basis(Vector3.UP, yaw), global_position)
+			_fig.pose = Figure.Pose.WORK if working else Figure.Pose.WALK
+			_fig.speed = pace_now
+	_fig.pitch = pitch
+	_cam_basis = Basis(Quaternion(_cam_basis.orthonormalized()).slerp(Quaternion(want.orthonormalized()), 1.0 - exp(-follow * delta)))
+	var sh: float = game.shake
+	var b := _cam_basis
+	if sh > 0.001:
+		b = b * Basis(Vector3.FORWARD, randf_range(-0.07, 0.07) * sh) * Basis(Vector3.RIGHT, randf_range(-0.05, 0.05) * sh)
+		pos += Vector3(randf_range(-0.06, 0.06), randf_range(-0.06, 0.06), randf_range(-0.06, 0.06)) * sh
+	pos.y = maxf(pos.y, 0.12)
+	cam.global_transform = Transform3D(b, pos)
+	_lamp.visible = lamp_on
+	_wrench.visible = (state == WALK and game.held(id) == 0) or state == HANG
+	var w := sin(Time.get_ticks_msec() * 0.013) * 0.5 if working else 0.0
+	_wrench.rotation = Vector3(0.35, PI / 2 + 0.35, 0.2 + w * 0.6)
+	_wrench.position = Vector3(0.17 - absf(w) * 0.1, -0.15 + sin(_phase * 0.5) * 0.008, -0.60)
+
+
+func net_state(pos: Vector3, qt: Quaternion, p: float, speed: float, flags: int) -> void:
+	_net_pos = pos
+	_net_quat = qt
+	pitch = p
+	pace_now = speed
+	lamp_on = flags & 1
+	working = flags & 4
+	var down := flags & 2 != 0
+	if down and state != RAG:
+		state = RAG
+		doll = Ragdoll.new()
+		add_child(doll)
+		doll.setup(_fig, global_transform, Vector3.ZERO, 1.0)
+	elif not down and state == RAG:
+		_drop_doll()
+		state = WALK
+		global_transform = Transform3D(Basis(qt), pos)
+
+
+func _remote(delta: float) -> void:
+	_talk_t -= delta
+	talking = _talk_t > 0.0
+	_name_tag.modulate = Color(1.0, 0.85, 0.2) if talking else Color(0.9, 0.95, 0.9)
+	_lamp.visible = lamp_on and state != RAG
+	_lamp.rotation.x = pitch
+	if state == RAG:
+		global_transform = Transform3D(Basis.IDENTITY, doll.torso.global_position - Vector3(0, 0.9, 0))
+		return
+	var seat: int = game.seat_of(id)
+	var hang: int = game.hang_of(id)
+	_fig.position = Vector3.ZERO
+	if seat >= 0 or hang >= 0:
+		var xf: Transform3D = game.seat_xf(seat) if seat >= 0 else game.hang_xf(hang)
+		var b := xf.basis.orthonormalized()
+		global_transform = Transform3D(b, xf.origin - b.y * 1.32)
+		_fig.pose = Figure.Pose.SIT if seat >= 0 else (Figure.Pose.WORK if working else Figure.Pose.HANDS_UP)
+		_fig.scream = game.car.omega > 1.2
+	else:
+		var k := minf(1.0, delta * 13.0)
+		var q := Quaternion(global_basis.orthonormalized()).slerp(_net_quat, k)
+		global_transform = Transform3D(Basis(q), _net_pos if global_position.distance_to(_net_pos) > 6.0 else global_position.lerp(_net_pos, k))
+		_fig.pose = Figure.Pose.WORK if working else (Figure.Pose.CARRY if game.held(id) != 0 else Figure.Pose.WALK)
+	_fig.speed = pace_now
+	_fig.pitch = pitch

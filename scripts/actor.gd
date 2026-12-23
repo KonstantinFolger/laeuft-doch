@@ -1,0 +1,249 @@
+extends CharacterBody3D
+## Besucher. Der Server entscheidet, alle anderen bekommen Lage und Zustand.
+
+const Figure := preload("res://scripts/figure.gd")
+const Ragdoll := preload("res://scripts/ragdoll.gd")
+
+enum { HIDDEN, QUEUE, BOARD, RIDE, LEAVE, RAG, ANGRY }
+
+var game: Node
+var idx := 0
+var state := HIDDEN
+var link := 0  # Sitz
+var ko := false
+var fig: Figure
+var doll: Ragdoll
+# nur Server
+var hard := false     # wird beim Aufprall bewusstlos
+var grumpy := false   # steht wuetend auf
+var paid := false
+var wait := 0.0
+var ridden := 0.0
+var pot := 0.0
+var nausea := 0.0
+var t := 0.0
+var _net_pos := Vector3.ZERO
+var _net_quat := Quaternion.IDENTITY
+var _detour := Vector3.ZERO
+var _detour_t := 0.0
+var _stuck := 0.0
+var _last := Vector3.ZERO
+var _speed := 0.0
+var _cheer := 0.0
+
+
+func setup(g: Node, i: int) -> void:
+	game = g
+	idx = i
+	collision_layer = 0
+	collision_mask = 1
+	var c := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.28
+	cap.height = 1.7
+	c.shape = cap
+	c.position.y = 0.86
+	add_child(c)
+	fig = Figure.new()
+	add_child(fig)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77 + i * 31  # gleiche Klamotten bei allen Mitspielern
+	var pick := func(a: Array) -> Color: return a[rng.randi() % a.size()]
+	var shirt := Color.from_hsv(rng.randf(), rng.randf_range(0.45, 0.85), rng.randf_range(0.35, 0.8))
+	var hair: Color = pick.call([Color(0.06, 0.04, 0.03), Color(0.22, 0.12, 0.05), Color(0.55, 0.38, 0.14), Color(0.4, 0.4, 0.4), Color(0.45, 0.1, 0.04)])
+	fig.setup(g.world, {"vest": shirt, "reflex": shirt * 0.8, "cloth": Color.from_hsv(rng.randf(), 0.35, rng.randf_range(0.10, 0.32)), "helmet": hair,
+		"skin": pick.call([Color(0.75, 0.53, 0.42), Color(0.45, 0.28, 0.19), Color(0.62, 0.42, 0.30), Color(0.26, 0.16, 0.11)]), "yellow": Color(0.62, 0.42, 0.32)})
+	fig.scale = Vector3.ONE * rng.randf_range(0.86, 1.08)
+	visible = false
+
+
+func code() -> int:
+	return -(idx + 1)
+
+
+func centre() -> Vector3:
+	return doll.torso.global_position if doll else global_position + Vector3(0, 0.95, 0)
+
+
+func _drop_doll() -> void:
+	if doll:
+		doll.end()
+		doll = null
+
+
+func home(pos: Vector3, yaw := 0.0, st := QUEUE) -> void:
+	_drop_doll()
+	global_transform = Transform3D(Basis(Vector3.UP, yaw), pos)
+	velocity = Vector3.ZERO
+	state = st
+	_detour_t = 0.0
+	_last = pos
+
+
+## frisch eingetroffen
+func arrive(pos: Vector3) -> void:
+	ko = false
+	hard = false
+	grumpy = false
+	paid = false
+	wait = 0.0
+	ridden = 0.0
+	pot = 0.0
+	nausea = 0.0
+	home(pos)
+
+
+# ------------------------------------------------------------------ nur Server
+func limp(vel: Vector3, knock := false, from := Transform3D()) -> void:
+	if from != Transform3D():
+		global_transform = from
+	_drop_doll()
+	doll = Ragdoll.new()
+	add_child(doll)
+	doll.setup(fig, global_transform, vel)
+	state = RAG
+	t = 0.0
+	hard = knock and not ko
+
+
+func board(seat: int) -> void:
+	_drop_doll()
+	state = RIDE
+	link = seat
+	hard = false
+
+
+func walk_to(goal: Vector3, spd: float, delta: float, near := 0.45) -> bool:
+	var to := goal - global_position
+	to.y = 0.0
+	if to.length() < near:
+		velocity = Vector3(0, velocity.y, 0)
+		return true
+	var dir := to.normalized()
+	if _detour_t > 0.0:
+		_detour_t -= delta
+		dir = _detour
+	velocity.x = dir.x * spd
+	velocity.z = dir.z * spd
+	velocity.y = velocity.y - 14.0 * delta if not is_on_floor() else -0.5
+	move_and_slide()
+	var moved := Vector2(global_position.x - _last.x, global_position.z - _last.z).length() / maxf(delta, 0.0001)
+	_last = global_position
+	_stuck = _stuck + delta if moved < spd * 0.35 else 0.0
+	if _stuck > 0.3:
+		_stuck = 0.0
+		_detour = to.normalized().rotated(Vector3.UP, randf_range(1.0, 2.1) * (1.0 if randf() < 0.5 else -1.0))
+		_detour_t = randf_range(0.6, 1.5)
+	global_basis = Basis(Vector3.UP, lerp_angle(global_rotation.y, atan2(-dir.x, -dir.z), minf(1.0, delta * 9.0)))
+	return false
+
+
+func face(p: Vector3, delta: float) -> void:
+	var d := p - global_position
+	if Vector2(d.x, d.z).length() > 0.05:
+		global_basis = Basis(Vector3.UP, lerp_angle(global_rotation.y, atan2(-d.x, -d.z), minf(1.0, delta * 6.0)))
+
+
+func rag_tick(delta: float) -> void:
+	t += delta
+	var p := doll.torso.global_position
+	if p.y < -1.0 or absf(p.x + 23.0) > 62.0 or absf(p.z) > 30.0:
+		var q := Vector3(clampf(p.x, -80.0, 34.0), 1.0, clampf(p.z, -25.0, 25.5))
+		for b in doll.bodies.values():
+			b.global_position += q - p
+			b.linear_velocity = Vector3.ZERO
+	var goal: Vector3 = game.hold_point(code())
+	if goal != Vector3.INF:
+		doll.pull(goal)
+		t = 0.0
+		hard = false
+		if not ko and randf() < 0.35:
+			doll.struggle()
+		return
+	var v := doll.torso.linear_velocity.length()
+	if hard and t > 0.35 and (v < 3.0 or p.y < 0.55):
+		hard = false
+		ko = true
+		game.on_knocked(self)
+	elif not ko and t > 1.3 and (v < 0.8 or t > 6.0):
+		stand_up(ANGRY if grumpy else QUEUE)
+
+
+func stand_up(st: int) -> void:
+	var p := doll.torso.global_position
+	var y := doll.yaw()
+	ko = false
+	grumpy = false
+	home(Vector3(p.x, 0.05, p.z), y, st)
+	t = 0.0
+
+
+func pack(out: PackedFloat32Array) -> void:
+	var xf := doll.root_xf() if doll else global_transform
+	var q := Quaternion(xf.basis.orthonormalized())
+	out.append_array(PackedFloat32Array([idx, state + (100 if ko else 0), link, xf.origin.x, xf.origin.y, xf.origin.z, q.x, q.y, q.z, q.w]))
+
+
+# ------------------------------------------------------------------ nur Clients
+func unpack(a: PackedFloat32Array, o: int) -> void:
+	var s := int(a[o + 1])
+	ko = s >= 100
+	s = s % 100
+	link = int(a[o + 2])
+	_net_pos = Vector3(a[o + 3], a[o + 4], a[o + 5])
+	_net_quat = Quaternion(a[o + 6], a[o + 7], a[o + 8], a[o + 9]).normalized()
+	if s == state:
+		return
+	if state == HIDDEN and s != RAG:
+		global_transform = Transform3D(Basis(_net_quat), _net_pos)
+	if s == RAG:
+		if state == HIDDEN:
+			global_transform = Transform3D(Basis(_net_quat), _net_pos - Vector3(0, 1.0, 0))
+		doll = Ragdoll.new()
+		add_child(doll)
+		doll.setup(fig, global_transform, Vector3.ZERO, 1.0)
+	else:
+		_drop_doll()
+		if state == RAG:
+			global_transform = Transform3D(Basis(_net_quat), _net_pos)
+	state = s
+
+
+func gone() -> void:
+	_drop_doll()
+	state = HIDDEN
+
+
+func _physics_process(_delta: float) -> void:
+	if doll and game and not game.is_server():
+		doll.pull(_net_pos, 14.0, 30.0)
+
+
+# ------------------------------------------------------------------ Darstellung (alle)
+func _process(delta: float) -> void:
+	if game == null:
+		return
+	visible = state != HIDDEN
+	if not visible or state == RAG:
+		return
+	var before := global_position
+	if state == RIDE:
+		var xf: Transform3D = game.seat_xf(link)
+		var b := xf.basis.orthonormalized()
+		global_transform = Transform3D(b, xf.origin - b.y * 1.32)
+		fig.scream = game.car.omega > 1.2 and not ko
+		fig.pose = Figure.Pose.SLUMP if ko else Figure.Pose.SIT
+		return
+	if not game.is_server():
+		var k := minf(1.0, delta * 11.0)
+		var far := global_position.distance_to(_net_pos) > 6.0
+		global_transform = Transform3D(Basis(Quaternion(global_basis.orthonormalized()).slerp(_net_quat, k)), _net_pos if far else global_position.lerp(_net_pos, k))
+	_speed = lerpf(_speed, Vector2(global_position.x - before.x, global_position.z - before.z).length() / maxf(delta, 0.001), 0.15)
+	fig.speed = _speed if _speed > 0.4 else 0.0
+	_cheer += delta
+	if state == ANGRY:
+		fig.pose = Figure.Pose.CHEER
+	elif state == QUEUE and _speed < 0.4 and fmod(_cheer + idx * 1.7, 11.0) < 1.8:
+		fig.pose = Figure.Pose.CHEER
+	else:
+		fig.pose = Figure.Pose.WALK

@@ -1,0 +1,566 @@
+extends Node
+## Nur fuer Tests, aktiv ueber Argumente nach "--":
+##   shots=<Ordner>   Kontrollbilder
+##   selftest         Spielmechanik durchspielen und pruefen
+##   autoplay         ein Bot spielt Tag 1 bis 3, zur Einschaetzung der Quoten
+##   nethost / netjoin   Koop-Test mit zwei Instanzen, dazu relay=<Adresse>,<Datei>
+
+const Carousel := preload("res://scripts/carousel.gd")
+const Actor := preload("res://scripts/actor.gd")
+const Player := preload("res://scripts/player.gd")
+
+var game: Node
+var fails := 0
+var finished := 0
+
+
+static func args() -> PackedStringArray:
+	return OS.get_cmdline_user_args()
+
+
+static func wanted() -> bool:
+	return args().size() > 0
+
+
+func _ready() -> void:
+	await wait(0.6)
+	for a in args():
+		if a.begins_with("shots="):
+			await _shots(a.trim_prefix("shots="))
+		elif a == "selftest":
+			await _selftest()
+		elif a == "autoplay":
+			await _autoplay()
+		elif a == "nethost":
+			await _nethost()
+		elif a == "netjoin":
+			await _netjoin()
+		elif a.begins_with("relay="):
+			finished += 1
+	if finished != args().size():
+		fails += 1
+		print("  FEHLER Test wurde vorzeitig abgebrochen")
+	print("ERGEBNIS: ", "ALLES OK" if fails == 0 else "%d FEHLER" % fails)
+	get_tree().quit(0 if fails == 0 else 1)
+
+
+func _relay(part: int) -> String:
+	for a in args():
+		if a.begins_with("relay="):
+			return a.trim_prefix("relay=").get_slice(",", part)
+	return ""
+
+
+func check(what: String, ok: bool) -> void:
+	print("  ", "ok    " if ok else "FEHLER", " ", what)
+	if not ok:
+		fails += 1
+
+
+func wait(sec: float) -> void:
+	await get_tree().create_timer(sec).timeout
+
+
+func until(c: Callable, sec: float) -> bool:
+	var t0 := Time.get_ticks_msec()
+	while not c.call():
+		if Time.get_ticks_msec() - t0 > sec * 1000.0 / Engine.time_scale:
+			return false
+		await get_tree().physics_frame
+	return true
+
+
+func _view(pos: Vector3, at: Vector3) -> void:
+	var p = game.me()
+	var d := (at - (pos + Vector3(0, 1.62, 0))).normalized()
+	p.place(pos, atan2(-d.x, -d.z))
+	p.pitch = asin(d.y)
+	p._cam_basis = Basis(Vector3.UP, p.yaw) * Basis(Vector3.RIGHT, p.pitch)
+
+
+## Mit Last hingehen statt springen, sonst reisst der Griff ab
+func _haul(pos: Vector3, at: Vector3) -> void:
+	var step: Vector3 = game.me().global_position
+	while step.distance_to(pos) > 0.01:
+		step = step.move_toward(pos, 0.07)
+		_view(step, step + (at - pos))
+		await get_tree().physics_frame
+	_view(pos, at)
+	await wait(0.4)
+
+
+## Taste kurz druecken, wie ein echter Spieler
+func tap(action: String) -> void:
+	Input.action_press(action)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release(action)
+	await get_tree().physics_frame
+
+
+func _snap(dir: String, shot: String) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, shot])
+	print("  Bild ", shot)
+
+
+func _spin(level: int, omega: float) -> void:
+	game.car.level = level
+	game.car.omega = omega
+	game.car.lever_tape = true
+
+
+func _selftest() -> void:
+	game.quiet = true
+	game.start_solo("Test")
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	await wait(0.5)
+	var me = game.me()
+	var car = game.car
+	check("Tag 1, Quote %d" % game.quota, game.day == 1 and game.quota == 300 and game.phase == game.Phase.WORK)
+	# jede Bedienstelle muss mit Fadenkreuz erreichbar sein
+	for k in ["lever", "estop", "bars"]:
+		for sp in game.world.spots:
+			if sp["kind"] == k:
+				_view(Vector3(-52, 0.05, 0.1), sp["node"].global_transform * sp["off"])
+				await wait(0.1)
+				check("Pult: %s anvisierbar (%s)" % [k, me.target.get("kind", "-")], me.target.get("kind", "") == k)
+	_view(Vector3(-52, 0.05, 0.1), Carousel.PANEL + Vector3(0, 1.25, 0))
+	await wait(0.1)
+	await tap("use")
+	check("E am Hebel: Stufe %d" % car.level, car.level == 1)
+	await tap("alt")
+	check("R am Hebel: Stufe %d" % car.level, car.level == 0)
+	# Gast packen und in den Sitz stopfen, alles ueber Tasten
+	await until(func() -> bool: return car.still(), 10)
+	var a: Actor = game.actors[0]
+	a.arrive(Vector3(-52, 0.05, 3.0))
+	_view(Vector3(-52, 0.05, 1.4), a.centre())
+	await wait(0.1)
+	await tap("use")
+	check("Gast gepackt", game.held(1) == a.code() and a.state == Actor.RAG)
+	await wait(1.2)
+	check("Ragdoll haengt vor einem (%.2f m)" % a.centre().distance_to(game.hold_point(a.code())), a.centre().distance_to(game.hold_point(a.code())) < 0.6)
+	var n := 0
+	for i in 12:
+		if car.seat_foot(i).z > car.seat_foot(n).z:
+			n = i
+	await _haul(car.seat_foot(n) + Vector3(0, 0, 0.9), car.seat_pos(n))
+	await wait(0.2)
+	check("Ziel mit Gast: %s" % me.target.get("kind", "-"), me.target.get("kind", "") == "stuff")
+	await tap("use")
+	check("Gast sitzt", game.seats[n] == a.code() and a.state == Actor.RIDE)
+	# normale Fahrt
+	_view(Vector3(-52, 0.05, 0.1), Carousel.PANEL + Vector3(0, 1.25, 0))
+	car.bars = true
+	for i in 3:
+		game.ask("req_lever", [1])
+	await until(func() -> bool: return car.omega > 1.0, 15)
+	await wait(6.0)
+	check("Stufe 3 laeuft, Fahrgeld waechst (%.1f €)" % a.pot, car.omega > 1.0 and a.pot > 1.0)
+	for i in 3:
+		game.ask("req_lever", [-1])
+	await until(func() -> bool: return car.still(), 15)
+	await wait(0.2)
+	check("Bezahlt: Kasse %d" % game.money, game.money > 0 and a.paid)
+	game.ask("req_bars", [])
+	await until(func() -> bool: return a.state == Actor.LEAVE, 5)
+	check("Gast steigt aus", a.state == Actor.LEAVE and game.seats[n] == 0)
+	await until(func() -> bool: return a.state == Actor.HIDDEN, 40)
+	check("Gast geht nach Hause", a.state == Actor.HIDDEN)
+	# Haengen und bei voller Fahrt schrauben
+	car.seat[3] = Carousel.LOOSE
+	_spin(3, 1.05)
+	await wait(2.0)
+	game.ask("req_hang", [3])
+	await wait(0.4)
+	check("Haengt am drehenden Sitz (Hoehe %.1f m)" % me.global_position.y, me.state == Player.HANG)
+	Input.action_press("use")
+	await wait(1.9)
+	Input.action_release("use")
+	check("Sitz waehrend der Fahrt repariert", car.seat[3] == Carousel.OK)
+	Input.action_press("right")
+	await wait(0.3)
+	Input.action_release("right")
+	check("Zum Nachbarsitz geklettert (%d)" % (game.hang_of(1) + 1), game.hang_of(1) == 4)
+	await tap("jump")
+	await wait(0.5)
+	check("Losgelassen und geflogen", me.state == Player.RAG and game.hang_of(1) < 0)
+	await until(func() -> bool: return me.state == Player.WALK, 15)
+	check("Steht wieder", me.state == Player.WALK and me.global_position.y < 0.6)
+	# Anspringen vom Boden: ist ein Sitz im Vorbeiflug zu greifen?
+	var got := {}
+	for lv in [2, 3, 4, 5]:
+		_spin(lv, car.SPEEDS[lv])
+		car.heat = 0.2
+		me.grip = 1.0
+		await wait(4.0)
+		var r: float = car.radius()
+		var stand: Vector3 = car.hub + Vector3(0.0, 0, r - 0.6)
+		_view(Vector3(stand.x, 0.05, stand.z), car.hub + Vector3(0, -5.2 * cos(car.tilt), r))
+		me.pitch = clampf(me.pitch, -1.4, 1.4)
+		got[lv] = await until(func() -> bool: return me.target.get("kind", "") == "hang" or me.state == Player.RAG, 4)
+		got[lv] = got[lv] and me.state != Player.RAG
+		await until(func() -> bool: return me.state == Player.WALK, 15)
+	check("Sitz vom Boden greifbar je Stufe: %s" % got, got[3] and got[5])
+	# Sitz reisst ab, Gast fliegt und wird bewusstlos
+	game.actors[1].arrive(Vector3.ZERO)
+	game.actors[1].board(6)
+	game.seats[6] = game.actors[1].code()
+	_view(Vector3(-52, 0.05, 4), car.hub)
+	car.seat[6] = Carousel.LOOSE
+	car.tear[6] = 0.99
+	var from: Vector3 = car.seat_pos(6)
+	await until(func() -> bool: return car.seat[6] == Carousel.TORN, 5)
+	var b: Actor = game.actors[1]
+	check("Sitz 7 abgerissen, Gast fliegt", car.seat[6] == Carousel.TORN and b.state == Actor.RAG and game.props[2].active)
+	await until(func() -> bool: return b.ko, 10)
+	await wait(2.5)
+	check("Gast bewusstlos, %.0f m geflogen, Hoehe %.2f" % [b.centre().distance_to(from), b.centre().y], b.ko and b.centre().y < 0.9 and b.centre().y > 0.0)
+	var stretch := 0.0
+	for bd in b.doll.bodies.values():
+		stretch = maxf(stretch, bd.global_position.distance_to(b.doll.torso.global_position))
+	check("Ragdoll haelt zusammen (%.2f m)" % stretch, stretch < 1.4)
+	check("Wird gezaehlt: %d" % game.lying, game.lying == 1)
+	# wegschleifen und ins Dixi
+	_spin(0, 0.0)
+	var q := b.centre()
+	_view(Vector3(q.x, 0.05, q.z + 1.4), q)
+	await wait(0.1)
+	await tap("use")
+	check("Bewusstlosen gepackt", game.held(1) == b.code())
+	Input.action_press("forward")
+	await wait(1.0)
+	check("Schleifen ist langsam (%.1f m/s)" % me.pace_now, me.pace_now > 0.7 and me.pace_now < 1.7)
+	Input.action_release("forward")
+	await _haul(Carousel.DIXI[0] + Vector3(2.0, 0.05, 0), Carousel.DIXI[0] + Vector3(0.5, 1.1, 0))
+	await wait(0.3)
+	check("Ziel Dixi: %s" % me.target.get("kind", "-"), me.target.get("kind", "") == "dixi")
+	await tap("use")
+	check("Im Dixi verschwunden", game.dixi[0] == 1 and b.state == Actor.HIDDEN and game.held(1) == 0)
+	# Sitz wieder einhaengen
+	await until(func() -> bool: return car.still(), 5)
+	await wait(1.5)
+	game.ask("req_grab", [game.props[2].code()])
+	game.ask("req_put", ["swing", 6])
+	check("Sitz haengt wieder, noch locker", car.seat[6] == Carousel.LOOSE and not game.props[2].active)
+	game.ask("req_tape", [6])
+	check("Panzertape drauf, noch %d" % game.tape, car.seat[6] == Carousel.TAPED and game.tape == 1)
+	# Ueberhitzung und Wasser
+	_spin(5, 1.7)
+	car.heat = 0.99
+	await until(func() -> bool: return car.jam, 5)
+	check("Regler klemmt", car.jam)
+	game.ask("req_grab", [game.props[0].code()])
+	game.ask("req_fill", [])
+	_view(Carousel.MOTOR + Vector3(-0.2, 0, 2.6), Carousel.MOTOR + Vector3(0, 0.6, 0))
+	await wait(0.2)
+	await tap("throw")
+	check("Wasser hilft (Hitze %.2f)" % car.heat, not car.jam and car.heat < 0.6 and not game.bucket_full)
+	game.ask("req_drop", [Vector3.ZERO])
+	# Notaus ohne Buegel
+	car.bars = false
+	for i in 4:
+		game.actors[5 + i].arrive(Vector3.ZERO)
+		game.actors[5 + i].board(i * 2)
+		game.seats[i * 2] = game.actors[5 + i].code()
+	_spin(4, 1.35)
+	await wait(0.5)
+	_view(Vector3(-52, 0.05, 4), car.hub)
+	game.ask("req_estop", [])
+	await wait(1.0)
+	var flew := 0
+	for i in 4:
+		flew += 1 if game.actors[5 + i].state == Actor.RAG else 0
+	check("Notaus ohne Buegel: %d von 4 fliegen, steht nach 1 s: %s" % [flew, car.still()], flew == 4 and car.still())
+	await wait(4.0)
+	# Wasser weckt auf
+	var w: Actor = game.actors[5]
+	check("liegt k. o.", w.ko)
+	game.ask("req_grab", [game.props[0].code()])
+	game.bucket_full = true
+	q = w.centre()
+	game.ask("req_splash", [q + Vector3(0, 1.4, 1.2), Vector3(0, -1.4, -1.2).normalized()])
+	check("Wasser weckt auf", not w.ko and w.state == Actor.LEAVE)
+	game.ask("req_drop", [Vector3.ZERO])
+	# Schubkarre
+	game.money = 1000
+	for it in ["barrow", "turbo", "tape"]:
+		game.ask("req_buy", [it])
+	check("Eingekauft, Kasse %d, Stufen bis %d" % [game.money, car.top_level_now()], game.money == 590 and car.top_level_now() == 7 and game.tape == 5)
+	var v: Actor = game.actors[6]
+	game.ask("req_grab", [v.code()])
+	game.ask("req_put", ["barrow", 0])
+	game.ask("req_grab", [game.props[1].code()])
+	check("Bewusstloser in der Schubkarre", game.cargo == v.code() and game.held(1) == game.props[1].code())
+	_view(Vector3(-50, 0.05, 6), Vector3(-50, 1.6, 0))
+	v.doll.torso.global_position = Vector3(-50, 1.4, 5)
+	await wait(1.2)
+	Input.action_press("back")
+	await wait(1.5)
+	Input.action_release("back")
+	check("Ladung faehrt mit (%.1f m)" % v.centre().distance_to(me.global_position), game.cargo == v.code() and v.centre().distance_to(me.global_position) < 2.6)
+	Input.action_press("back")
+	Input.action_press("run")
+	await until(func() -> bool: return game.cargo == 0, 6)
+	Input.action_release("back")
+	Input.action_release("run")
+	check("Rennen kippt die Karre", game.cargo == 0)
+	game.ask("req_drop", [Vector3.ZERO])
+	# vom Sitz umgehauen werden
+	_spin(2, 0.75)
+	await wait(2.5)
+	var r2: float = car.radius()
+	_view(car.hub + Vector3(0, -car.hub.y + 0.05, r2), car.hub)
+	await until(func() -> bool: return me.state == Player.RAG, 6)
+	check("Sitz haut einen um", me.state == Player.RAG)
+	await until(func() -> bool: return me.state == Player.WALK, 15)
+	_spin(0, 0.0)
+	# wuetender Gast
+	game.quiet = true
+	var z: Actor = game.actors[12]
+	z.arrive(Vector3(-50, 0.05, 8))
+	z.state = Actor.ANGRY
+	z.t = 0.0
+	_view(Vector3(-52, 0.05, 4), car.hub)
+	await until(func() -> bool: return me.state == Player.RAG, 8)
+	check("Wuetender Gast schubst", me.state == Player.RAG)
+	await until(func() -> bool: return me.state == Player.WALK, 15)
+	# Kotze
+	game.puke(0)
+	check("Pfuetze liegt da", game._puddles.size() == 1)
+	# Tagesende
+	game.money = 900
+	game.time_left = 0.2
+	await wait(0.6)
+	check("Tag geschafft: Kasse %d" % game.money, game.phase == game.Phase.RESULT and not game.fired and game.money < 600)
+	game.ask("req_next", [])
+	await wait(0.4)
+	check("Tag 2, Quote %d, Turbo bleibt" % game.quota, game.day == 2 and game.quota == 700 and game.up.get("turbo", false) and game.phase == game.Phase.WORK)
+	game.money = 5
+	game.time_left = 0.2
+	await wait(0.6)
+	check("Gefeuert", game.fired)
+	game.ask("req_next", [])
+	await wait(0.4)
+	check("Neustart bei Tag 1 ohne Upgrades", game.day == 1 and game.up.is_empty() and game.money == 0)
+	finished += 1
+
+
+## Bot am Pult: laedt voll, faehrt 40 s auf fester Stufe, repariert nur im Stand
+func _autoplay() -> void:
+	Engine.time_scale = 6.0
+	Engine.physics_ticks_per_second = 360
+	Engine.max_physics_steps_per_frame = 60
+	for lv in [2, 3, 4, 5]:
+		game.start_solo("Bot")
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		var car = game.car
+		var rides := 0
+		var ko := 0
+		var torn := 0
+		_view(Vector3(-52, 0.05, 0.1), Carousel.PANEL + Vector3(0, 1.25, 0))
+		while game.phase == game.Phase.WORK:
+			await until(func() -> bool: return car.still() or game.phase != game.Phase.WORK, 30)
+			for i in 12:
+				if car.seat[i] == Carousel.TORN:
+					torn += 1
+				car.seat[i] = Carousel.OK
+			if car.bars:
+				game.ask("req_bars", [])
+			await until(func() -> bool: return _riders() >= 10 or game.phase != game.Phase.WORK, 45)
+			if game.phase != game.Phase.WORK:
+				break
+			game.ask("req_bars", [])
+			for i in lv:
+				game.ask("req_lever", [1])
+			await until(func() -> bool: return car.jam or game.phase != game.Phase.WORK or not game.actors.any(func(x) -> bool: return x.state == Actor.RIDE and x.ridden < 38.0), 60)
+			if car.jam:
+				car.heat = 0.3
+				car.jam = false
+			for i in lv:
+				game.ask("req_lever", [-1])
+			rides += 1
+			await wait(1.0)
+			if game.me().state != Player.WALK:
+				await until(func() -> bool: return game.me().state == Player.WALK, 20)
+			_view(Vector3(-52, 0.05, 0.1), Carousel.PANEL + Vector3(0, 1.25, 0))
+		for x in game.actors:
+			ko += 1 if x.ko else 0
+		print("  Stufe %d: %d Fahrten, Fahrgeld %d €, %d Bewusstlose, %d Sitze ab" % [lv, rides, game.earned, ko, torn])
+		game.to_menu()
+		await wait(1.0)
+	Engine.time_scale = 1.0
+	Engine.physics_ticks_per_second = 60
+	finished += 1
+
+
+func _riders() -> int:
+	return game.actors.filter(func(x) -> bool: return x.state == Actor.RIDE and not x.paid).size()
+
+
+func _shots(dir: String) -> void:
+	await wait(1.5)
+	await _snap(dir, "n00_menue")
+	game.start_solo("Kalle")
+	game.hud.set_quality(2)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	game.world.dawn = 0.6
+	await wait(1.0)
+	await _snap(dir, "n01_start")
+	_view(Vector3(-52, 0.05, 0.25), Carousel.PANEL + Vector3(0, 1.3, 0))
+	await wait(0.3)
+	await _snap(dir, "n02_pult")
+	_view(Vector3(-49.5, 0.05, 4.0), Vector3(-45, 1.3, 1.5))
+	await wait(0.3)
+	await _snap(dir, "n03_schlange")
+	for i in 12:
+		var a: Actor = game.actors[i]
+		game._line.erase(i)
+		a.arrive(Vector3.ZERO)
+		a.board(i)
+		game.seats[i] = a.code()
+	game.car.bars = true
+	_spin(4, 1.35)
+	_view(Vector3(-46, 0.05, 1.5), Vector3(-53, 3.6, -10))
+	await wait(4.0)
+	await _snap(dir, "n04_fahrt")
+	game.car.seat[2] = Carousel.LOOSE
+	game.ask("req_hang", [2])
+	await wait(1.0)
+	await _snap(dir, "n05_haengen")
+	game.ask("req_leave", [])
+	await wait(0.35)
+	await _snap(dir, "n06_flug")
+	await until(func() -> bool: return game.me().state == Player.WALK, 15)
+	game.car.heat = 0.99
+	_view(Vector3(-55.5, 0.05, 1.6), Carousel.MOTOR + Vector3(0, 1.0, 0))
+	await wait(4.0)
+	await _snap(dir, "n07_motor")
+	_view(Vector3(-47, 0.05, 3.5), Vector3(-53, 3.0, -8))
+	game.car.bars = false
+	game.ask("req_estop", [])
+	await wait(0.45)
+	await _snap(dir, "n08_notaus")
+	await wait(4.0)
+	var b: Actor = null
+	for x in game.actors:
+		if x.ko and (b == null or x.centre().distance_to(Vector3(-55, 0, 0)) < b.centre().distance_to(Vector3(-55, 0, 0))):
+			b = x
+	var q := b.centre()
+	_view(Vector3(q.x + 1.6, 0.05, q.z + 1.8), q)
+	await wait(0.4)
+	await _snap(dir, "n09_bewusstlos")
+	_view(Vector3(q.x, 0.05, q.z + 1.3), q)
+	game.ask("req_grab", [b.code()])
+	await wait(1.0)
+	game.me().yaw = PI / 2
+	game.me().pitch = -0.35
+	await wait(1.0)
+	await _snap(dir, "n10_schleifen")
+	game.ask("req_drop", [Vector3.ZERO])
+	_view(Carousel.DIXI[1] + Vector3(4.2, 0.05, 1.5), Carousel.DIXI[1] + Vector3(0, 1.2, 0))
+	await wait(0.4)
+	await _snap(dir, "n11_dixi")
+	_view(Vector3(-41, 0.05, 17.6), Vector3(-41, 1.5, 21))
+	await wait(0.4)
+	await _snap(dir, "n12_bude")
+	game.time_left = 0.1
+	await wait(0.8)
+	await _snap(dir, "n13_abrechnung")
+	finished += 1
+
+
+# ------------------------------------------------------------------ Koop
+func _nethost() -> void:
+	game.quiet = true
+	if _relay(0) != "":
+		game.start_room("Host", _relay(0))
+		await until(func() -> bool: return game.room != "", 20)
+		FileAccess.open(_relay(1), FileAccess.WRITE).store_string(game.room)
+		print("  Raum ", game.room)
+	else:
+		game.start_host("Host")
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	await until(func() -> bool: return game.names.size() == 2, 25)
+	check("HOST: Mitspieler da", game.names.size() == 2)
+	var other: int = game.names.keys()[-1]
+	var a: Actor = game.actors[0]
+	a.arrive(Vector3(-52, 0.05, 5))
+	await until(func() -> bool: return game.held(other) == a.code(), 15)
+	check("HOST: Gast packt Besucher", game.held(other) == a.code())
+	await until(func() -> bool: return game.seats[4] == a.code(), 15)
+	check("HOST: Besucher sitzt", game.seats[4] == a.code())
+	await until(func() -> bool: return game.hang_of(other) == 5, 25)
+	check("HOST: Mitspieler haengt am Karussell", game.hang_of(other) == 5)
+	await until(func() -> bool: return game.players[other].state == Player.RAG, 15)
+	check("HOST: Mitspieler fliegt als Ragdoll", game.players[other].state == Player.RAG)
+	await wait(4.0)
+	check("HOST: Mitspieler liegt k. o.", game.players[other].state == Player.RAG)
+	var q: Vector3 = game.players[other].body_pos()
+	_view(Vector3(q.x, 0.05, q.z + 1.2), q)
+	game.ask("req_grab", [other])
+	await wait(1.0)
+	check("HOST: traegt den Mitspieler", game.held(1) == other)
+	game.car.omega = 0.0
+	game.car.level = 0
+	await wait(1.0)
+	game.ask("req_put", ["swing", 8])
+	await wait(1.5)
+	check("HOST: Mitspieler ins Karussell gesetzt", game.seat_of(other) == 8)
+	var heard := false
+	var t0 := Time.get_ticks_msec()
+	while game.names.size() > 1 and Time.get_ticks_msec() - t0 < 40000:
+		heard = heard or (game.players.has(other) and game.players[other].talking)
+		await wait(0.05)
+	check("HOST: Sprachpakete gehoert", heard)
+	check("HOST: Abmeldung erkannt", game.names.size() == 1)
+	finished += 1
+
+
+func _netjoin() -> void:
+	if _relay(0) != "":
+		await until(func() -> bool: return FileAccess.file_exists(_relay(1)), 25)
+		await wait(0.3)
+		game.start_join("Gast", FileAccess.get_file_as_string(_relay(1)), _relay(0))
+	else:
+		game.start_join("Gast", "127.0.0.1")
+	await until(func() -> bool: return game.me() != null, 15)
+	check("GAST: verbunden, %d Spieler" % game.players.size(), game.players.size() == 2)
+	if game.me() == null:
+		return
+	var a: Actor = game.actors[0]
+	await until(func() -> bool: return a.state == Actor.QUEUE, 10)
+	await wait(0.5)
+	check("GAST: sieht Besucher", a.visible)
+	game.ask("req_grab", [a.code()])
+	_view(Vector3(-52, 0.05, 3), Vector3(-52, 1.2, 0))
+	await wait(1.5)
+	check("GAST: Besucher haengt an der Hand (%.1f m)" % a.centre().distance_to(game.me().global_position), a.state == Actor.RAG and a.centre().distance_to(game.me().global_position) < 2.2)
+	game.ask("req_put", ["swing", 4])
+	await wait(0.6)
+	check("GAST: Besucher sitzt auch hier", a.state == Actor.RIDE and game.seats[4] == a.code())
+	game.ask("req_bars", [])
+	for i in 4:
+		game.ask("req_lever", [1])
+	_view(Vector3(-52, 0.05, 0.1), Vector3(-52, 1.2, -1))
+	await until(func() -> bool: return game.car.omega > 1.3, 20)
+	check("GAST: Karussell dreht auch hier (%.2f)" % game.car.omega, game.car.omega > 1.3 and game.car.bars)
+	game.ask("req_hang", [5])
+	await wait(1.0)
+	check("GAST: haengt", game.me().state == Player.HANG)
+	await tap("jump")
+	await wait(0.6)
+	check("GAST: fliegt", game.me().state == Player.RAG)
+	await until(func() -> bool: return game.me().state == Player.SEAT, 12)
+	check("GAST: wurde ins Karussell gesetzt", game.me().state == Player.SEAT)
+	await wait(3.5)
+	check("GAST: im Sitz aufgewacht", game.me().ko_t <= 0.0)
+	for n in 20:
+		var pkt := PackedByteArray()
+		pkt.resize(720)
+		pkt.fill(200)
+		game.rpc("_voice", pkt)
+		await wait(0.06)
+	await wait(0.5)
+	finished += 1

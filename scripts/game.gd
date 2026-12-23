@@ -1,0 +1,1364 @@
+extends Node3D
+## Spielablauf und Netzwerk. Der Server (auch allein) entscheidet, alle anderen fragen per req_* an.
+## "Ding-Nummern": Spieler = Peer-ID (> 0), Besucher = -1 bis -99, Gegenstaende ab -101, 0 = nichts.
+
+const World := preload("res://scripts/world.gd")
+const Carousel := preload("res://scripts/carousel.gd")
+const Player := preload("res://scripts/player.gd")
+const Actor := preload("res://scripts/actor.gd")
+const Prop := preload("res://scripts/prop.gd")
+const Voice := preload("res://scripts/voice.gd")
+const Hud := preload("res://scripts/hud.gd")
+const Sfx := preload("res://scripts/sfx.gd")
+const Relay := preload("res://scripts/relay_peer.gd")
+const Dev := preload("res://scripts/dev.gd")
+
+enum Phase { MENU, WORK, RESULT }
+
+const VERSION := "laeuft-doch-1"
+const PORT := 24817
+const SPAWNS: Array[Vector3] = [Vector3(-52.0, 0.1, 1.6), Vector3(-53.3, 0.1, 2.2), Vector3(-50.7, 0.1, 2.2), Vector3(-52.0, 0.1, 3.2)]
+const GUESTS := 26
+const QUEUE_MAX := 14
+const DOOR := Vector3(-45.3, 0.05, 24.0)   # zwischen den Buden kommen und gehen die Leute
+const DAY_TIME := 360.0
+const RIDE_TIME := 40.0
+const FARE := 0.12          # Euro je Fahrgast, Sekunde und Tempostufe
+const PATIENCE := 80.0
+const KO_FINE := 40
+
+const SHOP := {
+	"tape": {"name": "PANZERTAPE", "cost": 40, "info": "4 Streifen. Flickt Sitze sofort, hält eine Minute. Klebt auch den Hebel fest."},
+	"turbo": {"name": "TURBOMOTOR", "cost": 250, "info": "Stufe 6 und 7. Der TÜV weiß von nichts."},
+	"barrow": {"name": "SCHUBKARRE", "cost": 120, "info": "Bewusstlose allein wegfahren. Nicht rennen."},
+}
+
+var world: World
+var car: Carousel
+var voice: Voice
+var hud: Hud
+var sfx: Sfx
+var phase := Phase.MENU
+var players := {}
+var names := {}
+var actors: Array[Actor] = []
+var props: Array[Prop] = []      # 0 Eimer, 1 Schubkarre, ab 2 abgerissene Sitze
+var seats: Array = []            # Ding-Nummer je Sitz
+var hangs := {}                  # Peer -> Sitz, an dem er haengt
+var holds := {}                  # Peer -> Ding-Nummer
+var cargo := 0                   # Ding in der Schubkarre
+var bucket_full := false
+var dixi := PackedInt32Array([0, 0, 0])
+var up := {}
+var tape := 0
+var day := 0
+var money := 0
+var quota := 300
+var earned := 0
+var spent := 0
+var time_left := DAY_TIME
+var pot_show := 0.0
+var lying := 0
+var shake := 0.0
+var my_name := "Aushilfe"
+var room := ""
+var menu_cam: Camera3D
+var quiet := false  # Tests: keine Zufallsereignisse
+var fired := false
+
+var _line: Array[int] = []
+var _spawn_t := 0.0
+var _tick := 0.0
+var _menu_t := 0.0
+var _warned := 0
+var _crowd: AudioStreamPlayer3D
+var _puddles: Array = []
+var _barrow_yaw := 0.0
+var _barrow_tilt := 0.0
+
+
+func _ready() -> void:
+	_input_map()
+	seats.resize(Carousel.SEATS)
+	seats.fill(0)
+	sfx = Sfx.new()
+	add_child(sfx)
+	world = World.new()
+	add_child(world)
+	var wagon := world.load_model("car", true)
+	add_child(wagon)
+	wagon.global_transform = world.track.frame(0.0)
+	menu_cam = Camera3D.new()
+	menu_cam.fov = 62.0
+	menu_cam.far = 190.0
+	add_child(menu_cam)
+	hud = Hud.new()
+	hud.game = self
+	add_child(hud)
+	car = Carousel.new()
+	add_child(car)
+	car.setup(self)
+	for i in GUESTS:
+		var a := Actor.new()
+		add_child(a)
+		a.setup(self, i)
+		actors.append(a)
+	for i in 2 + Carousel.SEATS:
+		var p := Prop.new()
+		add_child(p)
+		p.setup(self, i, "bucket" if i == 0 else ("barrow" if i == 1 else "seat"))
+		props.append(p)
+	voice = Voice.new()
+	add_child(voice)
+	voice.setup(self)
+	sfx.looped("wind", self, -20.0, false)
+	_crowd = sfx.looped("crowd", self, -80.0)
+	_crowd.position = _slot(4) + Vector3(0, 1.5, 0)
+	_crowd.unit_size = 6.0
+	_crowd.max_distance = 60.0
+	multiplayer.peer_disconnected.connect(_on_peer_left)
+	multiplayer.connected_to_server.connect(func() -> void: rpc_id(1, "hello", my_name, VERSION))
+	multiplayer.connection_failed.connect(func() -> void: to_menu("Keine Verbindung zum Host."))
+	multiplayer.server_disconnected.connect(func() -> void: to_menu("Der Host hat Feierabend gemacht."))
+	if Dev.wanted():
+		var d := Dev.new()
+		d.game = self
+		add_child(d)
+
+
+func _input_map() -> void:
+	var keys := {"forward": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT],
+		"run": [KEY_SHIFT], "jump": [KEY_SPACE], "use": [KEY_E], "alt": [KEY_R], "lamp": [KEY_F], "talk": [KEY_V]}
+	for a in keys:
+		if InputMap.has_action(a):
+			continue
+		InputMap.add_action(a)
+		for k in keys[a]:
+			var e := InputEventKey.new()
+			e.physical_keycode = k
+			InputMap.action_add_event(a, e)
+	if not InputMap.has_action("throw"):
+		InputMap.add_action("throw")
+		var m := InputEventMouseButton.new()
+		m.button_index = MOUSE_BUTTON_LEFT
+		InputMap.action_add_event("throw", m)
+
+
+# ------------------------------------------------------------------ Verbindung
+func is_server() -> bool:
+	return multiplayer.is_server()
+
+
+func me() -> Player:
+	return players.get(multiplayer.get_unique_id())
+
+
+func start_solo(display_name: String) -> void:
+	my_name = display_name
+	room = ""
+	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	_begin_as_server()
+
+
+func start_host(display_name: String) -> bool:
+	my_name = display_name
+	room = ""
+	var p := ENetMultiplayerPeer.new()
+	if p.create_server(PORT, 3) != OK:
+		hud.menu_message("Port %d ist belegt. Läuft das Spiel schon?" % PORT)
+		return false
+	multiplayer.multiplayer_peer = p
+	_begin_as_server()
+	return true
+
+
+## Raum auf dem Vermittler der Website eroeffnen
+func start_room(display_name: String, address: String) -> void:
+	my_name = display_name
+	var p := Relay.new()
+	p.room_ready.connect(func(c: String) -> void:
+		room = c
+		_begin_as_server())
+	p.failed.connect(func(why: String) -> void: to_menu.call_deferred(why))
+	if p.open(address) != OK:
+		hud.menu_message("Diese Server-Adresse klappt nicht.")
+		return
+	multiplayer.multiplayer_peer = p
+	hud.menu_message("Raum wird eröffnet …")
+
+
+func start_join(display_name: String, where: String, address := "") -> void:
+	my_name = display_name
+	where = where.strip_edges()
+	room = ""
+	if where.is_valid_ip_address() or where == "localhost":
+		var p := ENetMultiplayerPeer.new()
+		if p.create_client(where, PORT) != OK:
+			hud.menu_message("Diese Adresse klappt nicht.")
+			return
+		multiplayer.multiplayer_peer = p
+		hud.menu_message("Verbinde mit %s …" % where)
+		return
+	if where.length() != 4:
+		hud.menu_message("Der Raum-Code hat 4 Zeichen.")
+		return
+	var r := Relay.new()
+	r.failed.connect(func(why: String) -> void: to_menu.call_deferred(why))
+	if r.open(address, where) != OK:
+		hud.menu_message("Diese Server-Adresse klappt nicht.")
+		return
+	room = where.to_upper()
+	multiplayer.multiplayer_peer = r
+	hud.menu_message("Suche Raum %s …" % room)
+
+
+func _begin_as_server() -> void:
+	names = {1: my_name}
+	_fresh_game()
+
+
+func _fresh_game() -> void:
+	money = 0
+	up = {}
+	tape = 2
+	day = 0
+	new_day()
+
+
+func to_menu(msg := "") -> void:
+	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	for p in players.values():
+		p.queue_free()
+	players = {}
+	names = {}
+	room = ""
+	_clear_yard()
+	phase = Phase.MENU
+	menu_cam.current = true
+	hud.show_menu(msg)
+
+
+func _on_peer_left(id: int) -> void:
+	if not is_server() or not names.has(id):
+		return
+	var who: String = names[id]
+	names.erase(id)
+	_let_go_of(id)
+	holds.erase(id)
+	hangs.erase(id)
+	var k := seats.find(id)
+	if k >= 0:
+		seats[k] = 0
+	push()
+	rpc("say", "%s hat gekündigt." % who)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func hello(display_name: String, version := "") -> void:
+	if not is_server():
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if version != VERSION:
+		rpc_id(id, "refused", "Der Host hat eine andere Version. Ladet beide die neueste.")
+		return
+	names[id] = display_name.strip_edges().left(16) if display_name.strip_edges() != "" else "Aushilfe %d" % names.size()
+	push()
+	rpc("say", "%s ist zum Dienst erschienen." % names[id])
+
+
+@rpc("authority", "call_remote", "reliable")
+func refused(why: String) -> void:
+	to_menu.call_deferred(why)
+
+
+## Anfrage an den Server; Server und Solo-Spieler rufen direkt auf
+func ask(method: String, args: Array) -> void:
+	if is_server():
+		callv(method, args)
+	else:
+		callv("rpc_id", [1, method] + args)
+
+
+func _sender() -> int:
+	var id := multiplayer.get_remote_sender_id()
+	return id if id != 0 else multiplayer.get_unique_id()
+
+
+## Etwas nur bei einem Spieler ausloesen (auch bei sich selbst)
+func tell(id: int, method: String, args: Array) -> void:
+	if id == multiplayer.get_unique_id():
+		callv(method, args)
+	else:
+		callv("rpc_id", [id, method] + args)
+
+
+# ------------------------------------------------------------------ Zustand verteilen
+func push() -> void:
+	if not is_server():
+		return
+	var d := {"phase": phase, "names": names, "seats": seats, "hangs": hangs, "holds": holds, "cargo": cargo, "bucket": bucket_full, "dixi": dixi,
+		"up": up, "tape": tape, "day": day, "money": money, "quota": quota, "time": time_left, "lying": lying,
+		"level": car.level, "jam": car.jam, "bars": car.bars, "lt": car.lever_tape, "seat": car.seat}
+	rpc("_state", d)
+	_apply(day)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _state(d: Dictionary) -> void:
+	var was := day if phase == Phase.WORK else -1
+	phase = d["phase"]
+	names = d["names"]
+	seats = d["seats"]
+	hangs = d["hangs"]
+	holds = d["holds"]
+	cargo = d["cargo"]
+	bucket_full = d["bucket"]
+	dixi = d["dixi"]
+	up = d["up"]
+	tape = d["tape"]
+	day = d["day"]
+	money = d["money"]
+	quota = d["quota"]
+	time_left = d["time"]
+	lying = d["lying"]
+	car.level = d["level"]
+	car.jam = d["jam"]
+	car.bars = d["bars"]
+	car.lever_tape = d["lt"]
+	car.seat = d["seat"]
+	_apply(was)
+
+
+## was: Tag, der hier schon laeuft; bei einem neuen Tag wird alles auf Anfang gestellt
+func _apply(was: int) -> void:
+	var my_id := multiplayer.get_unique_id()
+	var fresh := was != day or players.is_empty()
+	for id in players.keys():
+		if not names.has(id):
+			players[id].queue_free()
+			players.erase(id)
+	for id in names:
+		if not players.has(id):
+			var p := Player.new()
+			add_child(p)
+			p.setup(self, id, id == my_id, names[id])
+			players[id] = p
+			p.place(_spawn(id), 0.0)
+	if fresh and phase == Phase.WORK and players.has(my_id):
+		me().place(_spawn(my_id), 0.0)
+		me().ko_t = 0.0
+		me().cam.current = true
+		_clear_puddles()
+		hud.show_game()
+
+
+func _spawn(id: int) -> Vector3:
+	var ids := names.keys()
+	ids.sort()
+	return SPAWNS[maxi(ids.find(id), 0) % SPAWNS.size()]
+
+
+# ------------------------------------------------------------------ Abfragen
+func _busy() -> bool:
+	return phase != Phase.WORK
+
+
+func guest(code: int) -> Actor:
+	return actors[-code - 1] if code < 0 and code >= -GUESTS else null
+
+
+func prop(code: int) -> Prop:
+	return props[-code - 101] if code <= -101 and code > -101 - props.size() else null
+
+
+func guest_on(i: int) -> Actor:
+	return guest(seats[i])
+
+
+func seat_of(id: int) -> int:
+	return seats.find(id)
+
+
+func hang_of(id: int) -> int:
+	return hangs.get(id, -1)
+
+
+func held(id: int) -> int:
+	return holds.get(id, 0)
+
+
+## Traeger eines Dings, in der Reihenfolge des Zupackens
+func holders(code: int) -> Array:
+	var out := []
+	for id in holds:
+		if holds[id] == code:
+			out.append(id)
+	return out
+
+
+func is_ko(code: int) -> bool:
+	if code > 0:
+		return players.has(code) and players[code].state == Player.RAG
+	var a := guest(code)
+	return a != null and a.ko
+
+
+## Wohin ein getragener Koerper gezogen wird; INF, wenn ihn niemand hat
+func hold_point(code: int) -> Vector3:
+	if code != 0 and cargo == code:
+		return props[1].global_position + Vector3(0, 0.42, 0)
+	var hs := holders(code)
+	if hs.is_empty():
+		return Vector3.INF
+	var h := 1.15
+	if is_ko(code):
+		h = 0.95 if hs.size() > 1 else 0.5
+	var sum := Vector3.ZERO
+	var n := 0
+	for id in hs:
+		if players.has(id):
+			var p: Player = players[id]
+			sum += p.global_position + Basis(Vector3.UP, p.facing()) * Vector3(0, h, -0.85)
+			n += 1
+	return sum / n if n > 0 else Vector3.INF
+
+
+## Wie schnell man mit dem laufen kann, was man gerade schleppt
+func load_factor(id: int) -> float:
+	var c := held(id)
+	if c == 0:
+		return 1.0
+	if c <= -101:
+		return 0.85 if c == props[1].code() else 0.95
+	if not is_ko(c):
+		return 0.8
+	return 0.85 if holders(c).size() > 1 else 0.42
+
+
+## Augenhoehe und Blickrichtung (-z) eines Sitzes
+func seat_xf(k: int) -> Transform3D:
+	var s := car.swings[k].global_transform
+	return Transform3D(s.basis * Basis(Vector3.UP, -PI / 2), s * Vector3(-0.04, -4.78, 0))
+
+
+## Dasselbe fuer jemanden, der aussen am Sitz haengt
+func hang_xf(k: int) -> Transform3D:
+	var s := car.swings[k].global_transform
+	return Transform3D(s.basis, s * Vector3(0.05, -4.75, 0.72))
+
+
+func someone_near(pos: Vector3, reach: float) -> bool:
+	for p in players.values():
+		if p.state == Player.WALK and Vector2(p.global_position.x - pos.x, p.global_position.z - pos.z).length() < reach:
+			return true
+	return false
+
+
+func _slot(n: int) -> Vector3:
+	return Vector3(-45.6 + (0.9 if n % 2 else 0.0), 0.05, -0.6 + n * 0.75)
+
+
+# ------------------------------------------------------------------ Tagesablauf (nur Server)
+func _clear_yard() -> void:
+	seats.fill(0)
+	hangs = {}
+	holds = {}
+	cargo = 0
+	bucket_full = false
+	dixi = PackedInt32Array([0, 0, 0])
+	_line.clear()
+	car.reset()
+	for a in actors:
+		a.gone()
+	for p in props:
+		p.put_away()
+	_clear_puddles()
+
+
+func _clear_puddles() -> void:
+	for q in _puddles:
+		q["node"].queue_free()
+	_puddles.clear()
+
+
+static func quota_for(d: int) -> int:
+	var fix := [300, 700, 1500, 3000]
+	if d <= fix.size():
+		return fix[d - 1]
+	return int(round(3000.0 * pow(1.6, d - 4) / 100.0)) * 100
+
+
+func new_day() -> void:
+	_clear_yard()
+	day += 1
+	quota = quota_for(day)
+	phase = Phase.WORK
+	time_left = DAY_TIME
+	earned = 0
+	spent = 0
+	lying = 0
+	fired = false
+	_warned = 0
+	_spawn_t = 0.5
+	props[0].appear(Transform3D(Basis.IDENTITY, Carousel.BARREL + Vector3(-0.8, 0.3, 0.6)))
+	if up.get("barrow", false):
+		props[1].appear(Transform3D(Basis.IDENTITY, Carousel.PANEL + Vector3(-2.6, 0.5, 1.6)))
+	if not quiet:
+		for i in 5:  # die Ersten stehen schon da
+			actors[i].arrive(_slot(i))
+			_line.append(i)
+	push()
+	_apply(-1)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func req_next() -> void:
+	if is_server() and phase == Phase.RESULT:
+		if fired:
+			_fresh_game()
+		else:
+			new_day()
+
+
+func _end_day() -> void:
+	for i in Carousel.SEATS:  # wer noch sitzt, zahlt das bisher Verdiente
+		var a := guest_on(i)
+		if a:
+			_collect(a)
+	var bodies := 0
+	for a in actors:
+		if a.state != Actor.HIDDEN and a.ko:
+			bodies += 1
+	var stashed := dixi[0] + dixi[1] + dixi[2]
+	var lines := [["Fahrgeld", earned]]
+	if spent > 0:
+		lines.append(["Einkäufe (schon bezahlt)", -spent])
+	var fine := bodies * KO_FINE
+	if bodies > 0:
+		lines.append(["%d Bewusstlose lagen offen rum" % bodies, -fine])
+	if stashed > 0:
+		lines.append(["%d Personen im Dixi (nie gesehen)" % stashed, 0])
+	money -= fine
+	lines.append(["Quote für den Chef", -quota])
+	var ok := money >= quota
+	money -= quota
+	fired = not ok
+	phase = Phase.RESULT
+	push()
+	rpc("result", "LÄUFT DOCH!" if ok else "GEFEUERT.", lines, money, ok, day)
+
+
+@rpc("authority", "call_local", "reliable")
+func result(head: String, lines: Array, total: int, good: bool, d: int) -> void:
+	sfx.ui("stamp", 0.0)
+	hud.show_result(head, lines, total, good, d)
+
+
+func _collect(a: Actor) -> int:
+	var n := int(round(a.pot))
+	a.pot = 0.0
+	money += n
+	earned += n
+	return n
+
+
+# ------------------------------------------------------------------ Karussell-Ereignisse (nur Server)
+func ride_over() -> void:
+	var sum := 0
+	for i in Carousel.SEATS:
+		var a := guest_on(i)
+		if a and a.ridden > 8.0:
+			sum += _collect(a)
+			a.paid = not a.ko
+			if a.ko:
+				a.ridden = 0.0
+	if sum > 0:
+		shout("Fahrt vorbei: +%d €" % sum)
+		effect("coin", Carousel.PANEL + Vector3.UP)
+	push()
+
+
+## Einer raus, einer rein
+func board_next() -> void:
+	for i in Carousel.SEATS:
+		var a := guest_on(i)
+		if a and a.paid and not a.ko:
+			seats[i] = 0
+			a.home(car.seat_foot(i), 0.0, Actor.LEAVE)
+			push()
+			break
+	if _line.is_empty() or quiet:
+		return
+	var free := _free_seat()
+	if free < 0:
+		return
+	for n in _line.size():
+		var a := actors[_line[n]]
+		if a.state == Actor.QUEUE and a.global_position.distance_to(_slot(n)) < 2.0:
+			_line.remove_at(n)
+			a.state = Actor.BOARD
+			a.link = free
+			return
+
+
+func _free_seat() -> int:
+	var order := range(Carousel.SEATS)
+	order.shuffle()
+	for i in order:
+		if seats[i] != 0 or car.seat[i] == Carousel.TORN:
+			continue
+		var taken := false
+		for a in actors:
+			taken = taken or (a.state == Actor.BOARD and a.link == i)
+		if not taken:
+			return i
+	return -1
+
+
+## Wer auf dem Sitz sitzt, fliegt raus
+func throw_seat(i: int, vel: Vector3) -> void:
+	var c: int = seats[i]
+	if c == 0:
+		return
+	seats[i] = 0
+	var a := guest(c)
+	if a:
+		var xf := seat_xf(i)
+		a.pot = 0.0
+		a.grumpy = true
+		a.limp(vel, vel.length() > 5.5, Transform3D(xf.basis.orthonormalized(), xf.origin - xf.basis.y * 1.32))
+		effect("scream", xf.origin, randi_range(0, 2))
+	else:
+		tell(c, "fling", [vel, vel.length() > 7.0])
+	push()
+
+
+func seat_torn(i: int) -> void:
+	var xf := car.swings[i].global_transform
+	var vel := car.seat_velocity(i)
+	effect("snap", car.seat_pos(i))
+	for p in props.slice(2):
+		if not p.active:
+			p.appear(Transform3D(xf.basis.orthonormalized(), car.seat_pos(i)), vel + Vector3.UP * 2.0)
+			break
+	shout("SITZ %d IST WEG." % (i + 1))
+	_shake_off(i, vel + Vector3.UP * 3.0)
+	throw_seat(i, vel + Vector3.UP * 3.0)
+	push()
+
+
+## Wer aussen haengt, fliegt
+func _shake_off(i: int, vel: Vector3) -> void:
+	for id in hangs.keys():
+		if hangs[id] == i:
+			hangs.erase(id)
+			tell(id, "fling", [vel, vel.length() > 7.0])
+
+
+func puke(i: int) -> void:
+	var p := car.seat_pos(i)
+	effect("puke", Vector3(p.x, 0.0, p.z))
+
+
+func on_knocked(a: Actor) -> void:
+	effect("thud", a.centre())
+	push()
+
+
+# ------------------------------------------------------------------ Anfragen der Spieler
+@rpc("any_peer", "call_remote", "reliable")
+func req_lever(d: int) -> void:
+	if _busy() or not is_server():
+		return
+	effect("clack", Carousel.PANEL + Vector3.UP)
+	if car.jam:
+		say_to(_sender(), "Klemmt!")
+		return
+	if car.stop_t > 0.0 and d > 0:
+		return
+	if car.level == 0 and d > 0 and car.heat > 0.75:
+		say_to(_sender(), "Motor ist noch zu heiß. Wasser!")
+		return
+	var was := car.level
+	car.level = clampi(car.level + signi(d), 0, car.top_level_now())
+	car.lever_tape = false
+	car.alone = 0.0
+	if was == 0 and car.level == 1:
+		effect("horn", Carousel.PANEL + Vector3.UP)
+	push()
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func req_estop() -> void:
+	if _busy() or not is_server():
+		return
+	effect("button", Carousel.PANEL + Vector3.UP)
+	var was := car.omega
+	car.level = 0
+	car.jam = false
+	car.lever_tape = false
+	if was > 0.3:
+		car.stop_t = 2.0
+		effect("brake", Carousel.PANEL + Vector3(0, 3, -4))
+		shout("NOTAUS! Fahrgeld gibt's dafür keins.")
+		for i in Carousel.SEATS:
+			var vel := car.seat_velocity(i) * 1.1 + Vector3.UP * 2.0
+			var a := guest_on(i)
+			if a:
+				a.pot = 0.0
+			if was > 0.9:
+				_shake_off(i, vel)
+				if not car.bars or randf() < 0.12:
+					throw_seat(i, vel)
+	push()
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func req_bars() -> void:
+	if _busy() or not is_server():
+		return
+	car.bars = not car.bars
+	effect("tight", Carousel.PANEL + Vector3.UP)
+	push()
+
+
+## seat -1 = Hebel festkleben
+@rpc("any_peer", "call_remote", "reliable")
+func req_tape(i: int) -> void:
+	if _busy() or not is_server() or i < -1 or i >= Carousel.SEATS:
+		return
+	if tape <= 0:
+		say_to(_sender(), "Kein Panzertape mehr. Gibt's an der Werkzeugbude.")
+		return
+	if i < 0:
+		if car.lever_tape or car.level == 0:
+			return
+		car.lever_tape = true
+	else:
+		if car.seat[i] != Carousel.LOOSE:
+			return
+		car.seat[i] = Carousel.TAPED
+		car.tape_t[i] = 60.0
+	tape -= 1
+	effect("tape", car.seat_pos(i) if i >= 0 else Carousel.PANEL + Vector3.UP)
+	push()
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func req_fix(i: int) -> void:
+	if _busy() or not is_server() or i < 0 or i >= Carousel.SEATS or car.seat[i] == Carousel.TORN:
+		return
+	car.seat[i] = Carousel.OK
+	car.tear[i] = 0.0
+	effect("tight", car.seat_pos(i))
+	push()
+
+
+func _seat_ok(id: int, i: int) -> bool:
+	return is_server() and not _busy() and i >= 0 and i < Carousel.SEATS and car.seat[i] != Carousel.TORN and held(id) == 0
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func req_sit(i: int) -> void:
+	var id := _sender()
+	if not _seat_ok(id, i) or seats[i] != 0 or not car.still() or seat_of(id) >= 0:
+		return
+	seats[i] = id
+	push()
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func req_hang(i: int) -> void:
+	var id := _sender()
+	if not _seat_ok(id, i) or seat_of(id) >= 0:
+		return
+	hangs[id] = i
+	push()
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func req_leave() -> void:
+	if not is_server():
+		return
+	var id := _sender()
+	hangs.erase(id)
+	var k := seats.find(id)
+	if k >= 0:
+		seats[k] = 0
+	push()
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func req_grab(code: int) -> void:
+	var id := _sender()
+	if _busy() or not is_server() or held(id) != 0 or code == id or code == 0:
+		return
+	var hs := holders(code)
+	var p := prop(code)
+	if p:
+		if not p.active or hs.size() > 0:
+			return
+	else:
+		if hs.size() >= 2:
+			return
+		var a := guest(code)
+		if a:
+			if a.state == Actor.HIDDEN:
+				return
+		elif not players.has(code) or players[code].state != Player.RAG and seats.find(code) < 0:
+			return
+		var k := seats.find(code)
+		if k >= 0:
+			if a == null or not car.still():
+				return
+			seats[k] = 0
+		if cargo == code:
+			cargo = 0
+		if a:
+			_line.erase(a.idx)
+			if a.state != Actor.RAG:
+				a.limp(Vector3.UP * 1.5)
+				effect("oof", a.centre())
+	holds[id] = code
+	push()
+
+
+## Was jemand wirklich dabei hat; bei der Schubkarre die Ladung
+func _load_of(id: int) -> int:
+	var c := held(id)
+	return cargo if c == props[1].code() and cargo != 0 else c
+
+
+func _let_go_of(code: int) -> void:
+	for id in holders(code):
+		holds.erase(id)
+	if cargo == code:
+		cargo = 0
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func req_drop(vel: Vector3) -> void:
+	var id := _sender()
+	if not is_server() or held(id) == 0:
+		return
+	var c := held(id)
+	holds.erase(id)
+	vel = vel.limit_length(14.0)
+	var p := prop(c)
+	if p:
+		p.release(vel if c != props[1].code() else Vector3.ZERO)
+	elif holders(c).is_empty() and vel.length() > 5.0:
+		if is_ko(c):
+			vel *= 0.6
+		var a := guest(c)
+		if a and a.doll:
+			a.doll.kick(vel - a.doll.torso.linear_velocity)
+			a.grumpy = true
+			if not a.ko:
+				effect("scream", a.centre(), randi_range(0, 2))
+		elif c > 0:
+			tell(c, "fling", [vel, false])
+	push()
+
+
+## Getragenes irgendwo reintun: Sitz, Dixi oder Schubkarre
+@rpc("any_peer", "call_remote", "reliable")
+func req_put(kind: String, arg: int) -> void:
+	var id := _sender()
+	if _busy() or not is_server():
+		return
+	var c := _load_of(id)
+	var a := guest(c)
+	match kind:
+		"swing":
+			if arg < 0 or arg >= Carousel.SEATS or not car.still():
+				return
+			var p := prop(c)
+			if p and p.kind == "seat" and car.seat[arg] == Carousel.TORN:
+				holds.erase(id)
+				p.put_away()
+				car.seat[arg] = Carousel.LOOSE
+				car.tear[arg] = 0.2
+				effect("clack", car.seat_pos(arg))
+			elif p == null and c != 0 and seats[arg] == 0 and car.seat[arg] != Carousel.TORN:
+				_let_go_of(c)
+				seats[arg] = c
+				if a:
+					a.paid = false
+					a.ridden = 0.0
+					a.board(arg)
+				effect("thud", car.seat_pos(arg))
+		"dixi":
+			if a == null or arg < 0 or arg >= dixi.size():
+				return
+			if dixi[arg] >= Carousel.DIXI_ROOM:
+				say_to(id, "Da passt keiner mehr rein. Echt nicht.")
+				return
+			dixi[arg] += 1
+			_let_go_of(c)
+			a.gone()
+			effect("slap", Carousel.DIXI[arg] + Vector3.UP)
+			say_to(id, "Nie gesehen." if a.ko else "Er klopft. Einfach ignorieren.")
+		"barrow":
+			if c == 0 or prop(c) or cargo != 0 or not props[1].active:
+				return
+			_let_go_of(c)
+			cargo = c
+			effect("thud", props[1].global_position)
+	push()
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func req_fill() -> void:
+	if _busy() or not is_server() or held(_sender()) != props[0].code():
+		return
+	bucket_full = true
+	effect("splash", Carousel.BARREL + Vector3.UP)
+	push()
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func req_splash(pos: Vector3, dir: Vector3) -> void:
+	var id := _sender()
+	if _busy() or not is_server() or held(id) != props[0].code() or not bucket_full:
+		return
+	bucket_full = false
+	effect("splash", pos + dir * 1.6)
+	var hit := func(q: Vector3, r: float) -> bool:
+		var d := q - pos
+		return d.length() < r and d.normalized().dot(dir) > 0.55
+	if hit.call(Carousel.MOTOR + Vector3(0, 0.6, 0), 4.2):
+		car.heat = maxf(0.0, car.heat - 0.7)
+		if car.jam:
+			car.jam = false
+			car.level = mini(car.level, 3)
+			shout("Zisch! Der Regler geht wieder.")
+	for a in actors:
+		if a.state == Actor.HIDDEN or not hit.call(a.centre(), 4.0):
+			continue
+		if a.ko:
+			_let_go_of(a.code())
+			var k := seats.find(a.code())
+			if k >= 0:
+				if not car.still():
+					continue
+				seats[k] = 0
+				a.ko = false
+				a.home(car.seat_foot(k), 0.0, Actor.LEAVE)
+			else:
+				a.stand_up(Actor.LEAVE)
+			shout("„Wo bin ich? War's schon vorbei?“")
+		elif a.state == Actor.QUEUE:
+			a.wait += 40.0
+	for pid in players:
+		if pid != id and hit.call(players[pid].body_pos(), 4.0):
+			tell(pid, "wet", [dir])
+	push()
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func req_wake(pid: int) -> void:
+	if not is_server() or not players.has(pid):
+		return
+	_let_go_of(pid)
+	effect("slap", players[pid].body_pos())
+	tell(pid, "wake", [])
+	push()
+
+
+## Getragener Spieler ist wieder wach und macht sich los
+@rpc("any_peer", "call_remote", "reliable")
+func req_free() -> void:
+	if is_server():
+		_let_go_of(_sender())
+		push()
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func req_buy(item: String) -> void:
+	if _busy() or not is_server() or not SHOP.has(item):
+		return
+	var id := _sender()
+	var cost: int = SHOP[item]["cost"]
+	if item != "tape" and up.get(item, false):
+		return
+	if money < cost:
+		say_to(id, "Kasse sagt nein. Es fehlen %d €." % (cost - money))
+		return
+	money -= cost
+	spent += cost
+	if item == "tape":
+		tape += 4
+	else:
+		up[item] = true
+	if item == "barrow":
+		props[1].appear(Transform3D(Basis.IDENTITY, Vector3(-41.0, 0.6, 18.6)))
+	effect("coin", players[id].global_position + Vector3.UP)
+	push()
+	shout("%s hat %s gekauft (−%d €)." % [names[id], SHOP[item]["name"], cost])
+
+
+# ------------------------------------------------------------------ Besucher (nur Server)
+func _guests_tick(delta: float) -> void:
+	lying = 0
+	for a in actors:
+		if a.ko and a.state == Actor.RAG and cargo != a.code() and holders(a.code()).is_empty():
+			lying += 1
+	_spawn_t -= delta
+	if _spawn_t <= 0.0 and not quiet:
+		_spawn_t = maxf(2.2, 4.2 - day * 0.3) * (1.0 + 0.6 * lying)
+		if _line.size() < QUEUE_MAX:
+			for a in actors:
+				if a.state == Actor.HIDDEN:
+					a.arrive(DOOR + Vector3(randf_range(-0.8, 0.8), 0, 0))
+					_line.append(a.idx)
+					break
+	for a in actors:
+		match a.state:
+			Actor.RAG:
+				if a.doll:
+					a.rag_tick(delta)
+			Actor.QUEUE:
+				var n := _line.find(a.idx)
+				if n < 0:
+					_line.append(a.idx)
+					n = _line.size() - 1
+				if a.walk_to(_slot(n), 2.6, delta):
+					a.face(car.hub, delta)
+				a.wait += delta
+				if a.wait > PATIENCE and not quiet:
+					a.state = Actor.ANGRY
+					a.t = 0.0
+					_line.erase(a.idx)
+					if randf() < 0.5:
+						effect("boss", a.centre())
+			Actor.BOARD:
+				if not car.still() or car.bars or seats[a.link] != 0 or car.seat[a.link] == Carousel.TORN:
+					a.state = Actor.QUEUE
+					_line.push_front(a.idx)
+				elif a.walk_to(car.seat_foot(a.link), 2.6, delta, 0.6):
+					seats[a.link] = a.code()
+					a.ridden = 0.0
+					a.board(a.link)
+					push()
+			Actor.LEAVE:
+				if a.walk_to(DOOR, 2.4, delta, 1.2):
+					a.gone()
+			Actor.ANGRY:
+				_angry(a, delta)
+
+
+func _angry(a: Actor, delta: float) -> void:
+	a.t += delta
+	var best: Player = null
+	for p in players.values():
+		if p.state == Player.WALK and (best == null or a.global_position.distance_to(p.global_position) < a.global_position.distance_to(best.global_position)):
+			best = p
+	if best == null or a.t > 16.0:
+		a.state = Actor.LEAVE
+		return
+	if a.walk_to(best.global_position, 4.3, delta, 1.0):
+		var d := best.global_position - a.global_position
+		d.y = 0.0
+		tell(best.id, "fling", [d.normalized() * 5.0 + Vector3.UP * 3.0, false])
+		effect("slap", best.global_position + Vector3.UP * 1.2)
+		a.state = Actor.LEAVE
+
+
+## Schubkarre kippt bei Tempo oder scharfen Kurven
+func _barrow_tick(delta: float) -> void:
+	var hs := holders(props[1].code())
+	if hs.is_empty() or not players.has(hs[0]):
+		_barrow_tilt = 0.0
+		return
+	var p: Player = players[hs[0]]
+	var turn := absf(wrapf(p.facing() - _barrow_yaw, -PI, PI)) / maxf(delta, 0.001)
+	_barrow_yaw = p.facing()
+	_barrow_tilt = maxf(0.0, _barrow_tilt + (minf(turn, 12.0) * 0.35 + maxf(0.0, p.pace_now - 3.4) * 1.5 - 1.0) * delta)
+	if cargo == 0:
+		_barrow_tilt = 0.0
+	if _barrow_tilt > 1.0:
+		_barrow_tilt = 0.0
+		var c := cargo
+		cargo = 0
+		var side := Basis(Vector3.UP, p.facing()) * Vector3(randf_range(-3, 3), 2.5, -3.0)
+		var a := guest(c)
+		if a and a.doll:
+			a.doll.kick(side)
+		elif c > 0:
+			tell(c, "fling", [side, false])
+		effect("thud", props[1].global_position)
+		shout("Schubkarre umgekippt.")
+		push()
+
+
+## Wer zu weit vom Getragenen weg ist, verliert den Griff
+func _grip_tick() -> void:
+	for id in holds.keys():
+		var c: int = holds[id]
+		if c <= -101 or not players.has(id):
+			continue
+		var lost := false
+		if c > 0:
+			# frisch umgefallene Mitspieler melden sich erst mit dem naechsten Paket
+			lost = not players.has(c) or players[c].state != Player.RAG or players[c].body_pos().distance_to(players[id].global_position) > 3.8
+		else:
+			lost = guest(c).centre().distance_to(players[id].global_position) > 3.8
+		if lost:
+			holds.erase(id)
+			push()
+
+
+func _announce() -> void:
+	var marks := [120.0, 60.0, 20.0]
+	var texts := ["CHEF: Noch 2 Minuten! Wo ist mein Geld?", "CHEF: Eine Minute! Stufe 5, hab ich gesagt!", "CHEF: Ich zähle schon."]
+	while _warned < marks.size() and time_left <= marks[_warned]:
+		if money < quota:
+			shout(texts[_warned])
+		_warned += 1
+
+
+func _physics_process(delta: float) -> void:
+	if not is_server() or _busy():
+		return
+	car.tick(delta)
+	_guests_tick(delta)
+	_barrow_tick(delta)
+	_grip_tick()
+	pot_show = 0.0
+	for i in Carousel.SEATS:
+		var a := guest_on(i)
+		if a:
+			pot_show += a.pot
+	if not quiet:
+		_announce()
+
+
+# ------------------------------------------------------------------ Lage der Dinge uebertragen
+func _send_world() -> void:
+	var a := PackedFloat32Array([time_left, car.omega, car.ang, car.heat, car.stop_t, pot_show, lying])
+	for x in actors:
+		if x.state != Actor.HIDDEN:
+			x.pack(a)
+	for p in props:
+		if p.active:
+			p.pack(a)
+	rpc("_world", a)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _world(a: PackedFloat32Array) -> void:
+	if a.size() < 7 or (a.size() - 7) % 10 != 0 or phase != Phase.WORK:
+		return
+	time_left = a[0]
+	car.correct(a)
+	pot_show = a[5]
+	lying = int(a[6])
+	var seen := {}
+	for o in range(7, a.size(), 10):
+		var k := int(a[o])
+		seen[k] = true
+		if k >= 200 and k < 200 + props.size():
+			props[k - 200].unpack(a, o)
+		elif k >= 0 and k < actors.size():
+			actors[k].unpack(a, o)
+	for x in actors:
+		if x.state != Actor.HIDDEN and not seen.has(x.idx):
+			x.gone()
+	for p in props:
+		if p.active and not seen.has(200 + p.idx):
+			p.put_away()
+
+
+func send_player(pos: Vector3, qt: Quaternion, pitch: float, speed: float, flags: int) -> void:
+	if names.size() > 1:
+		rpc("_player", pos, qt, pitch, speed, flags)
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _player(pos: Vector3, qt: Quaternion, pitch: float, speed: float, flags: int) -> void:
+	var p: Player = players.get(multiplayer.get_remote_sender_id())
+	if p and not p.is_me:
+		p.net_state(pos, qt, pitch, speed, flags)
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered", 2)
+func _voice(pkt: PackedByteArray) -> void:
+	var p: Player = players.get(multiplayer.get_remote_sender_id())
+	if p and not p.is_me and pkt.size() <= Voice.CHUNK:
+		p.hear(pkt)
+
+
+# ------------------------------------------------------------------ Nur bei einem Spieler
+@rpc("authority", "call_remote", "reliable")
+func fling(vel: Vector3, knock: bool) -> void:
+	if me():
+		me().rag(vel, knock)
+
+
+@rpc("authority", "call_remote", "reliable")
+func wake() -> void:
+	if me():
+		me().ko_t = 0.0
+
+
+@rpc("authority", "call_remote", "reliable")
+func wet(dir: Vector3) -> void:
+	if me() == null:
+		return
+	hud.glitch(0.6)
+	if me().state == Player.RAG:
+		me().ko_t = 0.0
+	else:
+		me().rag(dir * 4.0 + Vector3.UP * 2.0, false)
+
+
+func say_to(id: int, text: String) -> void:
+	tell(id, "say", [text])
+
+
+# ------------------------------------------------------------------ Effekte (alle)
+func shout(text: String) -> void:
+	rpc("say", text)
+
+
+func effect(kind: String, pos: Vector3, k := 0) -> void:
+	rpc("fx", kind, pos, k)
+
+
+@rpc("authority", "call_local", "reliable")
+func say(text: String) -> void:
+	hud.toast(text)
+
+
+@rpc("authority", "call_local", "reliable")
+func fx(kind: String, pos: Vector3, k: int) -> void:
+	match kind:
+		"snap":
+			world.spark(pos, 90, 8.0)
+			sfx.at("spark", pos, 2.0, 0.8, 80.0)
+			sfx.at("crash", pos, 0.0, 1.4, 80.0)
+			_shake_near(pos, 0.9)
+		"tight":
+			sfx.at("tight", pos, -2.0, 1.0, 30.0)
+		"tape":
+			sfx.at("ratchet", pos, 0.0, 1.9, 30.0)
+		"thud":
+			sfx.at("thud", pos, 4.0, 1.0, 45.0)
+			sfx.at("oof", pos, 0.0, randf_range(0.8, 1.3), 35.0)
+		"scream":
+			sfx.at("scream%d" % k, pos, 3.0, 1.0, 80.0)
+		"boss":
+			sfx.at("boss%d" % randi_range(0, 2), pos + Vector3.UP * 0.7, 2.0, 1.1, 30.0)
+		"horn":
+			sfx.at("horn", pos, 0.0, 1.0, 90.0)
+		"splash":
+			sfx.at("splash", pos, 2.0, 1.0, 35.0)
+			_droplets(pos)
+		"puke":
+			sfx.at("vomit", pos + Vector3.UP * 2.0, 3.0, randf_range(0.85, 1.2), 40.0)
+			_puddle(pos)
+		_:
+			sfx.at(kind, pos, 0.0, 1.0, 40.0)
+
+
+func _droplets(pos: Vector3) -> void:
+	var p := CPUParticles3D.new()
+	var m := SphereMesh.new()
+	m.radius = 0.035
+	m.height = 0.07
+	m.radial_segments = 6
+	m.rings = 3
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.45, 0.55, 0.65)
+	mat.roughness = 0.1
+	mat.emission_enabled = true
+	mat.emission = Color(0.10, 0.13, 0.17)
+	m.material = mat
+	p.mesh = m
+	p.amount = 90
+	p.lifetime = 0.9
+	p.one_shot = true
+	p.explosiveness = 0.95
+	p.direction = Vector3.UP
+	p.spread = 80.0
+	p.initial_velocity_min = 1.0
+	p.initial_velocity_max = 4.5
+	add_child(p)
+	p.global_position = pos
+	p.emitting = true
+	get_tree().create_timer(1.6).timeout.connect(p.queue_free)
+
+
+func _puddle(pos: Vector3) -> void:
+	var n := MeshInstance3D.new()
+	var c := CylinderMesh.new()
+	c.top_radius = 0.55
+	c.bottom_radius = 0.6
+	c.height = 0.012
+	n.mesh = c
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.36, 0.38, 0.05)
+	m.roughness = 0.12
+	n.material_override = m
+	add_child(n)
+	n.global_position = Vector3(pos.x, 0.012, pos.z)
+	n.scale = Vector3(randf_range(0.8, 1.3), 1, randf_range(0.8, 1.3))
+	_puddles.append({"node": n, "t": 60.0})
+
+
+func in_puddle(p: Vector3) -> bool:
+	for q in _puddles:
+		var c: Vector3 = q["node"].global_position
+		if Vector2(p.x - c.x, p.z - c.z).length() < 0.55:
+			return true
+	return false
+
+
+func _shake_near(pos: Vector3, amount: float) -> void:
+	if me():
+		shake = maxf(shake, amount * clampf(1.0 - me().global_position.distance_to(pos) / 18.0, 0.0, 1.0))
+
+
+func _process(delta: float) -> void:
+	shake = maxf(0.0, shake - delta * 1.7)
+	if phase == Phase.WORK:
+		time_left = maxf(0.0, time_left - delta)
+		if is_server() and time_left <= 0.0:
+			_end_day()
+	if is_server() and names.size() > 1 and phase == Phase.WORK:
+		_tick -= delta
+		if _tick <= 0.0:
+			_tick = 0.066
+			_send_world()
+	# abends geht es los, mit der Zeit wird es dunkel
+	var dusk := 0.62 * clampf(time_left / DAY_TIME, 0.0, 1.0) if phase == Phase.WORK else 0.3
+	world.dawn = lerpf(world.dawn, dusk, minf(1.0, delta * 0.8))
+	var people := 0
+	for a in actors:
+		people += 1 if a.state == Actor.QUEUE else 0
+	_crowd.volume_db = linear_to_db(maxf(people / 14.0, 0.0001)) + 1.0
+	for q in _puddles.duplicate():
+		q["t"] -= delta
+		if q["t"] <= 0.0:
+			q["node"].queue_free()
+			_puddles.erase(q)
+	if phase == Phase.MENU:
+		_menu_t += delta * 0.05
+		menu_cam.position = Vector3(-52, 0, -10) + Vector3(sin(_menu_t + 0.5) * 19.0, 5.0 + sin(_menu_t * 0.7) * 1.2, cos(_menu_t + 0.5) * 19.0)
+		menu_cam.look_at(Vector3(-54, 4.2, -10))
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if phase == Phase.MENU or me() == null:
+		return
+	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		me().look(e.relative)
+	elif e is InputEventMouseButton and e.pressed and not _busy() and not hud.paused():
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif e is InputEventKey and e.pressed and not e.echo:
+		if e.physical_keycode == KEY_ESCAPE:
+			hud.toggle_pause()
+		elif e.is_action("lamp"):
+			me().lamp_on = not me().lamp_on
+			sfx.ui("button", -12.0, 1.6)

@@ -1,0 +1,539 @@
+extends Node3D
+## Das Kettenkarussell mit Pult, Motor, Wasserfass, Dixis und Werkzeugbude.
+## Drehung laeuft ueberall mit, entscheiden darf nur der Server.
+
+enum { OK, LOOSE, TORN, TAPED }
+
+const SEATS := 12
+const HANG_R := 4.2
+const SPEEDS: Array[float] = [0.0, 0.45, 0.75, 1.05, 1.35, 1.7, 2.1, 2.5]
+const PANEL := Vector3(-52.0, 0.0, -0.9)
+const MOTOR := Vector3(-58.6, 0.0, -2.2)
+const BARREL := Vector3(-42.4, 0.0, -4.2)
+const DIXI: Array[Vector3] = [Vector3(-63.0, 0, -7.6), Vector3(-63.0, 0, -6.0), Vector3(-63.0, 0, -4.4)]
+const DIXI_ROOM := 2
+
+var game: Node
+var world: Node
+var level := 0
+var omega := 0.0
+var ang := 0.0
+var tilt := 0.0
+var heat := 0.0
+var jam := false
+var bars := false        # Buegel zu
+var lever_tape := false
+var seat := PackedInt32Array()
+# nur Server
+var tape_t := PackedFloat32Array()
+var tear := PackedFloat32Array()
+var stop_t := 0.0
+var alone := 0.0
+var _load_t := 0.0
+var _spun := false
+
+var swings: Array[Node3D] = []
+var hub: Vector3
+var _crown: Node3D
+var _wheel: Node3D
+var _gonds: Array[Node3D] = []
+var _tapes: Array[MeshInstance3D] = []
+var _warn: Array[MeshInstance3D] = []
+var _bars: Array[MeshInstance3D] = []
+var _lever: Node3D
+var _switch: Node3D
+var _screen: Label3D
+var _dixi_lbl: Array[Label3D] = []
+var _smoke: CPUParticles3D
+var _hot: StandardMaterial3D
+var _organ: AudioStreamPlayer3D
+var _motor: AudioStreamPlayer3D
+var _alarm: AudioStreamPlayer3D
+var _glow: Array = []
+var _tm := 0.0
+
+
+func setup(g: Node) -> void:
+	game = g
+	world = g.world
+	seat.resize(SEATS)
+	tape_t.resize(SEATS)
+	tear.resize(SEATS)
+	_build_ride()
+	_build_wheel()
+	_build_panel()
+	_build_motor()
+	_build_yard()
+	_build_shop()
+
+
+func _box(v: Vector3) -> BoxMesh:
+	var b := BoxMesh.new()
+	b.size = v
+	return b
+
+
+func _cyl(a: float, b: float, h: float) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = a
+	c.bottom_radius = b
+	c.height = h
+	return c
+
+
+func _glowing(col: Color, e := 1.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.emission_enabled = true
+	m.emission = col
+	m.emission_energy_multiplier = e
+	return m
+
+
+# ------------------------------------------------------------------ Aufbau
+func _build_ride() -> void:
+	_crown = world.load_model("carousel", true)
+	add_child(_crown)
+	hub = world.v3(world.data["carousel"])
+	_crown.position = hub
+	world.chase(_crown, true)
+	var red := StandardMaterial3D.new()
+	red.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	red.albedo_color = Color(2.2, 0.15, 0.05)
+	var silver := StandardMaterial3D.new()
+	silver.albedo_color = Color(0.62, 0.64, 0.66)
+	silver.roughness = 0.35
+	for i in SEATS:
+		var s: Node3D = world.load_model("swing", true)
+		add_child(s)
+		swings.append(s)
+		var l: Label3D = world.label(str(i + 1), 0.26, Color(0.05, 0.05, 0.05), s)
+		l.position = Vector3(-0.255, -5.22, 0)
+		l.rotation.y = -PI / 2
+		var bar: MeshInstance3D = world.prim(_cyl(0.022, 0.022, 0.56), "chrome", s, Vector3(0.24, -4.98, 0))
+		bar.rotation.x = PI / 2
+		_bars.append(bar)
+		var tp := MeshInstance3D.new()
+		tp.mesh = _box(Vector3(0.1, 0.34, 0.6))
+		tp.material_override = silver
+		s.add_child(tp)
+		tp.position = Vector3(-0.2, -4.85, 0)
+		_tapes.append(tp)
+		var w := MeshInstance3D.new()
+		w.mesh = _cyl(0.05, 0.05, 0.1)
+		w.material_override = red
+		s.add_child(w)
+		w.position = Vector3(-0.2, -4.62, 0.27)
+		_warn.append(w)
+		world.add_spot("swing", i, s, Vector3(0, -5.1, 0), 0.6, 3.0)
+	_organ = game.sfx.looped("organ", _crown, -80.0)
+	_organ.unit_size = 8.0
+	_organ.max_distance = 70.0
+
+
+func _build_wheel() -> void:
+	_wheel = world.load_model("wheel", true)
+	add_child(_wheel)
+	_wheel.position = world.v3(world.data["wheel"])
+	world.chase(_wheel, false)
+	for d in [[_wheel.position, 24.0, 0.16, 26.0], [hub + Vector3(0, 0.4, 0), 15.0, 0.10, 14.0]]:
+		var h: MeshInstance3D = world._halo(d[0], d[1], Color.WHITE, d[2])
+		var l: OmniLight3D = world._dyn_omni(d[0] + Vector3(0, 0, 3.0), Color.WHITE, 2.2, d[3])
+		_glow.append([h.material_override, l])
+	for i in 8:
+		var g: Node3D = world.load_model("gondola", true)
+		add_child(g)
+		_gonds.append(g)
+	var s := _sign(Vector3(-66.6, 0, -13.6), 0.0, "RIESENRAD\nDEMNÄCHST", 0.2)
+	s.rotation.y = 0.5
+
+
+func _sign(pos: Vector3, yaw: float, text: String, size: float) -> Node3D:
+	var h := Node3D.new()
+	add_child(h)
+	h.position = pos
+	h.rotation.y = yaw
+	world.prim(_box(Vector3(0.07, 1.3, 0.07)), "frame", h, Vector3(0, 0.65, -0.05))
+	world.prim(_box(Vector3(1.3, 0.62, 0.04)), "panel_b", h, Vector3(0, 1.5, 0))
+	var l: Label3D = world.label(text, size, Color(0.05, 0.05, 0.05), h)
+	l.position = Vector3(0, 1.5, 0.03)
+	return h
+
+
+func _build_panel() -> void:
+	var h := Node3D.new()
+	add_child(h)
+	h.position = PANEL + Vector3(0, 1.0, 0)
+	world.prim(_box(Vector3(1.25, 0.05, 0.5)), "dark", h, Vector3(0, 0.02, 0))
+	# Hebel
+	world.prim(_box(Vector3(0.12, 0.03, 0.36)), "chrome", h, Vector3(0, 0.05, 0))
+	_lever = Node3D.new()
+	h.add_child(_lever)
+	_lever.position = Vector3(0, 0.05, 0)
+	world.prim(_cyl(0.018, 0.022, 0.34), "chrome", _lever, Vector3(0, 0.17, 0))
+	var knob := MeshInstance3D.new()
+	var sp := SphereMesh.new()
+	sp.radius = 0.055
+	sp.height = 0.11
+	knob.mesh = sp
+	knob.material_override = _glowing(Color(0.95, 0.65, 0.05), 0.5)
+	_lever.add_child(knob)
+	knob.position.y = 0.36
+	world.add_spot("lever", 0, h, Vector3(0, 0.25, 0), 0.17, 2.6)
+	# Notaus
+	var yb: MeshInstance3D = world.prim(_box(Vector3(0.26, 0.05, 0.26)), "yellow", h, Vector3(0.42, 0.06, 0))
+	yb.rotation.y = 0.0
+	var red := MeshInstance3D.new()
+	red.mesh = _cyl(0.095, 0.075, 0.09)
+	red.material_override = _glowing(Color(1.0, 0.04, 0.02), 0.8)
+	h.add_child(red)
+	red.position = Vector3(0.42, 0.13, 0)
+	world.add_spot("estop", 0, h, Vector3(0.42, 0.13, 0), 0.17, 2.6)
+	# Buegel
+	_switch = Node3D.new()
+	h.add_child(_switch)
+	_switch.position = Vector3(-0.42, 0.06, 0)
+	var sw := MeshInstance3D.new()
+	sw.mesh = _box(Vector3(0.09, 0.2, 0.06))
+	sw.material_override = _glowing(Color(0.1, 0.45, 1.0), 0.8)
+	_switch.add_child(sw)
+	sw.position.y = 0.08
+	world.add_spot("bars", 0, h, Vector3(-0.42, 0.14, 0), 0.17, 2.6)
+	for d in [["TEMPO", 0.0], ["NOTAUS", 0.42], ["BÜGEL", -0.42]]:
+		var l: Label3D = world.label(d[0], 0.075, Color(1.1, 1.05, 0.9), h)
+		l.position = Vector3(d[1], 0.095, 0.21)
+		l.rotation.x = -PI / 2
+	# Anzeige
+	for s in [-1.0, 1.0]:
+		world.prim(_box(Vector3(0.05, 0.75, 0.05)), "frame", h, Vector3(s * 0.58, 0.35, -0.24))
+	world.prim(_box(Vector3(1.28, 0.36, 0.06)), "dark", h, Vector3(0, 0.68, -0.24))
+	_screen = world.label("", 0.082, Color(1.4, 0.75, 0.12), h)
+	_screen.position = Vector3(0, 0.68, -0.205)
+	var f := SystemFont.new()
+	f.font_names = PackedStringArray(["Consolas", "Courier New"])
+	_screen.font = f
+
+
+func _build_motor() -> void:
+	var h := Node3D.new()
+	add_child(h)
+	h.position = MOTOR
+	_hot = StandardMaterial3D.new()
+	_hot.albedo_color = Color(0.20, 0.23, 0.20)
+	_hot.metallic = 0.3
+	_hot.roughness = 0.5
+	_hot.emission_enabled = true
+	_hot.emission = Color(1.0, 0.18, 0.03)
+	var b := MeshInstance3D.new()
+	b.mesh = _box(Vector3(1.3, 0.95, 0.85))
+	b.material_override = _hot
+	h.add_child(b)
+	b.position.y = 0.52
+	world.prim(_cyl(0.3, 0.3, 0.7), "frame", h, Vector3(0.95, 0.5, 0)).rotation.z = PI / 2
+	world.prim(_cyl(0.07, 0.07, 0.7), "chrome", h, Vector3(-0.4, 1.3, 0))
+	for k in 5:
+		world.prim(_box(Vector3(0.04, 0.7, 0.9)), "dark", h, Vector3(-0.4 + k * 0.2, 0.52, 0))
+	var l: Label3D = world.label("MOTOR", 0.2, Color(1.1, 0.8, 0.1), h)
+	l.position = Vector3(0, 1.12, 0.36)
+	_smoke = CPUParticles3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(0.8, 0.8)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.vertex_color_use_as_albedo = true
+	var gt := GradientTexture2D.new()
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(0.5, 0.0)
+	var gg := Gradient.new()
+	gg.colors = PackedColorArray([Color(1, 1, 1, 0.55), Color(1, 1, 1, 0)])
+	gt.gradient = gg
+	mat.albedo_texture = gt
+	q.material = mat
+	_smoke.mesh = q
+	_smoke.amount = 40
+	_smoke.lifetime = 3.2
+	_smoke.direction = Vector3.UP
+	_smoke.spread = 16.0
+	_smoke.initial_velocity_min = 0.8
+	_smoke.initial_velocity_max = 1.8
+	_smoke.gravity = Vector3(0.3, 0.3, 0)
+	_smoke.scale_amount_min = 0.6
+	_smoke.scale_amount_max = 2.4
+	_smoke.color = Color(0.22, 0.20, 0.19, 0.6)
+	_smoke.emitting = false
+	h.add_child(_smoke)
+	_smoke.position = Vector3(-0.4, 1.6, 0)
+	world.add_spot("motor", 0, h, Vector3(0, 0.6, 0), 0.9, 3.0)
+	world.solid_box(MOTOR + Vector3(0.2, 0.5, 0), Vector3(1.8, 1.0, 0.85))
+	_motor = game.sfx.looped("motor", h, -80.0)
+	_motor.unit_size = 4.0
+	_motor.max_distance = 40.0
+	_alarm = game.sfx.looped("alarm", h, -80.0)
+	_alarm.unit_size = 6.0
+
+
+func _build_yard() -> void:
+	var h := Node3D.new()
+	add_child(h)
+	h.position = BARREL
+	world.prim(_cyl(0.42, 0.42, 1.0), "car_paint", h, Vector3(0, 0.5, 0))
+	for y in [0.3, 0.7]:
+		world.prim(_cyl(0.435, 0.435, 0.04), "chrome", h, Vector3(0, y, 0))
+	world.prim(_cyl(0.39, 0.39, 0.02), "glass", h, Vector3(0, 0.995, 0))
+	var l: Label3D = world.label("WASSER", 0.2, Color(1.1, 1.1, 1.1), h)
+	l.position = Vector3(0, 1.3, 0)
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	world.add_spot("barrel", 0, h, Vector3(0, 0.8, 0), 0.7, 2.8)
+	world.solid_box(BARREL + Vector3(0, 0.5, 0), Vector3(0.75, 1.0, 0.75))
+	var blue := StandardMaterial3D.new()
+	blue.albedo_color = Color(0.03, 0.20, 0.34)
+	blue.roughness = 0.55
+	for i in DIXI.size():
+		var d := Node3D.new()
+		add_child(d)
+		d.position = DIXI[i]
+		d.rotation.y = PI / 2
+		var b := MeshInstance3D.new()
+		b.mesh = _box(Vector3(1.15, 2.25, 1.15))
+		b.material_override = blue
+		d.add_child(b)
+		b.position.y = 1.15
+		world.prim(_box(Vector3(1.25, 0.1, 1.25)), "panel_b", d, Vector3(0, 2.32, 0))
+		world.prim(_box(Vector3(0.82, 1.9, 0.03)), "sheet", d, Vector3(0, 1.05, 0.59))
+		world.prim(_box(Vector3(0.05, 0.16, 0.05)), "chrome", d, Vector3(0.32, 1.05, 0.62))
+		var t: Label3D = world.label("DIXI", 0.26, Color(0.03, 0.1, 0.2), d)
+		t.position = Vector3(0, 1.7, 0.61)
+		var n: Label3D = world.label("", 0.13, Color(0.03, 0.1, 0.2), d)
+		n.position = Vector3(0, 1.42, 0.61)
+		_dixi_lbl.append(n)
+		world.add_spot("dixi", i, d, Vector3(0, 1.1, 0.5), 0.85, 3.0)
+		world.solid_box(DIXI[i] + Vector3(0, 1.1, 0), Vector3(1.15, 2.3, 1.15))
+
+
+func _build_shop() -> void:
+	for s in world.data["signs"]:
+		if s["name"] != "WERKZEUG" or not s.has("counter"):
+			continue
+		var base := Node3D.new()
+		add_child(base)
+		base.position = world.v3(s["counter"])
+		base.rotation.y = s["yaw"]
+		var list: Array = game.SHOP.keys()
+		for i in list.size():
+			var h := Node3D.new()
+			base.add_child(h)
+			h.position = Vector3((i - (list.size() - 1) * 0.5) * 1.3, 0, 0)
+			match list[i]:
+				"tape":
+					world.prim(_cyl(0.13, 0.13, 0.09), "chrome", h, Vector3(0, 0.13, 0)).rotation.x = PI / 2
+				"turbo":
+					world.prim(_box(Vector3(0.34, 0.2, 0.2)), "panel_a", h, Vector3(0, 0.12, 0))
+					world.prim(_cyl(0.05, 0.05, 0.3), "chrome", h, Vector3(0.1, 0.3, 0))
+				"barrow":
+					world.prim(_box(Vector3(0.3, 0.1, 0.16)), "panel_a", h, Vector3(0, 0.15, 0))
+					world.prim(_cyl(0.06, 0.06, 0.04), "dark", h, Vector3(0.18, 0.06, 0)).rotation.x = PI / 2
+			var it: Dictionary = game.SHOP[list[i]]
+			var l: Label3D = world.label("%s\n%d €" % [it["name"], it["cost"]], 0.14, Color(1.25, 1.1, 0.6), h)
+			l.position = Vector3(0, 0.55, 0.05)
+			world.add_spot("buy_" + list[i], 0, h, Vector3(0, 0.2, 0), 0.5, 2.8)
+
+
+# ------------------------------------------------------------------ Lage
+func top_level_now() -> int:
+	return 7 if game.up.get("turbo", false) else 5
+
+
+func still() -> bool:
+	return omega < 0.06
+
+
+func radius() -> float:
+	return HANG_R + 5.0 * sin(tilt)
+
+
+func seat_pos(i: int) -> Vector3:
+	return swings[i].global_transform * Vector3(0, -5.1, 0)
+
+
+func seat_velocity(i: int) -> Vector3:
+	return swings[i].global_basis.x * omega * radius()
+
+
+## Stelle am Boden, von der aus man an einen stehenden Sitz kommt
+func seat_foot(i: int) -> Vector3:
+	var p := seat_pos(i)
+	var out := Vector3(p.x - hub.x, 0, p.z - hub.z).normalized()
+	return Vector3(p.x, 0.05, p.z) + out * 0.75
+
+
+## Aktuelles Tempo als Stufe, auch zwischen zwei Stufen
+func pace() -> float:
+	for i in SPEEDS.size() - 1:
+		if omega < SPEEDS[i + 1]:
+			return i + (omega - SPEEDS[i]) / (SPEEDS[i + 1] - SPEEDS[i])
+	return SPEEDS.size() - 1.0
+
+
+# ------------------------------------------------------------------ Technik, nur Server
+func reset() -> void:
+	level = 0
+	omega = 0.0
+	tilt = 0.0
+	heat = 0.0
+	jam = false
+	bars = false
+	lever_tape = false
+	stop_t = 0.0
+	alone = 0.0
+	_spun = false
+	seat.fill(OK)
+	tape_t.fill(0.0)
+	tear.fill(0.0)
+
+
+func tick(delta: float) -> void:
+	# Totmann-Hebel: ohne jemanden am Pult rutscht er langsam zurueck
+	if level > 0 and not jam and not lever_tape and stop_t <= 0.0:
+		alone = 0.0 if game.someone_near(PANEL, 3.0) else alone + delta
+		if alone > 5.0:
+			alone = 0.0
+			level -= 1
+			game.effect("clack", PANEL + Vector3.UP)
+			game.push()
+	stop_t = maxf(0.0, stop_t - delta)
+	# Motorwaerme
+	var turbo: bool = game.up.get("turbo", false)
+	heat += (0.52 * pow(omega, 3.0) * (0.5 if turbo else 1.0) - heat) * 0.022 * delta * (2.2 if still() else 1.0)
+	heat = clampf(heat, 0.0, 1.3)
+	if heat >= 1.0 and level > 0 and not jam and not still():
+		jam = true
+		lever_tape = false
+		game.shout("DER REGLER KLEMMT! Wasser auf den Motor oder Notaus!")
+		game.push()
+	# Verschleiss
+	var day: float = 1.0 + 0.15 * (game.day - 1)
+	for i in SEATS:
+		match seat[i]:
+			TAPED:
+				tape_t[i] -= delta
+				if tape_t[i] <= 0.0:
+					seat[i] = LOOSE
+					tear[i] = 0.3
+					game.effect("clack", seat_pos(i))
+					game.push()
+			OK:
+				if not game.quiet and randf() < 0.0045 * omega * omega * day * delta:
+					seat[i] = LOOSE
+					tear[i] = 0.0
+					game.effect("clack", seat_pos(i))
+					game.push()
+			LOOSE:
+				tear[i] += maxf(0.0, omega - 0.7) * 0.06 * delta
+				if tear[i] >= 1.0:
+					tear[i] = 0.0
+					seat[i] = TORN
+					game.seat_torn(i)
+	# Fahrgaeste
+	var risk := maxf(0.0, omega - 1.5) * 0.02 if bars else maxf(0.0, omega - 0.6) * 0.25
+	for i in SEATS:
+		var a = game.guest_on(i)
+		if a == null:
+			continue
+		if omega > 0.3:
+			a.ridden += delta
+			if not a.paid and a.ridden < game.RIDE_TIME:
+				a.pot += game.FARE * pace() * (0.33 if a.ko else 1.0) * delta
+			if not a.ko:
+				a.nausea += omega * 0.02 * delta
+				if a.nausea > 1.0 and not game.quiet:
+					a.nausea = 0.0
+					game.puke(i)
+		if randf() < risk * delta and not game.quiet:
+			game.throw_seat(i, seat_velocity(i) + Vector3.UP * 2.0)
+	if omega > 0.4:
+		_spun = true
+	elif _spun and still():
+		_spun = false
+		game.ride_over()
+	# Einsteigen: der Naechste aus der Schlange, solange nichts dreht
+	_load_t -= delta
+	if still() and level == 0 and not bars and _load_t <= 0.0:
+		_load_t = 2.5
+		game.board_next()
+
+
+func _physics_process(delta: float) -> void:
+	if game == null:
+		return
+	var goal := SPEEDS[level]
+	if jam:
+		goal = SPEEDS[top_level_now()] + 0.35
+	if stop_t > 0.0:
+		goal = 0.0
+	var rate := 0.17 if goal > omega else (3.2 if stop_t > 0.0 else 0.26)
+	omega = move_toward(omega, goal, rate * delta)
+	ang = fposmod(ang + omega * delta, TAU)
+	tilt = lerpf(tilt, atan(omega * omega * (HANG_R + 5.2 * sin(tilt)) / 9.81), minf(1.0, delta * 1.6))
+	_pose()
+
+
+## Zustand vom Server
+func correct(a: PackedFloat32Array) -> void:
+	omega = a[1]
+	var d := wrapf(a[2] - ang, -PI, PI)
+	ang = a[2] if absf(d) > 0.4 else ang + d * 0.2
+	heat = a[3]
+	stop_t = a[4]
+
+
+func _pose() -> void:
+	_crown.rotation.y = ang
+	for i in SEATS:
+		var a := ang + i * TAU / SEATS
+		var out := Vector3(cos(a), 0, -sin(a))
+		var tang := Vector3(-sin(a), 0, -cos(a))
+		var bad := seat[i] == LOOSE
+		var wob := sin(_tm * 13.0 + i) * 0.17 * clampf(omega, 0.15, 1.0) if bad else sin(_tm * 1.1 + i) * 0.012
+		var b := Basis(tang, Vector3.UP, out) * Basis(Vector3.RIGHT, -tilt + wob * 0.6) * Basis(Vector3.BACK, wob + (0.10 if bad else 0.0))
+		swings[i].transform = Transform3D(b, hub + out * HANG_R + Vector3(0, -0.05, 0))
+
+
+# ------------------------------------------------------------------ Darstellung
+func _process(delta: float) -> void:
+	if game == null:
+		return
+	_tm += delta
+	var blink := fmod(_tm, 0.5) < 0.25
+	for i in SEATS:
+		swings[i].visible = seat[i] != TORN
+		_tapes[i].visible = seat[i] == TAPED
+		_warn[i].visible = seat[i] == LOOSE and blink
+		_bars[i].visible = bars
+	_wheel.rotation.z = _tm * 0.05
+	for i in 8:
+		var a := _wheel.rotation.z + i * TAU / 8.0
+		_gonds[i].position = _wheel.position + Vector3(cos(a), sin(a), 0) * 9.0
+		_gonds[i].rotation.z = sin(_tm * 0.8 + i) * 0.04
+	_lever.rotation.x = lerpf(_lever.rotation.x, lerpf(0.75, -0.75, level / float(top_level_now())) + (sin(_tm * 50.0) * 0.08 if jam else 0.0), minf(1.0, delta * 12.0))
+	_switch.rotation.x = lerpf(_switch.rotation.x, -0.5 if bars else 0.5, minf(1.0, delta * 12.0))
+	var bar := "█".repeat(clampi(int(heat * 10.0), 0, 10)).rpad(10, "·")
+	_screen.text = "STUFE %s  %s\nMOTOR %s\nFAHRGELD %d €" % ["!!" if jam else str(level), "BÜGEL ZU" if bars else "BÜGEL AUF", bar, int(game.pot_show)]
+	_screen.modulate = Color(2.0, 0.15, 0.08) if (jam or heat > 0.8) and blink else Color(1.4, 0.75, 0.12)
+	for i in DIXI.size():
+		_dixi_lbl[i].text = ["FREI", "BESETZT", "SEHR BESETZT"][mini(game.dixi[i], 2)]
+	_hot.emission_energy_multiplier = pow(maxf(0.0, heat - 0.35), 1.6) * 2.2
+	_smoke.emitting = heat > 0.6
+	_smoke.speed_scale = 0.6 + heat
+	var v := clampf(omega / 0.8, 0.0, 1.0)
+	_organ.volume_db = linear_to_db(maxf(v, 0.0001)) - 3.0
+	_organ.pitch_scale = 0.5 + 0.5 * minf(omega, 3.0)
+	_motor.volume_db = linear_to_db(maxf(minf(1.0, omega), 0.0001)) - 4.0
+	_motor.pitch_scale = 0.6 + omega * 0.5
+	_alarm.volume_db = -2.0 if jam else -80.0
+	for i in _glow.size():
+		var col := Color.from_hsv(fmod(_tm * 0.07 + i * 0.4, 1.0), 0.75, 1.0)
+		_glow[i][0].set_shader_parameter("color", col)
+		_glow[i][1].light_color = col
