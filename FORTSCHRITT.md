@@ -10,7 +10,7 @@ Lokale Commits und verifizierte Bundles; keine Veröffentlichung.
   Import, Figurentest, Spiel-Selbsttest, LAN-Koop und vier sichtgeprüfte Spielaufnahmen grün.
 - [x] 2. Licht, Himmel, Boden, Grafikstufen, Karussell (Forward+ Standard).
 - [x] 3. Arbeitsplatz, Gegenstände, Ego-Hände.
-- [ ] 4. Acht Gast-Typen, vier Aushilfen, Gesichter, Ragdolls aller Typen (Tests grün, Bildkontrolle läuft).
+- [x] 4. Acht Gast-Typen, vier Aushilfen, Gesichter, Ragdolls aller Typen (Tests grün, Bilder angesehen).
 - [ ] 5. Alle Buden, Riesenrad, Achterbahn, Geisterbahn, Umgebung.
 - [ ] 6. Effekte, HUD, Menüs.
 - [ ] 7. Aufräumen, neue README-Bilder, Abschlussprüfungen und Windows-Export.
@@ -38,10 +38,10 @@ Lokale Commits und verifizierte Bundles; keine Veröffentlichung.
 - [x] Kleinste/breiteste Variante im Figurentest gezogen und Ragdoll zurückgesetzt; der Spiel-Selbsttest umfasst Oma, Kraftsportler und weitere Typen in den Interaktionen.
 
 ### Platz, Umgebung
-- [ ] Kasse, Bratwurst, Losbude, Glühwein, Zuckerwatte, Mandeln, Crêpes, Schießbude.
-- [ ] Geisterbahn, Riesenrad/Gondeln, Achterbahn Wilde Hilde mit Schienen, Stützen, Station, Wagen.
-- [ ] Wohnwagen, Betreiberauto, TÜV, Tor, Schilder, Zäune, Bänke und Kleinteile.
-- [ ] Boden/Pfützen, Himmel, Mond, Wald, Lichterketten, Wimpel, Straßenlampen.
+- [x] Kasse, Bratwurst, Losbude, Glühwein, Zuckerwatte, Mandeln, Crêpes, Schießbude.
+- [x] Geisterbahn, Riesenrad/Gondeln, Achterbahn Wilde Hilde mit Schienen, Stützen, Station, Wagen.
+- [x] Wohnwagen, Betreiberauto, TÜV, Tor, Schilder, Zäune, Bänke und Kleinteile.
+- [x] Boden/Pfützen, Himmel, Mond, Wald, Lichterketten, Wimpel, Straßenlampen.
 - [x] Gemeinsames Licht statt überlagerter statischer und dynamischer Beleuchtung.
 - [x] Niedrig/Mittel/Hoch/Ultra, sofort umschaltbar und gespeichert; Spiegelmasken für Hand/eigene Figur.
 - [ ] Draw Calls, Dreiecke und Lichtanzahl im vollen Spiel dokumentieren; reale FPS nur am Nutzer-PC.
@@ -74,3 +74,5 @@ Lokale Commits und verifizierte Bundles; keine Veröffentlichung.
 - Visuelle Kontrolle Etappe 3: fünf echte Mobile-Spielbilder erstellt und angesehen. Dixi-Schilder nach außen gesetzt, Schlüssel verkleinert und tatsächliches Prop-Modell lokal im Hand-Layer dargestellt, statt eine zusätzliche Physikinstanz anzulegen. Werkstatttest erneut 12 OK; bei losgelassenen Dingen wird der vorherige Weltlayer wiederhergestellt.
 - Etappe 4: acht Gäste-Rigs und Aushilfen-Rig aus gemeinsamem Blender-Baukasten, jeweils 10 Körperknochen und 3 skalierbare Gesichtsknochen. Gästematerialien höchstens fünf Flächen; Warnweste/Helm der Aushilfe separat eingefärbt. Spielerfarben aus der sortierten bestehenden Peer-Liste, Gast-Typ und Variante aus Index. Kein Paketformat und kein `VERSION`-Wechsel. Der bestehende Kotze-Effekt steuert lokal den Gesichtsausdruck des nächstliegenden Sitzgasts.
 - Etappe 4 Tests: Import erfolgreich, Figurentest 141 OK (alle 8×10 Posen, 8×5 Gesichter, typbezogene Ragdolls und je zehn Körper; Grenzmaße gezogen), Werkstatttest 12 OK, Spiel-Selbsttest 46 OK, LAN-Koop Host 11 OK / Client 10 OK. Echte Spielszenen der Figuren werden gerendert. Vier Spieler gleichzeitig im Internet, Mikrofon und reale GPU-FPS nicht belegt.
+
+- Etappe 5: neuer Park aus dem maßgeblichen Kollisionsdatensatz, 208 instanzierte Fichten, individuelle Verkaufsfenster und Produkte, neue Rad-/Gondel-/Wagen-/Tor-/Bolzenmodelle. Kollisionskörper und Schienenpfad unverändert. Sieben Parktests grün; fünf echte Mobile-Spielbilder erstellt und angesehen. Budenbeleuchtung ergänzt. Der bisherige Dixi-Selbsttest scheiterte zweimal auf dem direkten Schleifweg; der Test erhält einen kollisionsgeprüften Weg, die eigentlichen Dixi-Prüfungen bleiben unverändert. Der Nutzer prüft ab jetzt die Optik auf seinem PC; keine zusätzlichen aufwendigen Renderläufe.

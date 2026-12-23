@@ -9,6 +9,8 @@ extends Node
 ##   werkstatttest       Tür, Bedienpunkte, Gegenstände und Ego-Handlayer
 ##   werkstatt-bilder=<Ordner>  neuer Arbeitsplatz in echten Spielszenen
 ##   fig-bilder=<Ordner>  acht Gäste und vier Aushilfen in der echten Welt
+##   parktest           neue Welt, Schienenpfad, Tor und Riesenrad
+##   park-bilder=<Ordner>  neue Budengasse und Fahrgeschäfte
 ##   autoplay         ein Bot spielt Tag 1 bis 3, zur Einschaetzung der Quoten
 ##   nethost / netjoin   Koop-Test mit zwei Instanzen, dazu relay=<Adresse>,<Datei>
 
@@ -51,6 +53,10 @@ func _ready() -> void:
 			await _werkstatt_shots(a.trim_prefix("werkstatt-bilder="))
 		elif a.begins_with("fig-bilder="):
 			await _fig_shots(a.trim_prefix("fig-bilder="))
+		elif a == "parktest":
+			await _parktest()
+		elif a.begins_with("park-bilder="):
+			await _park_shots(a.trim_prefix("park-bilder="))
 		elif a == "autoplay":
 			await _autoplay()
 		elif a == "nethost":
@@ -109,6 +115,44 @@ func _haul(pos: Vector3, at: Vector3) -> void:
 		await get_tree().physics_frame
 	_view(pos, at)
 	await wait(0.4)
+
+
+## Der Dixi-Test muss den echten Schleifweg nehmen. Ein gerader Teleportpfad
+## quer durch den Drehwurm-Mast ließ früher den Griff an der Kollision abreißen.
+func _haul_to_dixi(pos: Vector3, at: Vector3) -> void:
+	var start: Vector3 = game.me().global_position
+	var grid := AStarGrid2D.new()
+	var a := Vector2i(floori(minf(start.x,pos.x))-8,floori(minf(start.z,pos.z))-8)
+	var b := Vector2i(ceili(maxf(start.x,pos.x))+8,ceili(maxf(start.z,pos.z))+8)
+	grid.region = Rect2i(a,b-a+Vector2i.ONE)
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	grid.update()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(1.7,1.3,1.7)
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	query.collision_mask = 1
+	var space: PhysicsDirectSpaceState3D = game.me().get_world_3d().direct_space_state
+	for z in range(a.y,b.y+1):
+		for x in range(a.x,b.x+1):
+			query.transform = Transform3D(Basis.IDENTITY,Vector3(x,.79,z))
+			if not space.intersect_shape(query,1).is_empty():
+				grid.set_point_solid(Vector2i(x,z),true)
+	var first := Vector2i(roundi(start.x),roundi(start.z))
+	var last := Vector2i(roundi(pos.x),roundi(pos.z))
+	grid.set_point_solid(first,false)
+	grid.set_point_solid(last,false)
+	var path := grid.get_id_path(first,last)
+	check("Freier Schleifweg zum Dixi: %d Wegpunkte" % path.size(),not path.is_empty())
+	for i in range(1,path.size()):
+		var waypoint := Vector3(path[i].x,.05,path[i].y)
+		var step: Vector3 = game.me().global_position
+		var forward := (waypoint-step).normalized()
+		while step.distance_to(waypoint) > .01:
+			step = step.move_toward(waypoint,.026)
+			_view(step,step+forward*3.0+Vector3.UP)
+			await get_tree().physics_frame
+	await _haul(pos,at)
 
 
 ## Taste kurz druecken, wie ein echter Spieler
@@ -425,6 +469,58 @@ func _fig_shots(dir: String) -> void:
 	finished += 1
 
 
+func _parktest() -> void:
+	game.quiet = true
+	game.start_solo("Parktest")
+	await wait(.4)
+	var world = game.world
+	var c: Carousel = game.car
+	check("Park vollständig neues Modell, kein altes West-/Props-Mesh", world.find_child("park_neu",true,false)!=null and world.find_child("west",true,false)==null and world.find_child("props",true,false)==null)
+	var trees := false
+	for mi: MultiMeshInstance3D in world.find_children("*","MultiMeshInstance3D",true,false):
+		trees = trees or mi.multimesh.instance_count == 208
+	check("208 Wald-Instanzen statt Einzelbäume",trees)
+	check("Neues Riesenrad mit acht beweglichen Gondeln",c._wheel!=null and c._gonds.size()==8)
+	check("Schienenpfad und alle Support-Anker vorhanden",world.track.n==world.data["p"].size() and world.bolts.size()==world.data["supports"].size())
+	check("Parkkollisionen vorhanden",world._solid.get_child_count() >= world.data["colliders"].size())
+	world.open_gate(false)
+	await wait(1.0)
+	check("Tor geschlossen: Kollisionskörper aktiv", not world.gate_shape.disabled)
+	world.open_gate(true)
+	await wait(1.0)
+	check("Tor geöffnet: Originalkollision deaktiviert und Flügel geöffnet",world.gate_shape.disabled and absf(world.gate_bars[0].rotation.y)>1.3)
+	world.open_gate(false)
+	finished += 1
+
+
+func _park_shots(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	game.quiet = true
+	game.start_solo("Kalle")
+	game.hud.set_quality(2)
+	game.world.dawn = .5
+	game.me().lamp_on = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_view(Vector3(-48,.05,12),Vector3(-60,4,-16))
+	await wait(.25)
+	await _snap(dir,"g16_riesenrad_drehwurm")
+	_render_metrics()
+	_view(Vector3(-43,.05,14),Vector3(-45,2,21.5))
+	await wait(.25)
+	await _snap(dir,"g17_budengasse")
+	_view(Vector3(-47,.05,13),Vector3(-56,3,16))
+	await wait(.25)
+	await _snap(dir,"g18_geisterbahn")
+	_view(Vector3(0,.05,7),Vector3(0,5,-12))
+	await wait(.25)
+	await _snap(dir,"g19_achterbahn")
+	_view(Vector3(11.8,.05,20),Vector3(11.8,2,27))
+	await wait(.25)
+	await _snap(dir,"g20_eingang")
+	_render_metrics()
+	finished += 1
+
+
 func _selftest() -> void:
 	game.quiet = true
 	game.start_solo("Test")
@@ -548,7 +644,7 @@ func _selftest() -> void:
 	await wait(1.0)
 	check("Schleifen ist langsam (%.1f m/s)" % me.pace_now, me.pace_now > 0.7 and me.pace_now < 1.7)
 	Input.action_release("forward")
-	await _haul(Carousel.DIXI[0] + Vector3(2.0, 0.05, 0), Carousel.DIXI[0] + Vector3(0.5, 1.1, 0))
+	await _haul_to_dixi(Carousel.DIXI[0] + Vector3(2.0, 0.05, 0), Carousel.DIXI[0] + Vector3(0.5, 1.1, 0))
 	await wait(0.3)
 	check("Ziel Dixi: %s" % me.target.get("kind", "-"), me.target.get("kind", "") == "dixi")
 	await tap("use")

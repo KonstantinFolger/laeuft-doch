@@ -27,6 +27,9 @@ const FASS_STIL := preload("res://assets/models/kirmes/wasserfass.glb")
 const DIXI_STIL := preload("res://assets/models/kirmes/dixi.glb")
 const DIXI_TUER := preload("res://assets/models/kirmes/dixituer.glb")
 const BUDE_STIL := preload("res://assets/models/kirmes/werkzeug.glb")
+const RAD_STIL := preload("res://assets/models/kirmes/rad_neu.glb")
+const GONDEL_STIL := preload("res://assets/models/kirmes/gondel_neu.glb")
+const RAD_SCHILD := preload("res://assets/models/kirmes/rad_schild.glb")
 
 var game: Node
 var world: Node
@@ -111,7 +114,7 @@ func _glowing(col: Color, e := 1.0) -> StandardMaterial3D:
 
 
 # ------------------------------------------------------------------ Aufbau
-func _fahrt_lampen(root: Node3D, bewegt: bool) -> void:
+func _fahrt_lampen(root: Node3D, bewegt: bool, vertikal := false) -> void:
 	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 		for i in mi.mesh.get_surface_count():
 			var alt := mi.mesh.surface_get_material(i) as StandardMaterial3D
@@ -122,6 +125,7 @@ func _fahrt_lampen(root: Node3D, bewegt: bool) -> void:
 			m.set_shader_parameter("farbe", alt.albedo_color)
 			m.set_shader_parameter("strahlkraft", alt.emission_energy_multiplier)
 			m.set_shader_parameter("lauf", bewegt and alt.resource_name != "Licht_Schrift")
+			m.set_shader_parameter("vertikal",vertikal)
 			mi.set_surface_override_material(i,m)
 			if bewegt:
 				_fahrlichter.append(m)
@@ -189,16 +193,16 @@ func _build_ride() -> void:
 
 
 func _build_wheel() -> void:
-	_wheel = world.load_model("wheel", true)
+	_wheel = world.style_model(RAD_STIL)
 	add_child(_wheel)
 	_wheel.position = world.v3(world.data["wheel"])
-	world.chase(_wheel, false)
+	_fahrt_lampen(_wheel,true,true)
 	for d in [[_wheel.position, 24.0, 0.16, 26.0], [hub + Vector3(0, 0.4, 0), 15.0, 0.10, 14.0]]:
 		var h: MeshInstance3D = world._halo(d[0], d[1], Color.WHITE, d[2])
 		var l: OmniLight3D = world._dyn_omni(d[0] + Vector3(0, 0, 3.0), Color.WHITE, 2.2, d[3])
 		_glow.append([h.material_override, l])
 	for i in 8:
-		var g: Node3D = world.load_model("gondola", true)
+		var g: Node3D = world.style_model(GONDEL_STIL)
 		add_child(g)
 		_gonds.append(g)
 	var s := _sign(Vector3(-66.6, 0, -13.6), 0.0, "RIESENRAD\nDEMNÄCHST", 0.2)
@@ -206,14 +210,12 @@ func _build_wheel() -> void:
 
 
 func _sign(pos: Vector3, yaw: float, text: String, size: float) -> Node3D:
-	var h := Node3D.new()
+	var h: Node3D = world.style_model(RAD_SCHILD,false)
 	add_child(h)
 	h.position = pos
 	h.rotation.y = yaw
-	world.prim(_box(Vector3(0.07, 1.3, 0.07)), "frame", h, Vector3(0, 0.65, -0.05))
-	world.prim(_box(Vector3(1.3, 0.62, 0.04)), "panel_b", h, Vector3(0, 1.5, 0))
-	var l: Label3D = world.label(text, size, Color(0.05, 0.05, 0.05), h)
-	l.position = Vector3(0, 1.5, 0.03)
+	var l: Label3D = world.label(text,size,Color("ffdfaa"),h)
+	l.position = Vector3(0,1.5,.165)
 	return h
 
 

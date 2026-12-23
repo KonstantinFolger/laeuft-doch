@@ -48,3 +48,10 @@ Modellierquellen des freigegebenen Stiltests. Die zusätzlichen Gäste und
 Aushilfen sind aus `tools/figuren/varianten.py` und `rig_baukasten.py`
 regenerierbar. Anatomische Profile werden beim Export mit erzeugt.
 Vertexfarben, Gesichtsgewichte und die Zeichenformen sind selbst erstellt.
+
+## Platz und Fahrgeschäfte (Grafik-Etappe 5)
+
+Selbst modelliert mit `tools/kirmes/park.py` aus den vorhandenen Spielmaßen
+in `assets/park.json`: Verkaufsbuden und Waren, Geisterbahn, Wilde Hilde,
+Riesenrad, Gondeln, Betreiberfahrzeuge, Zäune, Kleinteile und Fichten.
+Alle Modelle und Materialien sind Eigenproduktion.

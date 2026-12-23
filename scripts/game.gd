@@ -85,7 +85,7 @@ func _ready() -> void:
 	add_child(sfx)
 	world = World.new()
 	add_child(world)
-	var wagon := world.load_model("car", true)
+	var wagon: Node3D = world.style_model(preload("res://assets/models/kirmes/wagen_neu.glb"))
 	add_child(wagon)
 	wagon.global_transform = world.track.frame(0.0)
 	menu_cam = Camera3D.new()

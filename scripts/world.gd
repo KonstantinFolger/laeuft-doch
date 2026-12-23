@@ -4,6 +4,10 @@ extends Node3D
 const Track := preload("res://scripts/track.gd")
 const LAYER_STATIC := 1
 const LAYER_DYNAMIC := 2
+const PARK_NEU := preload("res://assets/models/kirmes/park_neu.glb")
+const FICHTE := preload("res://assets/models/kirmes/fichte.glb")
+const BOLT_NEU := preload("res://assets/models/kirmes/bolt_neu.glb")
+const TORFLUEGEL := preload("res://assets/models/kirmes/torfluegel.glb")
 
 const BAKED := {
 	"steel": {"tint": Color(0.52, 0.13, 0.09), "rust": 0.44, "rough": 0.5},
@@ -257,63 +261,86 @@ func style_model(vorlage: PackedScene, dynamic := true) -> Node3D:
 	var root := vorlage.instantiate() as Node3D
 	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 		mi.layers = LAYER_DYNAMIC if dynamic else LAYER_STATIC
+		for i in mi.mesh.get_surface_count():
+			var original := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if original and original.resource_name.begins_with("Licht_"):
+				var key := "kirmeslicht_" + original.resource_name
+				if not _mats.has(key):
+					var m := ShaderMaterial.new()
+					m.shader = preload("res://shaders/kirmes/fahrlicht.gdshader")
+					m.set_shader_parameter("farbe",original.albedo_color)
+					m.set_shader_parameter("strahlkraft",original.emission_energy_multiplier)
+					m.set_shader_parameter("lauf",false)
+					_mats[key] = m
+				mi.set_surface_override_material(i,_mats[key])
 	return root
 
 
-# Der alte Mast steckt im zusammengefassten Park-Mesh. Nur seine Dreiecke
-# entfernen, keine Kollisionsdaten ändern und keine anderen Gebäude berühren.
-func _remove_legacy_ride(park: Node3D) -> void:
-	var mitte := v3(data["carousel"])
-	for part_name in ["west", "props"]:
-		var part := park.find_child(part_name, true, false) as MeshInstance3D
-		if not part:
-			continue
-		var neu := ArrayMesh.new()
-		for i in part.mesh.get_surface_count():
-			var a := part.mesh.surface_get_arrays(i)
-			var vertices: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-			var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
-			if ix.is_empty():
-				continue
-			var keep := PackedInt32Array()
-			for j in range(0, ix.size(), 3):
-				var inside := true
-				for k in 3:
-					var v := vertices[ix[j+k]]
-					var old_ride := Vector2(v.x-mitte.x, v.z-mitte.z).length() < 2.62 and v.y < 6.72
-					var old_panel := AABB(Vector3(-52.43,-.06,-1.16),Vector3(.86,1.12,.52)).has_point(v)
-					var old_shop := AABB(Vector3(-44.1,-.1,19.5),Vector3(6.2,3.8,4.0)).has_point(v)
-					inside = inside and (old_ride or old_panel or old_shop)
-				if not inside:
-					keep.append(ix[j]); keep.append(ix[j+1]); keep.append(ix[j+2])
-			if keep.is_empty():
-				continue
-			a[Mesh.ARRAY_INDEX] = keep
-			neu.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
-			neu.surface_set_material(neu.get_surface_count()-1, part.mesh.surface_get_material(i))
-		part.mesh = neu
-		for i in neu.get_surface_count():
-			part.set_surface_override_material(i,baked_mat(neu.surface_get_material(i).resource_name))
-
-
 func _static_models() -> void:
-	var park := load_model("park", false)
-	_remove_legacy_ride(park)
-	add_child(park)
-	var far := load_model("far", false)
-	add_child(far)
-	for mi: MeshInstance3D in far.find_children("*", "MeshInstance3D", true, false):
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var g := load_model("ground", false)
-	add_child(g)
+	# Sämtliche statischen sichtbaren Parkteile stammen jetzt direkt aus den
+	# Spielmaßen von park.json. Kein altes zusammengefasstes Parkmesh darunter.
+	add_child(style_model(PARK_NEU,false))
+	var r: Array = data["ground"]
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(r[1]-r[0],r[3]-r[2])
+	var floor := MeshInstance3D.new()
+	floor.mesh = plane
+	floor.position = Vector3((r[0]+r[1])*.5,0,(r[2]+r[3])*.5)
+	floor.layers = 16
+	floor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ground_mat = ShaderMaterial.new()
 	ground_mat.shader = preload("res://shaders/kirmes/asphalt.gdshader")
 	var mitte := v3(data["carousel"])
-	ground_mat.set_shader_parameter("mitte", Vector2(mitte.x, mitte.z))
-	for mi: MeshInstance3D in g.find_children("*", "MeshInstance3D", true, false):
-		mi.set_surface_override_material(0, ground_mat)
-		mi.layers = 16  # fehlt im Spiegelbild
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ground_mat.set_shader_parameter("mitte",Vector2(mitte.x,mitte.z))
+	floor.material_override = ground_mat
+	add_child(floor)
+	var far_plane := PlaneMesh.new()
+	far_plane.size = Vector2(640,640)
+	var fern := MeshInstance3D.new()
+	fern.mesh = far_plane
+	fern.position = Vector3(-23,-.035,0)
+	fern.layers = 16
+	var dunkel := StandardMaterial3D.new()
+	dunkel.albedo_color = Color("17282b")
+	dunkel.roughness = 1.0
+	fern.material_override = dunkel
+	fern.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(fern)
+	_build_forest(r)
+
+
+func _build_forest(r: Array) -> void:
+	var sample := FICHTE.instantiate()
+	var src := sample.find_children("*","MeshInstance3D",true,false)[0] as MeshInstance3D
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = src.mesh
+	for i in multi.mesh.get_surface_count():
+		var mat := multi.mesh.surface_get_material(i) as StandardMaterial3D
+		if mat: mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	multi.instance_count = 208
+	sample.free()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 102
+	for i in multi.instance_count:
+		var side := i % 4
+		var layer := floorf(i / 76.0)
+		var d := rng.randf_range(3.0,12.0) + layer*14.0
+		var x := rng.randf_range(r[0]-10.0,r[1]+10.0)
+		var z := rng.randf_range(r[2]-10.0,r[3]+10.0)
+		if side == 0: x = r[0]-d
+		elif side == 1: x = r[1]+d
+		elif side == 2: z = r[2]-d
+		else: z = r[3]+d
+		var h := rng.randf_range(4.0,9.5) + layer
+		var width := h*rng.randf_range(.27,.40)
+		var b := Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(width,h,width))
+		multi.set_instance_transform(i,Transform3D(b,Vector3(x,-.025,z)))
+	var wald := MultiMeshInstance3D.new()
+	wald.multimesh = multi
+	wald.layers = LAYER_STATIC
+	wald.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(wald)
 
 
 # ------------------------------------------------------------------ Lampen
@@ -380,6 +407,13 @@ func _lights() -> void:
 		var p := v3(t)
 		_halo(p, 2.2, Color("ff4268"), .12)
 		_dyn_omni(p, Color("ff4268"), 1.0, 5.0)
+	# Kleine warme Lampen in den Verkaufsfenstern, mit dem Rest des Netzes geschaltet.
+	for sign in data["signs"]:
+		if not sign.has("counter") or sign["name"] == "WERKZEUG":
+			continue
+		var forward := Basis(Vector3.UP, sign["yaw"]) * Vector3.FORWARD * -1.0
+		var pos := v3(sign["counter"]) + forward * .35 + Vector3(0,1.05,0)
+		_dyn_omni(pos, Color("ffe2aa"), 2.8, 4.7)
 	for t in data["haunt_lights"]:
 		var c := Color(t["col"][0], t["col"][1], t["col"][2])
 		_dyn_omni(v3(t["pos"]), c, 1.5, 6.0)
@@ -480,13 +514,18 @@ func _signs() -> void:
 	for s in data["signs"]:
 		if s["name"] == "WERKZEUG":
 			continue # Schild ist jetzt Teil des neuen Budenmodells.
-		var l := label(s["name"], s.get("s", 0.56), Color(0.05, 0.05, 0.06) if s.get("paint", false) else Color(1.7, 0.42, 0.30))
+		var l := label("TÜV" if s["name"] == "TÜFF" else s["name"], s.get("s", 0.56), Color("f5e1b5") if s.get("paint", false) else Color(1.42,1.15,.72))
 		l.position = v3(s["pos"]) + Basis(Vector3.UP, s["yaw"]) * Vector3(0, 0, 0.06)
 		if not s.get("paint", false):
 			_neon_labels.append([l, l.modulate])
 		l.rotation.y = s["yaw"]
+	var gate_mid := (v3(data["gate"][0]) + v3(data["gate"][1])) * .5
+	var entry := label("KIRMES · EINTRITT FREI", .43, Color(1.34,1.10,.65))
+	entry.position = gate_mid + Vector3(0,3.04,-.22)
+	entry.rotation.y = PI
+	_neon_labels.append([entry,entry.modulate])
 	var h := label("WILDE HILDE", 1.45, Color(1.6, 1.15, 0.55))
-	h.position = v3(data["roof_sign"]) + Vector3(0, 0, 0.03)
+	h.position = v3(data["roof_sign"]) + Vector3(0, 0, .21)
 	_neon_labels.append([h, h.modulate])
 	var plate := BoxMesh.new()
 	plate.size = Vector3(0.5, 0.42, 0.03)
@@ -537,7 +576,7 @@ func _bolts() -> void:
 	for s in data["supports"]:
 		var row: Array[Node3D] = []
 		for q in s["bolts"]:
-			var b := load_model("bolt", true)
+			var b := style_model(BOLT_NEU)
 			add_child(b)
 			b.position = v3(q)
 			b.rotation.y = randf() * TAU
@@ -651,25 +690,19 @@ func _gate() -> void:
 	for i in 2:
 		var hinge := Node3D.new()
 		add_child(hinge)
-		hinge.position = (a if i == 0 else b) + Vector3(0, 1.0, 0)
-		var w := a.distance_to(b) * 0.5
-		for k in 6:
-			var mi := MeshInstance3D.new()
-			var m := BoxMesh.new()
-			m.size = Vector3(w / 6.0, 0.14, 0.07)
-			mi.mesh = m
-			mi.material_override = dyn_mat("panel_a" if k % 2 == 0 else "panel_b")
-			mi.layers = LAYER_DYNAMIC
-			hinge.add_child(mi)
-			mi.position.x = (k + 0.5) * w / 6.0 * (1.0 if i == 0 else -1.0)
+		hinge.position = (a if i == 0 else b) + Vector3(0,1,0)
+		var fluegel := style_model(TORFLUEGEL)
+		hinge.add_child(fluegel)
+		if i == 1:
+			fluegel.scale.x = -1.0
 		gate_bars.append(hinge)
 
 
 func open_gate(open: bool) -> void:
-	gate_shape.set_deferred("disabled", open)
+	gate_shape.set_deferred("disabled",open)
 	for i in 2:
 		var tw := create_tween()
-		tw.tween_property(gate_bars[i], "rotation:z", (1.45 if i == 0 else -1.45) if open else 0.0, 0.9).set_trans(Tween.TRANS_BOUNCE)
+		tw.tween_property(gate_bars[i],"rotation:y",(1.48 if i == 0 else -1.48) if open else 0.0,.9).set_trans(Tween.TRANS_SINE)
 
 
 func _rain() -> void:
