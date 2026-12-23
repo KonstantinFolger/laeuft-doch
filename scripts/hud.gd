@@ -42,6 +42,21 @@ var _toast_t := 0.0
 var _mono: SystemFont
 var _bold: SystemFont
 var _blink := 0.0
+var sensitivity:=1.0
+var field_of_view:=82.
+var motion_strength:=1.0
+var tutorial_enabled:=true
+var tutorial_stage:=0
+var _settings:Control
+var _guide:Panel
+var _guide_text:Label
+var _guide_title:Label
+var _guide_t:=0.
+var _guide_start:=Vector3.ZERO
+var _had_riders:=false
+var _last_day:=0
+var _sliders:Dictionary={}
+var _settings_tutorial:Button
 
 
 func _ready() -> void:
@@ -71,6 +86,8 @@ func _ready() -> void:
 	_build_cam_ui()
 	_build_menu()
 	_build_pause()
+	_build_settings()
+	_load_options()
 	_bodycam = bool(_cfg.get_value("grafik", "bodycam", true))
 	set_quality(int(_cfg.get_value("grafik", "stufe", 2)))
 	show_menu("")
@@ -198,6 +215,19 @@ func _build_cam_ui() -> void:
 	_toast.offset_top = 164
 	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_guide=_plate(_cam_ui,Color(0.025,.095,.105,.94))
+	_guide.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_guide.offset_left=22
+	_guide.offset_right=322
+	_guide.offset_top=-242
+	_guide.offset_bottom=-112
+	_guide_title=_label(_guide,16,_bold,Color("f7c75d"))
+	_guide_title.position=Vector2(12,8)
+	_guide_text=_label(_guide,15,_mono,Color("e5ead7"))
+	_guide_text.position=Vector2(12,32)
+	_guide_text.size=Vector2(278,94)
+	_guide_text.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_guide.visible=false
 
 
 func _box(c: Color, margin := 0.0) -> StyleBoxFlat:
@@ -286,8 +316,14 @@ func _build_menu() -> void:
 	_srv.max_length = 120
 	_srv.text = _cfg.get_value("netz", "server", default_server())
 	_srv.add_theme_font_size_override("font_size", 14)
-	_q = _button("", v, func() -> void: set_quality((_q_idx + 1) % QUALITY.size()))
-	_cam_toggle = _button("Bodycam", v, func() -> void: set_bodycam(not _bodycam))
+	var vis:=HBoxContainer.new()
+	vis.add_theme_constant_override("separation",6)
+	v.add_child(vis)
+	_q = _button("", vis, func() -> void: set_quality((_q_idx + 1) % QUALITY.size()))
+	_q.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	_cam_toggle = _button("Bodycam", vis, func() -> void: set_bodycam(not _bodycam))
+	_cam_toggle.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	_button("Einstellungen",v,_open_settings)
 	_button("Feierabend", v, func() -> void: get_tree().quit())
 	_msg = _label(v, 17, _mono, Color(1.0, 0.6, 0.4))
 
@@ -322,14 +358,159 @@ func _build_pause() -> void:
 	_mic = _button("Mikrofon: V halten", v, func() -> void:
 		game.voice.mode = (game.voice.mode + 1) % 3
 		_mic.text = "Mikrofon: %s" % ["V halten", "immer an", "aus"][game.voice.mode])
-	_pause_q = _button("Grafikstufe umschalten", v, func() -> void: set_quality((_q_idx + 1) % QUALITY.size()))
-	_pause_cam = _button("Bodycam", v, func() -> void: set_bodycam(not _bodycam))
+	var vis:=HBoxContainer.new()
+	v.add_child(vis)
+	_pause_q = _button("Grafikstufe umschalten", vis, func() -> void: set_quality((_q_idx + 1) % QUALITY.size()))
+	_pause_q.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	_pause_cam = _button("Bodycam", vis, func() -> void: set_bodycam(not _bodycam))
+	_pause_cam.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	_button("Einstellungen",v,_open_settings)
 	_button("Vollbild an/aus", v, func() -> void:
 		var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN))
 	_button("Zum Hauptmenü", v, func() -> void:
 		_pause.visible = false
 		game.to_menu())
+
+
+func _build_settings()->void:
+	_settings=Control.new()
+	_settings.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_ui.add_child(_settings)
+	var dim:=ColorRect.new()
+	dim.color=Color(0,0,0,.78)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_settings.add_child(dim)
+	var p:=PanelContainer.new()
+	p.add_theme_stylebox_override("panel",_box(Color(.028,.095,.105,.99),18.))
+	p.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	p.offset_left=-290
+	p.offset_right=290
+	p.offset_top=-304
+	p.offset_bottom=304
+	_settings.add_child(p)
+	var v:=VBoxContainer.new()
+	v.add_theme_constant_override("separation",7)
+	p.add_child(v)
+	_label(v,34,_bold,Color("f3c76c")).text="BETRIEBSEINSTELLUNGEN"
+	_label(v,15,_mono,Color("b1cdc4")).text="FÜR DEINE AUSHILFE · SOFORT WIRKSAM"
+	_setting_slider(v,"Musik", "Musik",0.,100.,1.,65.)
+	_setting_slider(v,"Geräusche","Effekte",0.,100.,1.,85.)
+	_setting_slider(v,"Mitspieler","Stimmen",0.,100.,1.,100.)
+	_setting_slider(v,"Mausempfindlichkeit","sensitivity",.35,2.5,.05,1.)
+	_setting_slider(v,"Sichtfeld (vertikal)","fov",65.,105.,1.,82.)
+	_setting_slider(v,"Kamerabewegung","motion",0.,1.5,.05,1.)
+	_settings_tutorial=_button("Einweisung: an",v,func()->void:toggle_tutorial())
+	var controller:=_label(v,14,_mono,Color("b1cdc4"))
+	controller.text="Controller: Sticks laufen/schauen · X benutzen · Y zweiter Griff\nA springen · B schubsen · LB rennen · RB werfen · Start Pause"
+	_button("Standard wiederherstellen",v,func()->void:
+		for key in _sliders:
+			_sliders[key].value={"Musik":65.,"Effekte":85.,"Stimmen":100.,"sensitivity":1.,"fov":82.,"motion":1.}[key])
+	_button("Zurück",v,_close_settings,true)
+	_settings.hide()
+
+func _setting_slider(v:VBoxContainer,title:String,key:String,lo:float,hi:float,step:float,default:float)->void:
+	var row:=HBoxContainer.new()
+	v.add_child(row)
+	var name:=_label(row,17,_mono)
+	name.text=title
+	name.custom_minimum_size.x=204.
+	var slider:=HSlider.new()
+	slider.min_value=lo
+	slider.max_value=hi
+	slider.step=step
+	slider.value=default
+	slider.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	slider.custom_minimum_size.y=30.
+	row.add_child(slider)
+	var readout:=_label(row,16,_mono,Color("f7cb72"))
+	readout.custom_minimum_size.x=56
+	readout.text=_setting_value(key,default)
+	slider.value_changed.connect(func(value:float)->void:
+		readout.text=_setting_value(key,value)
+		_apply_option(key,value))
+	_sliders[key]=slider
+
+func _setting_value(key:String,value:float)->String:
+	if key in ["Musik","Effekte","Stimmen"]:return "%d%%"%roundi(value)
+	if key=="fov":return "%d°"%roundi(value)
+	return "%.2f"%value
+
+func _apply_option(key:String,value:float,save:=true)->void:
+	if key in ["Musik","Effekte","Stimmen"]:
+		var bus:=AudioServer.get_bus_index(key)
+		if bus>=0:
+			AudioServer.set_bus_mute(bus,value<=0.)
+			AudioServer.set_bus_volume_db(bus,linear_to_db(maxf(value/100.,.0001)))
+	elif key=="sensitivity":sensitivity=value
+	elif key=="motion":motion_strength=value
+	elif key=="fov":
+		field_of_view=value
+		if game.me() and game.me().cam:game.me().cam.fov=value
+	if save:
+		_cfg.set_value("spiel",key,value)
+		_cfg.save("user://einstellungen.cfg")
+
+func _load_options()->void:
+	for key in _sliders:
+		var slider:HSlider=_sliders[key]
+		var value:float=clampf(float(_cfg.get_value("spiel",key,slider.value)),slider.min_value,slider.max_value)
+		slider.value=value
+		_apply_option(key,value,false)
+	tutorial_enabled=bool(_cfg.get_value("spiel","einweisung",true))
+	_settings_tutorial.text="Einweisung: an" if tutorial_enabled else "Einweisung: aus"
+
+func _open_settings()->void:
+	_settings.show()
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+
+func _close_settings()->void:
+	_settings.hide()
+	if not _pause.visible and not _menu.visible and game.phase==game.Phase.WORK:
+		Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+
+func toggle_tutorial()->void:
+	tutorial_enabled=not tutorial_enabled
+	_cfg.set_value("spiel","einweisung",tutorial_enabled)
+	_cfg.save("user://einstellungen.cfg")
+	_settings_tutorial.text="Einweisung: an" if tutorial_enabled else "Einweisung: aus"
+	if tutorial_enabled:
+		tutorial_stage=0
+		_guide_t=0.
+		_had_riders=false
+		if game.me():_guide_start=game.me().global_position
+	else:_guide.hide()
+
+func _tutorial(delta:float,p:Node)->void:
+	if not tutorial_enabled or game.day!=1 or game.phase!=game.Phase.WORK or _pause.visible or _settings.visible or tutorial_stage>=7:
+		_guide.hide()
+		return
+	_guide_t+=delta
+	var count:=0
+	for k in game.seats:
+		if k<0:count+=1
+	if count>0:_had_riders=true
+	if tutorial_stage==0 and (p.global_position.distance_to(_guide_start)>2. or _guide_t>8.):tutorial_stage=1
+	if tutorial_stage==1 and (game.held(p.id)<0 or count>0):tutorial_stage=2
+	if tutorial_stage==2 and count>0:tutorial_stage=3
+	if tutorial_stage==3 and game.car.bars:tutorial_stage=4
+	if tutorial_stage==4 and game.car.level>=1:tutorial_stage=5
+	if tutorial_stage==5 and (game.earned>0 or (_had_riders and count==0)):tutorial_stage=6;_guide_t=0.
+	if tutorial_stage==6 and _guide_t>16.:tutorial_stage=7
+	# If the crew progressed before a late join, keep the guide relevant.
+	if tutorial_stage<5 and _had_riders and game.car.level>0:tutorial_stage=5
+	_guide.visible=tutorial_stage<7
+	var titles:=["ANFANGEN","GÄSTE HOLEN","EINSTEIGEN","SICHERN","FAHREN","KASSE MACHEN","PANNEN & QUOTE"]
+	var steps:=["WASD laufen · Maus schauen. Drehwurm und Gäste stehen direkt vor dir.",
+		"Zur Schlange neben dem Drehwurm. Gast ansehen und E zum Packen.",
+		"Zum leeren Sitz. Gast mit E hineinstopfen. Mehr Gäste bringen mehr Geld.",
+		"Am Pult den Bügelschalter ansehen und E drücken. Erst danach fahren.",
+		"Hebel ansehen: E schneller, R langsamer. Stufe 2–3 ist am Anfang gut.",
+		"Geld wächst während der Fahrt. Mit R anhalten, Bügel öffnen. Gäste bezahlen beim Aussteigen.",
+		"Motor heiß? Eimer am Fass füllen, draufkippen. Lockere Sitze mit E halten. F1 blendet diese Hilfe aus."]
+	if tutorial_stage<7:
+		_guide_title.text="%d/7 · %s  [F1]"%[tutorial_stage+1,titles[tutorial_stage]]
+		_guide_text.text=steps[tutorial_stage]
 
 
 func set_quality(i: int) -> void:
@@ -380,6 +561,7 @@ func menu_message(t: String) -> void:
 
 
 func show_menu(msg: String) -> void:
+	_settings.hide()
 	_menu.visible = true
 	_cam_ui.visible = false
 	_pause.visible = false
@@ -390,6 +572,7 @@ func show_menu(msg: String) -> void:
 
 
 func show_game() -> void:
+	_settings.hide()
 	_menu.visible = false
 	_cam_ui.visible = true
 	_clear_result()
@@ -397,15 +580,24 @@ func show_game() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if game.me():
 		game.me().controls = true
+		game.me().cam.fov=field_of_view
+		_guide_start=game.me().global_position
+	if game.day==1:
+		tutorial_stage=0
+		_guide_t=0.
+		_had_riders=false
 	_log.clear()
 	toast("TAG %d. Der Chef will %s sehen. Bügel zu, Hebel hoch!" % [game.day, euro(game.quota)])
 
 
 func paused() -> bool:
-	return _pause.visible
+	return _pause.visible or _settings.visible
 
 
 func toggle_pause() -> void:
+	if _settings.visible:
+		_close_settings()
+		return
 	if game._busy():
 		return
 	_pause.visible = not _pause.visible
@@ -422,6 +614,7 @@ func _clear_result() -> void:
 
 func show_result(head: String, lines: Array, total: int, good: bool, day: int) -> void:
 	_clear_result()
+	_settings.hide()
 	_pause.visible = false
 	if game.me():
 		game.me().controls = false
@@ -514,6 +707,7 @@ func _process(delta: float) -> void:
 		return
 	_blink += delta
 	var p = game.me()
+	_tutorial(delta,p)
 	_tl.text = "TAG %d   ·   %s" % [game.day, str(game.names[p.id]).to_upper().left(16)]
 	_tr.text = "TAG %d%s" % [game.day, "\nRAUM  " + game.room if game.room != "" else ""]
 	var t: float = game.time_left

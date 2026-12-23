@@ -97,7 +97,7 @@ func setup(g: Node, peer: int, me: bool, display_name: String) -> void:
 	if me:
 		_fig.set_layers(LAYER_MIRROR, false)
 		cam = Camera3D.new()
-		cam.fov = 82.0
+		cam.fov = g.hud.field_of_view
 		cam.near = 0.06
 		cam.far = 190.0
 		cam.cull_mask = 0xFFFFF & ~LAYER_MIRROR
@@ -187,8 +187,9 @@ func body_pos() -> Vector3:
 
 
 func look(rel: Vector2) -> void:
-	yaw -= rel.x * 0.0024
-	pitch = clampf(pitch - rel.y * 0.0024, -1.45, 1.45)
+	var sens:float=game.hud.sensitivity
+	yaw -= rel.x * 0.0024*sens
+	pitch = clampf(pitch - rel.y * 0.0024*sens, -1.45, 1.45)
 
 
 func hear(pkt: PackedByteArray) -> void:
@@ -261,6 +262,9 @@ func _physics_process(delta: float) -> void:
 		return
 	if game.phase != game.Phase.WORK:
 		return
+	if controls:
+		var joy:=Input.get_vector("look_left","look_right","look_up","look_down",.21)
+		if joy.length_squared()>.001:look(joy*920.*delta)
 	current_t=maxf(0,current_t-delta)
 	wet=maxf(0,wet-delta)
 	_leaving = maxf(0.0, _leaving - delta)
@@ -731,7 +735,7 @@ func _camera(delta: float) -> void:
 			follow = 14.0
 		_:
 			want = Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
-			var amp := clampf(pace_now / 5.0, 0.0, 1.0)
+			var amp := clampf(pace_now / 5.0, 0.0, 1.0)*float(game.hud.motion_strength)
 			pos = global_position + Vector3(0, EYE, 0)
 			pos += want * Vector3(sin(_phase * 0.5) * 0.035, absf(cos(_phase * 0.5)) * 0.055 - 0.03, 0) * amp
 			want = want * Basis(Vector3.FORWARD, sin(_phase * 0.5) * 0.017 * amp)
@@ -740,7 +744,7 @@ func _camera(delta: float) -> void:
 			_fig.speed = pace_now
 	_fig.pitch = pitch
 	_cam_basis = Basis(Quaternion(_cam_basis.orthonormalized()).slerp(Quaternion(want.orthonormalized()), 1.0 - exp(-follow * delta)))
-	var sh: float = game.shake
+	var sh: float = game.shake*game.hud.motion_strength
 	var b := _cam_basis
 	if sh > 0.001:
 		b = b * Basis(Vector3.FORWARD, randf_range(-0.07, 0.07) * sh) * Basis(Vector3.RIGHT, randf_range(-0.05, 0.05) * sh)

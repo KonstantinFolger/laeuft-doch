@@ -182,6 +182,24 @@ func _input_map() -> void:
 		m.button_index = MOUSE_BUTTON_LEFT
 		InputMap.action_add_event("throw", m)
 
+	var buttons:Dictionary={"jump":JOY_BUTTON_A,"use":JOY_BUTTON_X,"alt":JOY_BUTTON_Y,"shove":JOY_BUTTON_B,
+		"run":JOY_BUTTON_LEFT_SHOULDER,"throw":JOY_BUTTON_RIGHT_SHOULDER,"lamp":JOY_BUTTON_DPAD_UP,
+		"winch":JOY_BUTTON_DPAD_DOWN,"friend_tape":JOY_BUTTON_DPAD_LEFT,"talk":JOY_BUTTON_DPAD_RIGHT}
+	for action in buttons:
+		var event:=InputEventJoypadButton.new()
+		event.button_index=buttons[action]
+		InputMap.action_add_event(action,event)
+	var axes:Dictionary={"left":[JOY_AXIS_LEFT_X,-1.],"right":[JOY_AXIS_LEFT_X,1.],
+		"forward":[JOY_AXIS_LEFT_Y,-1.],"back":[JOY_AXIS_LEFT_Y,1.],
+		"look_left":[JOY_AXIS_RIGHT_X,-1.],"look_right":[JOY_AXIS_RIGHT_X,1.],
+		"look_up":[JOY_AXIS_RIGHT_Y,-1.],"look_down":[JOY_AXIS_RIGHT_Y,1.]}
+	for action in axes:
+		if not InputMap.has_action(action):InputMap.add_action(action,.21)
+		var event:=InputEventJoypadMotion.new()
+		event.axis=axes[action][0]
+		event.axis_value=axes[action][1]
+		InputMap.action_add_event(action,event)
+
 
 # ------------------------------------------------------------------ Verbindung
 func is_server() -> bool:
@@ -1835,7 +1853,7 @@ func _droplets(pos: Vector3, puke := false) -> void:
 	mat.emission = Color(.08,.09,.015) if puke else Color(0.10, 0.18, 0.25)
 	m.material = mat
 	p.mesh = m
-	p.amount = 38 if puke else 90
+	p.amount = maxi(12,roundi((38. if puke else 90.)*[.36,.62,1.,1.2][world.graphics_quality]))
 	p.lifetime = 0.7 if puke else 0.9
 	p.one_shot = true
 	p.explosiveness = 0.95
@@ -1926,12 +1944,18 @@ func _process(delta: float) -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if phase == Phase.MENU or me() == null:
 		return
-	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if e is InputEventJoypadButton and e.pressed and e.button_index==JOY_BUTTON_START:
+		hud.toggle_pause()
+	elif e is InputEventJoypadButton and e.pressed and e.is_action("lamp"):
+		me().lamp_on=not me().lamp_on
+	elif e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		me().look(e.relative)
 	elif e is InputEventMouseButton and e.pressed and not _busy() and not hud.paused():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif e is InputEventKey and e.pressed and not e.echo:
-		if e.physical_keycode == KEY_ESCAPE:
+		if e.physical_keycode == KEY_F1:
+			hud.toggle_tutorial()
+		elif e.physical_keycode == KEY_ESCAPE:
 			hud.toggle_pause()
 		elif e.is_action("lamp"):
 			me().lamp_on = not me().lamp_on

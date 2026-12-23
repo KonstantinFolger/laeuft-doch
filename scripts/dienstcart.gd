@@ -31,6 +31,7 @@ var no_progress:=0.0
 var last_gap:=0.0
 var tow_velocity:=Vector3.ZERO
 var cable:=MeshInstance3D.new()
+var _wheel_spray:CPUParticles3D
 
 
 func setup(g: Node, i: int, p: Vector3) -> void:
@@ -82,6 +83,32 @@ func setup(g: Node, i: int, p: Vector3) -> void:
 		part.rotation.z=PI*.5
 		part.position=Vector3(0,.46,side*1.54)
 		_model.add_child(part)
+	_wheel_spray=CPUParticles3D.new()
+	_wheel_spray.amount=24
+	_wheel_spray.lifetime=.55
+	_wheel_spray.local_coords=false
+	_wheel_spray.emission_shape=CPUParticles3D.EMISSION_SHAPE_BOX
+	_wheel_spray.emission_box_extents=Vector3(.66,.04,.12)
+	_wheel_spray.direction=Vector3(0,.4,1)
+	_wheel_spray.spread=32.
+	_wheel_spray.initial_velocity_min=.6
+	_wheel_spray.initial_velocity_max=2.2
+	_wheel_spray.gravity=Vector3(0,-3.3,0)
+	_wheel_spray.scale_amount_min=.5
+	_wheel_spray.scale_amount_max=1.6
+	var m:=SphereMesh.new()
+	m.radius=.048
+	m.height=.096
+	m.radial_segments=5
+	m.rings=2
+	var soil:=StandardMaterial3D.new()
+	soil.albedo_color=Color("645344")
+	soil.roughness=.92
+	m.material=soil
+	_wheel_spray.mesh=m
+	_wheel_spray.position=Vector3(0,.12,1.05)
+	_wheel_spray.emitting=false
+	add_child(_wheel_spray)
 	reset()
 
 
@@ -257,6 +284,10 @@ func motion(data: Array) -> void:
 
 
 func _process(delta: float) -> void:
+	if _wheel_spray:
+		_wheel_spray.emitting=driver!=0 and absf(speed)>3. and game.world.graphics_quality>0
+		var amount:int=[4,12,20,24][game.world.graphics_quality]
+		if _wheel_spray.amount!=amount:_wheel_spray.amount=amount
 	cable.visible=hook_id!=0
 	if hook_id:
 		var b:=anchor(hook_id)

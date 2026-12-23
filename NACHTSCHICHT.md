@@ -11,7 +11,7 @@ Basis: `fe78530` (grafik-pbr-fix, verifiziert aus dem Nutzer-Bundle). Branch `na
 - [x] 6 Friendslop-Physik: Tragen, Werfen, Schubsen, Festtapen, Schubkarre.
 - [x] 7 Spieltage, Quoten, sichtbare Upgrades, Abrechnung.
 - [x] 8 Geräusche, Musik, Durchsagen.
-- [ ] 9 Menü, Einstellungen, 2min Einstieg, Animationen, Kamera/Partikel.
+- [x] 9 Menü, Einstellungen, 2min Einstieg, Animationen, Kamera/Partikel.
 - [ ] Danach spielerischer QA-Zyklus: je 10 Minuten, Bilder, drei größte Schwächen beheben.
 
 ## Grenzen
@@ -52,3 +52,7 @@ Forward+ und echte GPU-Metriken am Cloud-PC bislang nicht verfügbar; lokale Dis
 ## Etappe 08 – Ton
 - Sieben eigene Musikstücke, räumliche Musik in jedem Viertel, drehzahlabhängige Fahr- und Cartgeräusche, Bach, Tape, Kette, Sicherung, Wildschwein, Sturmböe. Zehn eigens getextete, auf Deutsch synthetisierte Chef-Durchsagen. Musik, Effekte und Mitspieler auf getrennten Audiobussen.
 - Netzwerkversion 12. 86 Prüfungen grün: Ton 10, Selbsttest 47, Event-Koop 8 und Viererparty 21. WAVs auf Dauer, Pegel und Schleifennaht geprüft; kein echtes Lautsprecher-/Mikrofon-Abhören auf der Cloud. Testwarnungen beim Schließen bleiben.
+
+## Etappe 09 – Politur und Einstieg
+- Sieben zustandsabhängige Einweisungsschritte (Bewegen, Gast, Sitz, Bügel, Hebel, Abfahrt/Abrechnung, Pannen), abschaltbar mit F1. Hauptmenü und Pause mit separaten gespeicherten Reglern für Musik, Effekte, Stimmen, Sichtfeld, Mausempfindlichkeit und Kamerabewegung. Grundlegende Controller-Eingaben für Bewegung, Blick und Aktionen. Geschwindigkeitsabhängige Cart-Radpartikel und grafikstufenabhängige Spritzer.
+- Netzwerkformat unverändert (Version 12). 106 Prüfungen grün: Einstellungen/Einweisung/UI 24, Selbsttest 47, Carttest 14, Viererparty 21. UI-Layout bei 1280×720 geprüft; physischer Controller und GPU-Bild noch nicht verifiziert.

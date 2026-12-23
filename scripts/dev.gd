@@ -50,6 +50,8 @@ func _ready() -> void:
 			await _oma_shots(a.trim_prefix("oma-bilder="))
 		elif a.begins_with("zonen-bilder="):
 			await _zone_shots(a.trim_prefix("zonen-bilder="))
+		elif a == "politurtest":
+			await _polish_test()
 		elif a == "tontest":
 			await _sound_test()
 		elif a == "fortschrittstest":
@@ -427,6 +429,70 @@ func _buy_view(item:String)->void:
 			var side:Vector3=sp["node"].global_basis.z
 			_view(game.world.safe_ground(pos+side*1.25,.04),pos)
 			return
+
+
+func _polish_test()->void:
+	var h=game.hud
+	h.show_menu("")
+	await wait(.2)
+	h._open_settings()
+	await wait(.2)
+	check("Einstellungen auch im Hauptmenü sichtbar",h._settings.is_visible_in_tree() and h._sliders.size()==6)
+	var settings_panel:Control=h._settings.get_child(1)
+	var viewport_size:=get_viewport().get_visible_rect().size
+	var area:Rect2=settings_panel.get_global_rect()
+	check("Einstellungen passen auf den Bildschirm",area.position.x>=0 and area.position.y>=0 and area.end.x<=viewport_size.x+1 and area.end.y<=viewport_size.y+1)
+	var old_music:float=h._sliders["Musik"].value
+	var old_fov:float=h.field_of_view
+	var old_sens:float=h.sensitivity
+	var old_motion:float=h.motion_strength
+	var old_guide:bool=h.tutorial_enabled
+	h._sliders["Musik"].value=0.
+	check("Musikregler schaltet nur Musik stumm",AudioServer.is_bus_mute(AudioServer.get_bus_index("Musik")) and not AudioServer.is_bus_mute(AudioServer.get_bus_index("Effekte")))
+	h._sliders["fov"].value=90.
+	h._sliders["sensitivity"].value=1.5
+	h._sliders["motion"].value=0.
+	var config:=ConfigFile.new()
+	config.load("user://einstellungen.cfg")
+	check("Kamera-Optionen gespeichert",config.get_value("spiel","fov",0.)==90. and config.get_value("spiel","sensitivity",0.)==1.5 and config.get_value("spiel","motion",1.)==0.)
+	h._close_settings()
+	game.quiet=true
+	game.start_solo("Einweisung")
+	await wait(.25)
+	if not h.tutorial_enabled:h.toggle_tutorial()
+	check("Sichtfeld wird auch für neue Figur übernommen",is_equal_approx(game.me().cam.fov,90.))
+	var yaw:float=game.me().yaw
+	game.me().look(Vector2(100,0))
+	check("Mausempfindlichkeit wirkt",absf(game.me().yaw-yaw+.36)<.005)
+	h._guide_t=9.
+	h._tutorial(.1,game.me())
+	check("Einstieg zeigt ersten echten Auftrag",h.tutorial_stage==1 and h._guide.is_visible_in_tree())
+	var actor:Actor=game.actors[0]
+	actor.arrive(Vector3(-52,.05,3))
+	actor.board(0)
+	game.seats[0]=actor.code()
+	h._tutorial(.1,game.me())
+	check("Einweisung erkennt besetzten Sitz",h.tutorial_stage==3)
+	game.ask("req_bars",[])
+	h._tutorial(.1,game.me())
+	check("Einweisung schaltet nach Bügel zu weiter",h.tutorial_stage==4)
+	game.ask("req_lever",[1])
+	h._tutorial(.1,game.me())
+	check("Einweisung erkennt laufende Fahrt",h.tutorial_stage==5)
+	h.toggle_pause()
+	h._open_settings()
+	check("Pause und Einstellungen blockieren lokale Steuerung",h.paused() and not game.me().controls)
+	h.toggle_pause()
+	check("Zurück zu Pause ohne Spielsteuerung",h._pause.visible and not h._settings.visible and not game.me().controls)
+	h.toggle_pause()
+	check("Controller-Achsen und Interaktionen definiert",InputMap.action_get_events("look_left").size()>0 and InputMap.action_get_events("use").any(func(x):return x is InputEventJoypadButton))
+	check("Cart hat visuelle Radpartikel",game.carts[0]._wheel_spray!=null and not game.carts[0]._wheel_spray.emitting)
+	h._sliders["Musik"].value=old_music
+	h._sliders["fov"].value=old_fov
+	h._sliders["sensitivity"].value=old_sens
+	h._sliders["motion"].value=old_motion
+	if old_guide!=h.tutorial_enabled:h.toggle_tutorial()
+	finished+=1
 
 
 func _sound_test()->void:

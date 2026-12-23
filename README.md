@@ -169,3 +169,12 @@ eigene komponierte Musikschleifen. Fahrgeschäfte und Carts reagieren akustisch
 auf Tempo, der Bach ist räumlich hörbar. Zehn deutsche Chef-Durchsagen werden
 bei Schichtbeginn, Ereignissen und Feierabend vom Host ausgelöst. Lokal neu
 generieren: `python tools/nachtton.py --sprache espeak-ng`.
+
+### Nachtschicht: Einweisung und Einstellungen
+Beim ersten Tag erscheinen kurze, zustandsabhängige Hinweise. F1 schaltet
+sie an oder aus. Im Hauptmenü und der Pause lassen sich Musik, Effekte,
+Sprachlautstärke, Maus, Sichtfeld und Kamerabewegung persistent einstellen.
+
+Controller (Grundbelegung): linker Stick Bewegung, rechter Stick Blick,
+A Sprung, X Benutzen, Y zweite Aktion, B Schubsen, LB Sprint/Bremse,
+RB Werfen, Steuerkreuz Lampe/Winde/Tape/Sprechen, Start Pause.
