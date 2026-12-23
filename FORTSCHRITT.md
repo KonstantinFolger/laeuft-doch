@@ -1,0 +1,64 @@
+# Grafik-Überarbeitung · Fortschritt
+
+Maßstab: freigegebener Stiltest `4877fa2` auf `origin/main` (`d00ca93`).
+Branch `grafik`. Keine Änderung von Regeln, Preisen, Steuerung oder Netzwerkpaketen.
+Lokale Commits und verifizierte Bundles; keine Veröffentlichung.
+
+## Etappen
+
+- [ ] 1. Oma im echten Spiel: gewichtetes Skelett, alle zehn Posen, typbezogene Ragdoll.
+  Import, Figurentest, Spiel-Selbsttest und lokaler Koop grün; echte Bildkontrolle läuft.
+- [ ] 2. Licht, Himmel, Boden, Grafikstufen, Karussell (Forward+ Standard).
+- [ ] 3. Arbeitsplatz, Gegenstände, Ego-Hände.
+- [ ] 4. Acht Gast-Typen, vier Aushilfen, Gesichter, Ragdolls aller Typen.
+- [ ] 5. Alle Buden, Riesenrad, Achterbahn, Geisterbahn, Umgebung.
+- [ ] 6. Effekte, HUD, Menüs.
+- [ ] 7. Aufräumen, neue README-Bilder, Abschlussprüfungen und Windows-Export.
+
+## Inventar
+
+### Karussell
+- [ ] Drehwurm mit Mast, Kranz, Ketten, zwölf Sitzen und Nummern bei Originalmaßen.
+- [ ] Bügel offen/zu, rotes Warnlicht, Tape-Reparatur.
+- [ ] Fehlender Sitz mit gerissenen Ketten; Fahrt-/Strom-Lauflichter.
+
+### Arbeitsplatz und Gegenstände
+- [ ] Steuerpult (Tempo, Notaus, Bügelschalter, Anzeigen), Motor (Hitze, Glut, Rauch).
+- [ ] Wasserfass, drei Dixis (Tür, Belegung 0–2), Werkzeugbude und Preise aus SHOP.
+- [ ] Eimer leer/voll, Schubkarre leer/beladen, abgerissener Sitz, Panzertape.
+- [ ] Ego-Hände mit Fingern, Schraubenschlüssel, sichtbare getragene Dinge.
+
+### Figuren
+- [x] Oma aus der gemeinsamen Stiltest-Geometrie als echte Gastfigur mit 10 gewichteten Knochen und 5 Materialflächen.
+- [ ] Kraftsportler und Tourist als echte Spielfiguren plus mindestens fünf weitere Typen.
+- [ ] 26 Gäste aus Index mit unterschiedlichen Farben und Accessoires; vier Aushilfen mit Warnwesten.
+- [x] Alle zehn Posen im Oma-Rig: WALK, SIT, FLY, WORK, STIFF, LIMP, CHEER, HANDS_UP, SLUMP, CARRY.
+- [ ] Posen und typbezogene Ragdolls für alle weiteren Typen; Gesichter normal, Angst, schlecht, wütend, K. o.
+- [x] Oma-Ragdoll: 10 Körper, Handtasche am Unterarm, Gesamtmasse wie Bestand; kleinster und größter Gast im Figurentest.
+- [ ] Kleinster/breitester Typ durch volle Pack-, Schlepp-, Wurf-, Schubkarren- und Dixi-Prüfung.
+
+### Platz, Umgebung
+- [ ] Kasse, Bratwurst, Losbude, Glühwein, Zuckerwatte, Mandeln, Crêpes, Schießbude.
+- [ ] Geisterbahn, Riesenrad/Gondeln, Achterbahn Wilde Hilde mit Schienen, Stützen, Station, Wagen.
+- [ ] Wohnwagen, Betreiberauto, TÜV, Tor, Schilder, Zäune, Bänke und Kleinteile.
+- [ ] Boden/Pfützen, Himmel, Mond, Wald, Lichterketten, Wimpel, Straßenlampen.
+- [ ] Gemeinsames Licht statt überlagerter statischer und dynamischer Beleuchtung.
+- [ ] Niedrig/Mittel/Hoch/Ultra, sofort umschaltbar und gespeichert; Spiegelmasken für Hand/eigene Figur.
+- [ ] Draw Calls, Dreiecke und Lichtanzahl im vollen Spiel dokumentieren; reale FPS nur am Nutzer-PC.
+
+### Effekte, Anzeige und Aufräumen
+- [ ] Rauch, Funken, Wasser, Kotze, Pfützen, Regen, kaputte Lampe.
+- [ ] Dezente und abschaltbare Bodycam; Hauptmenü, Pause, HUD, Tagesabrechnung bei 1280×720.
+- [ ] Alle alten/verwaisten Assets und Vorgänger-Reste nach Referenzprüfung entfernen; Bilder erneuern.
+- [ ] Abschluss-Selbsttest, Koop, Windows-Export, echte Spielszenen und optional Video.
+
+## Tests / bekannte Grenzen
+- Etappe 1: GLB-Skinning mit zehn Gelenken, fünf Materialien und Vertexfarben.
+  Die eigene Aushilfe verwendet bis Etappe 4 den bisherigen Aufbau; ihre Spiegel- und Handlayer bleiben unverändert.
+- Die Fotoprobe bleibt unverändert. Gemeinsame Blender-Geometrie liefert sowohl die freigegebene Fotopose als auch die spielbare Oma.
+- Alter Platz und alte Lichtführung bleiben bis Etappe 2 bewusst sichtbar. Figuren werden vom vorhandenen dynamischen Licht getroffen.
+- Kein neues Netzwerkfeld oder Versionswechsel: alle Gäste nutzen lokal denselben Typ und die bestehende, indexbasierte Skalierung.
+
+- Teststand Etappe 1: Selbsttest 46 OK, Oma-Test 26 OK (10 Posen sowie Ragdoll kleinster/größter Skalierung), Koop Host 11 OK, Join 10 OK. Jeweils ALLES OK. Das ist LAN/Loopback, nicht Internet oder echtes Mikrofon.
+- Alle drei Standmodelle aus der Fotoprobe wurden aus der gemeinsamen Quelle erneut erzeugt und sind bytegleich zum freigegebenen Stand.
+- Grafikmetrik Oma: ein skinned Mesh, 10 Knochen, fünf Oberflächen/Materialflächen statt 21. Kein Leistungsbenchmark auf einer realen GPU.

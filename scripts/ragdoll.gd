@@ -17,19 +17,25 @@ var torso: RigidBody3D
 var head: RigidBody3D
 var _fig: Node3D
 var _s := 1.0
+var _parts: Dictionary
 
 
 func setup(fig: Node3D, xf: Transform3D, vel: Vector3, spin := 5.0) -> void:
 	_fig = fig
 	_s = fig.scale.x
+	_parts = fig.ragdoll_profile()
+	if _parts.is_empty():
+		_parts = PARTS
+	else:
+		fig.prepare_ragdoll()
 	top_level = true
 	global_transform = Transform3D.IDENTITY
 	var root := Transform3D(xf.basis.orthonormalized(), xf.origin)
 	var pm := PhysicsMaterial.new()
 	pm.bounce = 0.25
 	pm.friction = 0.8
-	for n in PARTS:
-		var d: Array = PARTS[n]
+	for n in _parts:
+		var d: Array = _parts[n]
 		var b := RigidBody3D.new()
 		b.mass = d[4]
 		b.collision_layer = 8
@@ -51,22 +57,22 @@ func setup(fig: Node3D, xf: Transform3D, vel: Vector3, spin := 5.0) -> void:
 	torso = bodies["torso"]
 	head = bodies["head"]
 	torso.angular_velocity = Vector3(randf_range(-1, 1), randf_range(-0.6, 0.6), randf_range(-1, 1)) * spin
-	for n in PARTS:
-		for m in PARTS:
+	for n in _parts:
+		for m in _parts:
 			if n < m:
 				bodies[n].add_collision_exception_with(bodies[m])
 		if n == "torso":
 			continue
-		var d: Array = PARTS[n]
+		var d: Array = _parts[n]
 		var j := ConeTwistJoint3D.new()
 		add_child(j)
 		# x-Achse des Gelenks zeigt am Glied entlang
 		var down := Basis(Vector3.BACK, PI / 2 if n == "head" else -PI / 2)
 		j.global_transform = root * Transform3D(down, d[1] * _s)
-		j.node_a = j.get_path_to(torso)
+		j.node_a = j.get_path_to(bodies[d[6]] if d.size() > 6 else torso)
 		j.node_b = j.get_path_to(bodies[n])
 		j.set_param(ConeTwistJoint3D.PARAM_SWING_SPAN, d[5])
-		j.set_param(ConeTwistJoint3D.PARAM_TWIST_SPAN, 0.5)
+		j.set_param(ConeTwistJoint3D.PARAM_TWIST_SPAN, 0.22 if d.size() > 6 and (n.begins_with("forearm_") or n.begins_with("shin_")) else 0.5)
 	fig.doll = self
 
 
@@ -107,6 +113,6 @@ func end() -> void:
 func _process(_delta: float) -> void:
 	if not is_instance_valid(_fig) or _fig.doll != self:
 		return
-	for n in PARTS:
+	for n in _parts:
 		var b: RigidBody3D = bodies[n]
-		_fig.pose_part(n, b.get_global_transform_interpolated() * Transform3D(Basis.IDENTITY, -PARTS[n][0] * _s) * Transform3D(Basis.from_scale(Vector3.ONE * _s), Vector3.ZERO))
+		_fig.pose_part(n, b.get_global_transform_interpolated() * Transform3D(Basis.IDENTITY, -_parts[n][0] * _s) * Transform3D(Basis.from_scale(Vector3.ONE * _s), Vector3.ZERO))

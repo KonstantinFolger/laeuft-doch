@@ -20,3 +20,9 @@ zeichnet Godot mit seiner eingebauten Standardschrift.
 **Lizenz** · Eigenproduktion für dieses Projekt. Die neuen Bestandteile
 können im Spiel verwendet und bearbeitet werden. Keine zusätzliche
 Drittlizenz. Für den Bestand wird hier keine neue Lizenz erteilt.
+
+## Spielbare Oma (Grafik-Etappe 1)
+
+Eigenproduktion aus derselben Modellierquelle wie der freigegebene Stiltest.
+Gewichtetes Blender-Skelett, Vertexfarben und das GLB werden mit
+`tools/figuren/oma_rig.py` erzeugt. Die statischen Stiltest-Modelle bleiben bytegleich.

@@ -38,6 +38,20 @@ V = Vector
 I = Matrix.Identity(4)
 M = I
 VERTS, FACES, MATS, SMOOTH = [], [], [], []
+VERTEX_BONES = []
+BONE = "torso"
+
+
+@contextmanager
+def joint(name):
+    """Anatomisches Bauteil: im Standmodell ohne Auswirkung, im Rig Gewicht."""
+    global BONE
+    parent = BONE
+    BONE = name
+    try:
+        yield
+    finally:
+        BONE = parent
 
 
 def srgb(code):
@@ -91,6 +105,7 @@ def local(p=(0, 0, 0), rotation=I):
 def add(mat, vertices, faces, smooth=False):
     base = len(VERTS)
     VERTS.extend(tuple(M @ V(v)) for v in vertices)
+    VERTEX_BONES.extend([BONE] * (len(VERTS) - base))
     FACES.extend(tuple(i + base for i in face) for face in faces)
     MATS.extend([mat] * len(faces))
     SMOOTH.extend([smooth] * len(faces))
@@ -264,5 +279,5 @@ def finish(name):
                               export_animations=False, export_texcoords=False,
                               export_cameras=False, export_lights=False)
     print(f"{name}: {len(VERTS)} Punkte, {len(FACES)} Flächen, {len(ordered)} Materialien")
-    for group in (VERTS, FACES, MATS, SMOOTH):
+    for group in (VERTS, FACES, MATS, SMOOTH, VERTEX_BONES):
         group.clear()

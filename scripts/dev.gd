@@ -2,11 +2,14 @@ extends Node
 ## Nur fuer Tests, aktiv ueber Argumente nach "--":
 ##   shots=<Ordner>   Kontrollbilder
 ##   selftest         Spielmechanik durchspielen und pruefen
+##   oma-test         Skelett, Posen und kleinste/größte Oma prüfen
+##   oma-bilder=<Ordner>  echte Spielkamera: Schlange, Sitz und Schleppen
 ##   autoplay         ein Bot spielt Tag 1 bis 3, zur Einschaetzung der Quoten
 ##   nethost / netjoin   Koop-Test mit zwei Instanzen, dazu relay=<Adresse>,<Datei>
 
 const Carousel := preload("res://scripts/carousel.gd")
 const Actor := preload("res://scripts/actor.gd")
+const Figure := preload("res://scripts/figure.gd")
 const Player := preload("res://scripts/player.gd")
 
 var game: Node
@@ -29,6 +32,10 @@ func _ready() -> void:
 			await _shots(a.trim_prefix("shots="))
 		elif a == "selftest":
 			await _selftest()
+		elif a == "oma-test":
+			await _oma_test()
+		elif a.begins_with("oma-bilder="):
+			await _oma_shots(a.trim_prefix("oma-bilder="))
 		elif a == "autoplay":
 			await _autoplay()
 		elif a == "nethost":
@@ -108,6 +115,91 @@ func _spin(level: int, omega: float) -> void:
 	game.car.level = level
 	game.car.omega = omega
 	game.car.lever_tape = true
+
+
+# Zusatzprüfung der Grafik-Etappe, getrennt vom unveränderten Spiel-Selbsttest.
+func _oma_test() -> void:
+	game.quiet = true
+	game.start_solo("Figurentest")
+	await wait(.5)
+	var all_oma := true
+	var small: Actor = game.actors[0]
+	var big: Actor = small
+	for a: Actor in game.actors:
+		all_oma = all_oma and a.fig.kind == "oma" and a.fig._rig != null and a.fig._rig.get_bone_count() == 10
+		if a.fig.scale.x < small.fig.scale.x:
+			small = a
+		if a.fig.scale.x > big.fig.scale.x:
+			big = a
+	check("26 Gäste, alle Oma mit 10 Knochen", all_oma and game.actors.size() == 26)
+	var visual := true
+	for mi: MeshInstance3D in small.fig._model.find_children("*", "MeshInstance3D", true, false):
+		visual = visual and mi.mesh.get_surface_count() <= 5 and mi.skin != null and mi.layers == 2
+	check("Skinning, dynamisches Licht, maximal fünf Materialflächen", visual)
+	for a: Actor in [small, big]:
+		a.home(Vector3(-46, .05, 12))
+		a.set_process(false)
+		a.visible = true
+		var f := a.fig
+		for pose_id in Figure.Pose.values():
+			f.pose = pose_id
+			f.speed = 3.0
+			await wait(.25)
+			var finite := true
+			for i in f._rig.get_bone_count():
+				finite = finite and f._rig.get_bone_global_pose(i).is_finite()
+			check("Pose %d / Maß %.2f" % [pose_id, f.scale.x], finite)
+		a.limp(Vector3(0, 0, 0), false)
+		a.ko = true
+		await wait(.7)
+		var stable := a.doll.bodies.size() == 10
+		for body in a.doll.bodies.values():
+			stable = stable and body.global_position.is_finite() and body.global_position.distance_to(a.doll.torso.global_position) < 1.4
+		check("Oma-Ragdoll: zehn Körper, zusammenhängend %.2f" % f.scale.x, stable)
+		a.home(Vector3(-49, .05, 8))
+		a.ko = false
+		a.set_process(true)
+		check("Ragdoll zurückgesetzt, Figur steht", a.doll == null and a.fig.doll == null)
+	finished += 1
+
+
+func _oma_shots(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir) if dir.begins_with("res://") else dir)
+	game.quiet = true
+	game.start_solo("Kalle")
+	game.hud.set_quality(2)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	game.world.dawn = .6
+	var a: Actor = game.actors[0]
+	# Dieselbe Figur im echten Spiel; keine zusätzlichen Fotomodelle oder Lichtquellen.
+	a.home(Vector3(-52, .05, 3), 0.0)
+	game.me().lamp_on = true
+	_view(Vector3(-52, .05, .7), a.global_position + Vector3(0, .92, 0))
+	await wait(.7)
+	await _snap(dir, "g01_oma_schlange")
+	var seat := 0
+	for i in 12:
+		if game.car.seat_pos(i).z > game.car.seat_pos(seat).z:
+			seat = i
+	a.board(seat)
+	game.seats[seat] = a.code()
+	var pos: Vector3 = game.car.seat_pos(seat)
+	_view(Vector3(pos.x, .05, pos.z + 2.7), pos + Vector3(0, .17, 0))
+	await wait(.7)
+	await _snap(dir, "g02_oma_sitz")
+	game.seats[seat] = 0
+	a.home(Vector3(-52, .05, 3), 0.0)
+	a.limp(Vector3(0, .4, 0))
+	a.ko = true
+	await wait(.8)
+	var q := a.centre()
+	_view(Vector3(q.x, .05, q.z + 1.8), q)
+	await wait(.5)
+	await _snap(dir, "g03_oma_ragdoll")
+	game.ask("req_grab", [a.code()])
+	await wait(.8)
+	await _snap(dir, "g04_oma_schleppen")
+	finished += 1
 
 
 func _selftest() -> void:
@@ -484,6 +576,7 @@ func _nethost() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	await until(func() -> bool: return game.names.size() == 2, 25)
 	check("HOST: Mitspieler da", game.names.size() == 2)
+	check("HOST: Besucher ist Oma-Rig", game.actors[0].fig.kind == "oma" and game.actors[0].fig._rig.get_bone_count() == 10)
 	var other: int = game.names.keys()[-1]
 	var a: Actor = game.actors[0]
 	a.arrive(Vector3(-52, 0.05, 5))
@@ -533,6 +626,7 @@ func _netjoin() -> void:
 	await until(func() -> bool: return a.state == Actor.QUEUE, 10)
 	await wait(0.5)
 	check("GAST: sieht Besucher", a.visible)
+	check("GAST: identisches Oma-Rig lokal", a.fig.kind == "oma" and a.fig._rig.get_bone_count() == 10)
 	game.ask("req_grab", [a.code()])
 	_view(Vector3(-52, 0.05, 3), Vector3(-52, 1.2, 0))
 	await wait(1.5)

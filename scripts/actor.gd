@@ -52,7 +52,7 @@ func setup(g: Node, i: int) -> void:
 	var shirt := Color.from_hsv(rng.randf(), rng.randf_range(0.45, 0.85), rng.randf_range(0.35, 0.8))
 	var hair: Color = pick.call([Color(0.06, 0.04, 0.03), Color(0.22, 0.12, 0.05), Color(0.55, 0.38, 0.14), Color(0.4, 0.4, 0.4), Color(0.45, 0.1, 0.04)])
 	fig.setup(g.world, {"vest": shirt, "reflex": shirt * 0.8, "cloth": Color.from_hsv(rng.randf(), 0.35, rng.randf_range(0.10, 0.32)), "helmet": hair,
-		"skin": pick.call([Color(0.75, 0.53, 0.42), Color(0.45, 0.28, 0.19), Color(0.62, 0.42, 0.30), Color(0.26, 0.16, 0.11)]), "yellow": Color(0.62, 0.42, 0.32)})
+		"skin": pick.call([Color(0.75, 0.53, 0.42), Color(0.45, 0.28, 0.19), Color(0.62, 0.42, 0.30), Color(0.26, 0.16, 0.11)]), "yellow": Color(0.62, 0.42, 0.32)}, "oma")
 	fig.scale = Vector3.ONE * rng.randf_range(0.86, 1.08)
 	visible = false
 
@@ -238,7 +238,10 @@ func _process(delta: float) -> void:
 		var k := minf(1.0, delta * 11.0)
 		var far := global_position.distance_to(_net_pos) > 6.0
 		global_transform = Transform3D(Basis(Quaternion(global_basis.orthonormalized()).slerp(_net_quat, k)), _net_pos if far else global_position.lerp(_net_pos, k))
-	_speed = lerpf(_speed, Vector2(global_position.x - before.x, global_position.z - before.z).length() / maxf(delta, 0.001), 0.15)
+	# Auf dem Host wurde die Physik bereits vor _process ausgeführt. Nur Clients
+	# interpolieren hier ihre Position. Die Laufpose darf hostseitig nicht stillstehen.
+	var walked := Vector2(velocity.x, velocity.z).length() if game.is_server() else Vector2(global_position.x - before.x, global_position.z - before.z).length() / maxf(delta, 0.001)
+	_speed = lerpf(_speed, walked, 0.15)
 	fig.speed = _speed if _speed > 0.4 else 0.0
 	_cheer += delta
 	if state == ANGRY:
