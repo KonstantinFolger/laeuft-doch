@@ -59,6 +59,8 @@ void fragment() {
 	ROUGHNESS=r;
 	// Vom Bildschirmmaß abhängige Stärke vermeidet Glitzern in der Ferne.
 	float nah=(1.-smoothstep(8.,26.,length(VERTEX)))*step(.5,grafik_detail);
+	// Bildschirm-Ableitungen springen in 2x2-Bloecken: auf glattem Lack/Metall/Gummi glitzert das.
+	if(art!=2 && art!=4){nah=0.;}
 	float h=(feinkorn.b-.5)*.045+ (detail.b-.5)*(.11+(art==2?.12:0.));
 	vec3 normal_v=normalize(NORMAL);
 	vec3 dpdx=dFdx(VERTEX), dpdy=dFdy(VERTEX);
