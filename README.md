@@ -100,3 +100,13 @@ Fichten und weniger Oberflächendetail; Hoch/Ultra schalten lokale Schatten und
 (Forward+) stellenweise Bodennebel hinzu. Die acht neuen Spielkameras lassen sich
 mit `godot --path . -- look-bilder=./bilder-look` aufnehmen. `-- looktest` prüft
 Materialzuweisung, Baum-LOD und Spiegelschichten.
+
+### Grafik-PBR
+
+Sechs CC0-PBR-Materialien von Poly Haven (Gras, Kiesweg, Matsch, Moosfels,
+Kiefernrinde, verwittertes Holz); die Detailtexturen werden in Godot live
+mit den bisherigen Weg-, Wasser- und Böschungsmasken gemischt. Hoch/Ultra
+nutzt in der Nähe selbst modellierte dreidimensionale Nadelzweige,
+detailliertere Felsen und abgerundete Holzbauteile; Mittel/Niedrig bleiben
+bei der einfachen Geometrie. Die Kollisionen und Windenzugangspunkte sind
+unverändert. Quellen und Lizenz stehen in `CREDITS.md`.

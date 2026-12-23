@@ -380,14 +380,26 @@ func _looktest() -> void:
 	var low_count:=simple.surface_get_array_len(0)/3
 	check("Detaillierte und sparsame Baumgeometrie (%d / %d Dreiecke)" % [high_count,low_count],high_count>low_count*2 and high_count<1400)
 	var tree: MultiMeshInstance3D
+	var close_tree: MultiMeshInstance3D
 	for g in world.ufer.batches:
 		if g.get_meta("tree"):
-			tree=g
-			break
+			if g.get_meta("near") and close_tree==null: close_tree=g
+			elif not g.get_meta("near") and tree==null: tree=g
+	var near_count: int=close_tree.multimesh.mesh.surface_get_array_len(0)/3
+	check("Nahbaum mit echten Zweigen (%d Dreiecke)" % near_count,near_count>high_count*3 and near_count<9000)
 	game.hud.set_quality(0)
-	check("Niedrig verwendet vereinfachten Baum",tree.multimesh.mesh==simple and tree.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	check("Niedrig verwendet vereinfachten Baum",tree.multimesh.mesh==simple and not close_tree.visible and tree.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	check("Niedrig: originale einfache Brückengeometrie",world._bevel_parts[0][0].mesh==world._bevel_parts[0][1])
 	game.hud.set_quality(2)
-	check("Hoch verwendet detaillierten Baum",tree.multimesh.mesh==detailed and tree.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
+	check("Hoch verwendet detaillierten Baum",tree.multimesh.mesh==detailed and close_tree.visible and close_tree.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
+	check("LOD: gleicher Übergang und gleiche Instanzzahl",is_equal_approx(tree.visibility_range_begin,close_tree.visibility_range_end) and tree.multimesh.instance_count==close_tree.multimesh.instance_count)
+	check("Hoch: abgerundete Brückengeometrie",world._bevel_parts[0][0].mesh==world._bevel_parts[0][2])
+	var photo_materials:=0
+	for name in ["gras","weg","matsch","fels","rinde","holz"]:
+		var texture:Texture2D=load("res://assets/grafik/pbr/"+name+"_farbe.jpg")
+		var nr:Texture2D=load("res://assets/grafik/pbr/"+name+"_nr.jpg")
+		if texture and nr and texture.get_width()==1024 and nr.get_width()==1024: photo_materials+=1
+	check("Sechs fotografische PBR-Texturpaare importiert",photo_materials==6)
 	check("Spiegel-Fix-Schichten erhalten",world.refl_cam.cull_mask & 8 != 0 and world.refl_cam.cull_mask & 16 == 0)
 	finished+=1
 

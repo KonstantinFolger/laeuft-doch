@@ -42,6 +42,86 @@ func _cone(base: Vector3,r: float,tip: Vector3,col: Color,n := 6) -> void:
 	_strip(_ring(n,r,0,base),_ring(n,0,0,tip),col)
 
 
+# Nadelbüschel sind echte räumliche Triebe mit schmaler Spitze und mehreren
+# Seiten; die Nahform ist keine Folge von großen Papierdreiecken.
+func _spray(a: Vector3,b: Vector3,r: float,c: Color,n: int=5) -> void:
+	var axis := (b-a).normalized()
+	var side := axis.cross(Vector3.UP).normalized()
+	if side.length_squared()<.1: side=Vector3.RIGHT
+	var up := side.cross(axis).normalized()
+	var first:=PackedVector3Array()
+	var middle:=PackedVector3Array()
+	var tip:=PackedVector3Array()
+	for k in n:
+		var f:=TAU*k/n
+		var dir:=side*cos(f)+up*sin(f)*.61
+		first.append(a+dir*r*.31)
+		middle.append(a.lerp(b,.40)+dir*r*rng.randf_range(.85,1.15))
+		tip.append(b)
+	_strip(first,middle,c.darkened(.16))
+	_strip(middle,tip,c)
+
+
+func _near_tree(variant: int) -> void:
+	var bark:=Color("6c4933")
+	var previous:=_ring(12,.032,-.10)
+	# Stamm ist leicht gebogen; der Fuß bleibt innerhalb der bisherigen Kollision.
+	for i in range(1,14):
+		var t:=float(i)/13.
+		var center:=Vector3(.013*sin(t*4.5+variant)*t,0,.013*sin(t*5.7+variant*1.6)*t)
+		var following:=_ring(12,lerpf(.032,.003,t),lerpf(-.10,1.04,t),center,.12)
+		_strip(previous,following,bark)
+		previous=following
+	for j in 13:
+		var t:=float(j)/12.
+		var y:=lerpf(.24,.975,t)
+		var width:=.22*pow(1.-t*.94,.86)
+		var base:=Vector3(.013*sin(t*4.5+variant)*t,y,.013*sin(t*5.7+variant*1.6)*t)
+		var count:=7 if t<.62 else 5
+		var phase:=j*1.64+variant*.82
+		for k in count:
+			var angle:=phase+TAU*k/count+rng.randf_range(-.24,.24)
+			var dir:=Vector3(cos(angle),0,sin(angle))
+			var side:=dir.cross(Vector3.UP)
+			var r:=width*rng.randf_range(.78,1.16)
+			var end:=base+dir*r+Vector3.UP*rng.randf_range(-.066,-.013)*(1.-t*.7)
+			var bend:=base.lerp(end,.48)+Vector3.UP*.021
+			var col:=Color("294a28").lerp(Color("658751"),t*.70).lightened(rng.randf_range(-.02,.08))
+			_spray(base,end,r*.06,bark,4)
+			# Zweiseitige, sich verjüngende Zweige; zwischen den Ästen bleiben Lücken.
+			for p in 2:
+				var at:=base.lerp(end,.27+p*.21)+Vector3.UP*(.017*(1.-t))
+				for sign_side in [-1,1]:
+					var q: Vector3=at+dir*r*(.30-p*.052)+side*r*(.36-p*.083)*sign_side+Vector3.UP*rng.randf_range(-.025,.018)
+					_spray(at,q,r*(.105-p*.017),col.lightened(.025*p),4)
+			_spray(bend,end+dir*r*.11+Vector3.UP*.012,r*.11,col.lightened(.10),6)
+	# Schmale, natürliche Terminalknospe statt auffällig breitem Kegel.
+	for k in 5:
+		var a:=TAU*k/5.
+		_spray(Vector3(0,.914,0),Vector3(cos(a)*.026,1.02,sin(a)*.026),.019,Color("53794a"),5)
+	_spray(Vector3(0,.95,0),Vector3(.004,1.065,0),.014,Color("628853"),6)
+
+
+func _near_rock(k: int) -> void:
+	var n:=15+k%3
+	var tint:=Color("555951").lerp(Color("8e8b81"),k*.13)
+	var profiles:=[[-.60,.69],[-.37,.86],[-.04,.99],[.23,.94],[.43,.78],[.66,.52],[.79,.24]]
+	var last:=PackedVector3Array()
+	for j in profiles.size():
+		var pts:=PackedVector3Array()
+		var h:float=profiles[j][0]
+		var r:float=profiles[j][1]
+		for q in n:
+			var a:=TAU*q/n
+			var ridge:=.11*sin(a*3.+k*1.4)+.065*cos(a*5.-k*.9)
+			var rad:=r*(1.+ridge+rng.randf_range(-.078,.078))
+			pts.append(Vector3(cos(a)*rad+.12*h,h+.069*cos(a*2.7+j*.19+k),sin(a)*rad-.12*h))
+		if j>0:
+			_strip(last,pts,tint.darkened(.21-.024*j))
+		last=pts
+	_strip(last,_ring(n,0,.86,Vector3(.10,0,-.08)),tint.lightened(.08))
+
+
 func _model(kind: String) -> ArrayMesh:
 	if meshes.has(kind):
 		return meshes[kind]
@@ -49,7 +129,11 @@ func _model(kind: String) -> ArrayMesh:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_smooth_group(-1)
 	var bark:=Color("67412d")
-	if kind.begins_with("fels"):
+	if kind.begins_with("fichte_nah"):
+		_near_tree(int(kind.right(1)))
+	elif kind.begins_with("fels_nah"):
+		_near_rock(int(kind.right(1)))
+	elif kind.begins_with("fels"):
 		var k:=int(kind.right(1))
 		var n:=7+k%3
 		var tint:=Color("585a52").lerp(Color("8b8980"),k*.13)
@@ -139,6 +223,10 @@ func _model(kind: String) -> ArrayMesh:
 	var art:=1 if kind.begins_with("fels") else (2 if kind in ["stumpf","stamm"] else 0)
 	mat.set_shader_parameter("art",art)
 	mat.set_shader_parameter("muster",preload("res://assets/schiefer.png") if art==1 else preload("res://assets/lehm.png"))
+	mat.set_shader_parameter("rinde_farbe",preload("res://assets/grafik/pbr/rinde_farbe.jpg"))
+	mat.set_shader_parameter("rinde_nr",preload("res://assets/grafik/pbr/rinde_nr.jpg"))
+	mat.set_shader_parameter("fels_farbe",preload("res://assets/grafik/pbr/fels_farbe.jpg"))
+	mat.set_shader_parameter("fels_nr",preload("res://assets/grafik/pbr/fels_nr.jpg"))
 	model.surface_set_material(0,mat)
 	meshes[kind]=model
 	return model
@@ -258,17 +346,57 @@ func build(w: Node) -> void:
 		group.set_meta("detail",key[2])
 		group.set_meta("tree",key[0]=="fichte")
 		group.set_meta("shadows",not key[2] and (key[0]=="fichte" or key[0].begins_with("fels")))
+		group.set_meta("near",false)
+		var use_near: bool = key[0]=="fichte" or (not key[2] and key[0].begins_with("fels"))
+		group.set_meta("has_near",use_near)
 		group.layers=16
 		add_child(group)
 		batches.append(group)
+		if use_near:
+			var near_group:=MultiMeshInstance3D.new()
+			var near_multi:=MultiMesh.new()
+			near_multi.transform_format=MultiMesh.TRANSFORM_3D
+			var cell: Vector2i = key[1]
+			var variant := posmod(cell.x*17+cell.y*31,3)
+			var near_key: String = "fichte_nah%d"%variant if key[0]=="fichte" else "fels_nah"+key[0].right(1)
+			near_multi.mesh=_model(near_key)
+			near_multi.instance_count=multi.instance_count
+			for k in near_multi.instance_count:
+				near_multi.set_instance_transform(k,multi.get_instance_transform(k))
+			var shared_box:=multi.get_aabb().merge(near_multi.get_aabb())
+			multi.custom_aabb=shared_box
+			near_multi.custom_aabb=shared_box
+			near_group.multimesh=near_multi
+			near_group.layers=16
+			near_group.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			near_group.set_meta("near",true)
+			near_group.set_meta("tree",key[0]=="fichte")
+			near_group.set_meta("detail",false)
+			near_group.set_meta("shadows",true)
+			near_group.set_meta("has_near",false)
+			add_child(near_group)
+			batches.append(near_group)
 	_model("fichte_fern")
 	buckets.clear()
 
 
 func quality(level: int) -> void:
 	for group in batches:
+		var high:=level>=2
+		var near_end:=28.0 if level==2 else 37.0
+		if group.get_meta("near"):
+			group.visible=high
+			group.visibility_range_begin=0.0
+			group.visibility_range_end=near_end
+			group.visibility_range_end_margin=0.0
+			group.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if high else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			continue
+		group.visible=true
+		group.visibility_range_begin=near_end if high and group.get_meta("has_near") else 0.0
+		group.visibility_range_begin_margin=0.0
 		if group.get_meta("tree"):
 			group.multimesh.mesh=meshes["fichte_fern"] if level<2 else meshes["fichte"]
-		group.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if level>=2 and group.get_meta("shadows") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# Nahgruppen werfen Schatten, die mittlere Geometrie nicht zusätzlich.
+		group.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		group.visibility_range_end=([13,23,36,51] if group.get_meta("detail") else ([50,65,86,115] if group.get_meta("tree") else [47,67,86,115]))[level]
 		group.visibility_range_end_margin=3.0

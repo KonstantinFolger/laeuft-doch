@@ -7,6 +7,8 @@ uniform float rauheit = .5;
 uniform float metall = 0.;
 uniform int art = 0; // 0 Lack, 1 Metall, 2 Holz, 3 Gummi/Leder, 4 Stein/Asphalt
 uniform sampler2D koernung : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D holz_farbe : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D holz_nr : repeat_enable, filter_linear_mipmap_anisotropic;
 varying vec3 p;
 varying vec3 n;
 
@@ -37,8 +39,14 @@ void fragment() {
 		base=mix(base,vec3(.115,.070,.041),schmutz*.24);
 		r=clamp(rauheit+.32*schmutz,.15,.91);
 	} else if(art==2) {
-		base*=.56+.86*detail.b;
+		vec3 q=p*vec3(.35,.8,.8);
+		vec3 photo=texture(holz_farbe,q.yz).rgb*w.x+texture(holz_farbe,q.xz).rgb*w.y+texture(holz_farbe,q.xy).rgb*w.z;
+		base=mix(base*(.56+.86*detail.b),photo*vec3(1.1,.94,.78),.68);
 		r=.77+.18*macro.b;
+		if(grafik_detail>.5){
+			vec3 nr=texture(holz_nr,q.yz).rgb*w.x+texture(holz_nr,q.xz).rgb*w.y+texture(holz_nr,q.xy).rgb*w.z;
+			r=mix(r,nr.b,.70);
+		}
 	} else if(art==3) {
 		base*=.77+.42*feinkorn.b;
 		r=max(rauheit,.61)+.13*detail.b;

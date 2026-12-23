@@ -42,6 +42,8 @@ var _neon_labels: Array = []
 var _mats := {}
 var _t := 0.0
 var _mist: Array[FogVolume] = []
+var _bevel_parts: Array = []
+var _bevel_meshes := {}
 
 
 static func v3(a: Array) -> Vector3:
@@ -116,6 +118,8 @@ func _environment() -> void:
 
 func set_graphics_quality(i: int) -> void:
 	graphics_quality = clampi(i, 0, 3)
+	for entry in _bevel_parts:
+		entry[0].mesh=entry[2] if graphics_quality>=2 else entry[1]
 	RenderingServer.global_shader_parameter_set("grafik_detail",float(graphics_quality))
 	ufer.quality(graphics_quality)
 	var forward := RenderingServer.get_current_rendering_method() == "forward_plus"
@@ -218,6 +222,8 @@ func _surface_finish(original: StandardMaterial3D) -> Material:
 		elif art == 4:
 			muster = preload("res://assets/grafik/kies_stein.png")
 		mat.set_shader_parameter("koernung",muster)
+		mat.set_shader_parameter("holz_farbe",preload("res://assets/grafik/pbr/holz_farbe.jpg"))
+		mat.set_shader_parameter("holz_nr",preload("res://assets/grafik/pbr/holz_nr.jpg"))
 		_mats[key] = mat
 	return _mats[key]
 
@@ -535,6 +541,35 @@ func _bridge(z: float, half: float) -> void:
 				_dyn_omni(at+Vector3.UP*1.65,Color("ffc382"),1.35,5.6)
 
 
+# Analytisch gerundeter Kasten: nur sichtbares Mesh, kein Collider wird ersetzt.
+func _beveled_box(size: Vector3) -> ArrayMesh:
+	var key := str(size)
+	if _bevel_meshes.has(key): return _bevel_meshes[key]
+	var half:=size*.5
+	var radius:=minf(.022,minf(half.x,minf(half.y,half.z))*.36)
+	var inner:=half-Vector3.ONE*radius
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var axes: Array[Vector3]=[Vector3.RIGHT,Vector3.UP,Vector3.BACK]
+	for a in 3:
+		var u: int=(a+1)%3
+		var v: int=(a+2)%3
+		for sign_side in [-1,1]:
+			var grid_u: Array[float]=[-half[u],-inner[u]-.45*radius,-inner[u],inner[u],inner[u]+.45*radius,half[u]]
+			var grid_v: Array[float]=[-half[v],-inner[v]-.45*radius,-inner[v],inner[v],inner[v]+.45*radius,half[v]]
+			for j in 5:
+				for k in 5:
+					for pair in [[k,j],[k,j+1],[k+1,j],[k+1,j],[k,j+1],[k+1,j+1]]:
+						var cube:Vector3=axes[a]*half[a]*sign_side+axes[u]*grid_u[pair[0]]+axes[v]*grid_v[pair[1]]*sign_side
+						var core:=cube.clamp(-inner,inner)
+						var norm:Vector3=(cube-core).normalized()
+						st.set_normal(norm)
+						st.add_vertex(core+norm*radius)
+	var result:=st.commit()
+	_bevel_meshes[key]=result
+	return result
+
+
 func _bridge_finish(mi: MeshInstance3D, tint: Color, plank: bool) -> void:
 	var key := "bridge_%s_%s" % [str(tint),str(plank)]
 	if not _mats.has(key):
@@ -543,8 +578,15 @@ func _bridge_finish(mi: MeshInstance3D, tint: Color, plank: bool) -> void:
 		mat.set_shader_parameter("grund",tint)
 		mat.set_shader_parameter("planke",plank)
 		mat.set_shader_parameter("muster",preload("res://assets/grafik/holz_faser.png"))
+		mat.set_shader_parameter("holz_farbe",preload("res://assets/grafik/pbr/holz_farbe.jpg"))
+		mat.set_shader_parameter("holz_nr",preload("res://assets/grafik/pbr/holz_nr.jpg"))
 		_mats[key] = mat
 	mi.material_override = _mats[key]
+	if mi.mesh is BoxMesh:
+		var base: BoxMesh=mi.mesh
+		var smooth_mesh:=_beveled_box(base.size)
+		_bevel_parts.append([mi,base,smooth_mesh])
+		mi.mesh=smooth_mesh if graphics_quality>=2 else base
 
 
 func _haunt_front() -> void:

@@ -220,6 +220,14 @@ func build() -> void:
 	mat.set_shader_parameter("erde",preload("res://assets/lehm.png"))
 	mat.set_shader_parameter("stein",preload("res://assets/schiefer.png"))
 	mat.set_shader_parameter("schotter",preload("res://assets/grafik/kies_stein.png"))
+	mat.set_shader_parameter("gras_farbe",preload("res://assets/grafik/pbr/gras_farbe.jpg"))
+	mat.set_shader_parameter("gras_nr",preload("res://assets/grafik/pbr/gras_nr.jpg"))
+	mat.set_shader_parameter("weg_farbe",preload("res://assets/grafik/pbr/weg_farbe.jpg"))
+	mat.set_shader_parameter("weg_nr",preload("res://assets/grafik/pbr/weg_nr.jpg"))
+	mat.set_shader_parameter("matsch_farbe",preload("res://assets/grafik/pbr/matsch_farbe.jpg"))
+	mat.set_shader_parameter("matsch_nr",preload("res://assets/grafik/pbr/matsch_nr.jpg"))
+	mat.set_shader_parameter("fels_farbe",preload("res://assets/grafik/pbr/fels_farbe.jpg"))
+	mat.set_shader_parameter("fels_nr",preload("res://assets/grafik/pbr/fels_nr.jpg"))
 	# Die Kollisionsfläche bleibt durchgehend. Sichtbare Teilnetze teilen dieselben Kanten.
 	for z in range(0,DEPTH-1,36):
 		for x in range(0,WIDTH-1,36):
@@ -322,6 +330,8 @@ func _box(p: Vector3,s: Vector3,c: Color) -> void:
 		surface.set_shader_parameter("rauheit",.85)
 		surface.set_shader_parameter("art",4)
 		surface.set_shader_parameter("koernung",preload("res://assets/grafik/kies_stein.png"))
+		surface.set_shader_parameter("holz_farbe",preload("res://assets/grafik/pbr/holz_farbe.jpg"))
+		surface.set_shader_parameter("holz_nr",preload("res://assets/grafik/pbr/holz_nr.jpg"))
 		mi.material_override = surface
 	else:
 		mi.material_override = mat

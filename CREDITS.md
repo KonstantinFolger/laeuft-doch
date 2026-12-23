@@ -73,3 +73,18 @@ Die gemalte Geisterbahnfront (`assets/grafik/geisterfassade.svg`), die
 reproduzierbaren Materialkarten aus `tools/kirmes/oberflaechen.py`,
 Nadelbaum- und Felsgeometrie, Laternen und alle neuen Shader sind Eigenproduktion.
 Keine Fremdmodelle, Texturen, Markenlogos oder fremde Figuren.
+
+## Fotografische PBR-Materialien (Grafik-PBR)
+
+CC0-1.0, Poly Haven, 1K-Diffuse-, OpenGL-Normal- und Rauheitskarten.
+Die externen Dateien sind ausschließlich Texturen, keine fremden Spielmodelle.
+- [Sparse Grass](https://polyhaven.com/a/sparse_grass)
+- [Forest Ground 04](https://polyhaven.com/a/forest_ground_04)
+- [Mud Forest](https://polyhaven.com/a/mud_forest)
+- [Mossy Rock](https://polyhaven.com/a/mossy_rock)
+- [Pine Bark](https://polyhaven.com/a/pine_bark)
+- [Weathered Planks](https://polyhaven.com/a/weathered_planks)
+
+Lizenz: <https://polyhaven.com/license>. Quelle, konkrete Original-URLs und
+MD5-Prüfsummen stehen in `assets/grafik/pbr/QUELLEN.json`. Die RGB-Normaldaten
+werden als RG plus Rauheit im B-Kanal gepackt (`tools/kirmes/polyhaven_materialien.py`).
