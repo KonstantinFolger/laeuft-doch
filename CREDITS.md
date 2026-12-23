@@ -114,3 +114,7 @@ Godot-Geometrie und vorhandenen eigenen Figuren, keine Fremdmodelle.
 ## Nachtschicht: Mitspielerquatsch
 
 Eigene Tape-Bänder aus Godot-Geometrie und bestehendes eigenes Figurenrig.
+
+## Nachtschicht: Fortschritt
+
+Billiggurte und Schmierfett-Dosen aus eigener Godot-Geometrie.

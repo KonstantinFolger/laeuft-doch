@@ -14,6 +14,7 @@ var wagon: Node3D
 var ghost_cart: Node3D
 var panels: Array[Label3D]=[]
 var repairs: Array[Label3D]=[]
+var grease_visuals:Array[Node3D]=[]
 var states: Array[Dictionary]=[]
 var ghost_length:=0.0
 var local_motion:=PackedFloat32Array([0.,0.,0.])
@@ -69,7 +70,20 @@ func _build_station(i:int,repair:bool)->void:
 	l.position=Vector3(0,.89,.28)
 	l.outline_size=3
 	if repair:repairs.append(l)
-	else:panels.append(l)
+	else:
+		panels.append(l)
+		var can_mesh:=CylinderMesh.new()
+		can_mesh.top_radius=.085
+		can_mesh.bottom_radius=.085
+		can_mesh.height=.24
+		can_mesh.radial_segments=12
+		var can:MeshInstance3D=world.prim(can_mesh,"metal",marker,Vector3(.31,1.11,0))
+		var green:=StandardMaterial3D.new()
+		green.albedo_color=Color("739a44")
+		green.roughness=.56
+		can.material_override=green
+		can.visible=false
+		grease_visuals.append(can)
 	world.add_spot("side_repair" if repair else "side_control",i,marker,Vector3(0,.79,.25),.57,2.85)
 
 func _build_ghost()->void:
@@ -169,6 +183,7 @@ func repair(id:int,i:int)->void:
 	if not game.is_server() or not _near(id,i,true):return
 	var s:=states[i]
 	if not s["fault"]:return
+	var before:int=s["repair"]
 	if i==0 and s["repair"]==0 and game.held(id)==0:
 		s["repair"]=2
 		game.effect("clack",REPAIRS[i]+Vector3.UP)
@@ -183,6 +198,7 @@ func repair(id:int,i:int)->void:
 		game.say_to(id,"Neue Sicherung drin. Spuk neu starten.")
 	else:
 		game.say_to(id,repair_hint(i))
+	if before!=2 and s["repair"]==2:game.stat(id,"repariert")
 	game.push()
 
 func repair_hint(i:int)->String:
@@ -364,7 +380,7 @@ func tick(delta:float)->void:
 				_pay(i)
 				_unboard(i,false)
 		# Level 1 remains safer, level 3 earns more but rapidly wears the ride.
-		s["wear"]+=delta*[.003,.015,.045,.080][level]*[1.,1.12,.88][i]
+		s["wear"]+=delta*[.003,.015,.045,.080][level]*[1.,1.12,.88][i]*(.65 if game.up.get("fett",false) else 1.)
 		if s["wear"]>=1.0:fail(i,level==3)
 
 func visual_update(delta:float)->void:
@@ -380,6 +396,7 @@ func visual_update(delta:float)->void:
 		panels[i].text=(FAULTS[i] if s["fault"] else "STUFE %d · %d €"%[s["level"],s["total"]])
 		panels[i].modulate=Color("ff7160") if s["fault"] else Color("c8efbf")
 		repairs[i].text="WARTUNG NÖTIG" if s["fault"] else "BETRIEBSBEREIT"
+		if i<grease_visuals.size():grease_visuals[i].visible=game.up.get("fett",false)
 	wagon.global_transform=world.track.frame(local_motion[1])
 	ghost_cart.global_transform=_ghost_frame(local_motion[2])
 

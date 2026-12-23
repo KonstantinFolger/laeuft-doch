@@ -68,6 +68,8 @@ var _dixi_tueren: Array[Node3D] = []
 var _dixi_vorher := PackedInt32Array([0,0,0])
 var _dixi_timer := PackedFloat32Array([0,0,0])
 var _smoke: CPUParticles3D
+var _strap_visuals: Array[MeshInstance3D]=[]
+var _turbo_tag:Label3D
 var _hot: StandardMaterial3D
 var _organ: AudioStreamPlayer3D
 var _motor: AudioStreamPlayer3D
@@ -164,6 +166,13 @@ func _build_ride() -> void:
 		haut.add_child(b)
 		b.position = Vector3(0,-5.044,.24)
 		_bars.append(b)
+		var strap:MeshInstance3D=world.prim(_box(Vector3(.57,.085,.045)),"metal",b,Vector3(0,.12,.08))
+		var strap_mat:=StandardMaterial3D.new()
+		strap_mat.albedo_color=Color("debd47")
+		strap_mat.roughness=.83
+		strap.material_override=strap_mat
+		strap.visible=false
+		_strap_visuals.append(strap)
 		var tp: Node3D = world.style_model(TAPE_STIL)
 		haut.add_child(tp)
 		_tapes.append(tp)
@@ -255,6 +264,9 @@ func _build_motor() -> void:
 	var h := Node3D.new()
 	add_child(h)
 	h.position = MOTOR
+	_turbo_tag=world.label("TURBO",.13,Color("ffd17e"),h)
+	_turbo_tag.position=Vector3(.32,.68,.44)
+	_turbo_tag.visible=false
 	_hot = StandardMaterial3D.new()
 	_hot.albedo_color = Color("4d5150")
 	_hot.metallic = .44
@@ -367,13 +379,19 @@ func _build_shop() -> void:
 		for i in list.size():
 			var h := Node3D.new()
 			base.add_child(h)
-			h.position = Vector3((i - (list.size()-1)*.5)*1.3,0,0)
+			h.position = Vector3((i-1)*1.3,0,0) if i<3 else Vector3(-2.16 if i==3 else 2.16,.19,0)
+			if i>=3:
+				var package:MeshInstance3D=world.prim(_box(Vector3(.38,.34,.30)),"metal",h,Vector3(0,.10,.08))
+				var package_mat:=StandardMaterial3D.new()
+				package_mat.albedo_color=Color("d4ad45") if i==3 else Color("548d53")
+				package_mat.roughness=.75
+				package.material_override=package_mat
 			var it: Dictionary = game.SHOP[list[i]]
 			var l: Label3D = world.label(it["name"],.09,Color("10252b"),h)
 			l.position = Vector3(0,-.065,.532)
 			var price: Label3D = world.label("%d €" % it["cost"],.13,Color("822034"),h)
 			price.position = Vector3(0,-.183,.532)
-			world.add_spot("buy_"+list[i],0,h,Vector3(0,.2,0),.5,2.8)
+			world.add_spot("buy_"+list[i],0,h,Vector3(0,.2,0),.35 if i>=3 else .5,2.8)
 			world._dyn_omni(h.global_position+Vector3(0,1.4,0),Color("ffdda5"),2.1,3.4)
 		var humor: Label3D = world.label("GARANTIE\nBIS ZUM KAUF",.11,Color("5e2335"),laden)
 		humor.position = Vector3(0,.554,.277)
@@ -464,7 +482,7 @@ func tick(delta: float) -> void:
 					game.effect("clack", seat_pos(i))
 					game.push()
 			OK:
-				if not game.quiet and randf() < 0.0045 * omega * omega * day * delta:
+				if not game.quiet and randf() < 0.0045 * omega * omega * day * delta * (1.15 if game.up.get("gurte",false) else 1.):
 					seat[i] = LOOSE
 					tear[i] = 0.0
 					game.effect("clack", seat_pos(i))
@@ -477,6 +495,7 @@ func tick(delta: float) -> void:
 					game.seat_torn(i)
 	# Fahrgaeste
 	var risk := maxf(0.0, omega - 1.5) * 0.02 if bars else maxf(0.0, omega - 0.6) * 0.25
+	if bars and game.up.get("gurte",false):risk*=.70
 	for i in SEATS:
 		var a = game.guest_on(i)
 		if a == null:
@@ -484,7 +503,7 @@ func tick(delta: float) -> void:
 		if omega > 0.3:
 			a.ridden += delta
 			if not a.paid and a.ridden < game.RIDE_TIME:
-				a.pot += game.FARE * pace() * (0.33 if a.ko else 1.0) * delta
+				a.pot += game.FARE * pace() * (0.33 if a.ko else 1.0) * delta * (1.12 if game.up.get("gurte",false) else 1.)
 			if not a.ko:
 				a.nausea += omega * .02 * float(a.persona()["nausea"]) * delta
 				if a.nausea > 1.0 and not game.quiet:
@@ -552,9 +571,11 @@ func _process(delta: float) -> void:
 		_tapes[i].visible = seat[i] == TAPED
 		_warn[i].visible = seat[i] == LOOSE and blink
 		_gerissen[i].visible = seat[i] == TORN
+		_strap_visuals[i].visible=game.up.get("gurte",false)
 		_bars[i].rotation.x = lerpf(_bars[i].rotation.x, 0.0 if bars else -1.60, minf(1.0,delta*9.0))
 	for licht in _fahrlichter:
 		licht.set_shader_parameter("tempo",omega)
+	if _turbo_tag:_turbo_tag.visible=game.up.get("turbo",false)
 	_wheel.rotation.z = game.side.local_motion[0] if game.side else 0.0
 	for i in 8:
 		var a := _wheel.rotation.z + i * TAU / 8.0

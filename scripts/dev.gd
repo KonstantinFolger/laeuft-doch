@@ -50,6 +50,8 @@ func _ready() -> void:
 			await _oma_shots(a.trim_prefix("oma-bilder="))
 		elif a.begins_with("zonen-bilder="):
 			await _zone_shots(a.trim_prefix("zonen-bilder="))
+		elif a == "fortschrittstest":
+			await _progression_test()
 		elif a == "freundhost":
 			await _friend_host()
 		elif a == "freundjoin":
@@ -413,6 +415,56 @@ func _zone_shots(dir:String)->void:
 		await _snap(dir,entry[0])
 		_render_metrics()
 		cam.queue_free()
+	finished+=1
+
+
+func _buy_view(item:String)->void:
+	for sp in game.world.spots:
+		if sp["kind"]=="buy_"+item:
+			var pos:Vector3=sp["node"].global_transform*sp["off"]
+			var side:Vector3=sp["node"].global_basis.z
+			_view(game.world.safe_ground(pos+side*1.25,.04),pos)
+			return
+
+
+func _progression_test()->void:
+	game.quiet=true
+	game.start_solo("Fortschritt")
+	await wait(.25)
+	check("Soloquote Tag 1/2 erhalten",game.quota_for(1)==300 and game.quota_for(2)==700)
+	check("Spätere Quoten steigen moderater",game.quota_for(3)==1200 and game.quota_for(4)==1800 and game.quota_for(6)>game.quota_for(5))
+	check("Crewgröße beeinflusst Quoten",game.crew_quota(3,1)<game.crew_quota(3,2) and game.crew_quota(3,2)<game.crew_quota(3,4))
+	game.money=500
+	_buy_view("gurte")
+	await wait(.12)
+	game.ask("req_buy",["gurte"])
+	await wait(.1)
+	check("Billiggurte wirklich gekauft",game.up.get("gurte",false) and game.money==405)
+	check("Billiggurt wird am Sitz sichtbar",game.car._strap_visuals[0].visible)
+	_buy_view("fett")
+	await wait(.12)
+	game.ask("req_buy",["fett"])
+	await wait(.1)
+	check("Schmierfett gekauft und sichtbar",game.up.get("fett",false) and game.money==265 and game.side.grease_visuals[0].visible)
+	var side:Dictionary=game.side.states[0]
+	side["level"]=1
+	game.up["fett"]=false
+	side["wear"]=0.0
+	game.side.tick(1.)
+	var normal:float=side["wear"]
+	game.up["fett"]=true
+	side["wear"]=0.
+	game.side.tick(1.)
+	check("Schmierfett verringert Verschleiß",float(side["wear"])<normal*.8)
+	game.stat(1,"repariert",2)
+	game.stat(1,"dixi",1)
+	var awards:Array=game.day_awards()
+	check("Auszeichnungen aus echten Statistiken",awards.size()==2 and str(awards[0][0]).contains("Fortschritt"))
+	game.hud.show_result("LÄUFT DOCH!",[["Fahrgeld",200],awards[0]],200,true,1)
+	await wait(.05)
+	check("Auszeichnung im Abrechnungsmenü",game.hud._result!=null)
+	game.new_day()
+	check("Upgrades bleiben, Statistik zurückgesetzt",game.day==2 and game.quota==700 and game.up.get("gurte",false) and game.up.get("fett",false) and game.daily_stats.is_empty())
 	finished+=1
 
 
@@ -1680,6 +1732,7 @@ func _party_host() -> void:
 	check("4er-Lobby gestartet",game.start_host("Nacht-Host"))
 	await until(func()->bool: return game.names.size()==4,45)
 	check("Vier Spieler auf Host",game.names.size()==4 and game.players.size()==4)
+	check("Viererquote durch Host angepasst",game.quota==game.crew_quota(1,4))
 	await until(func()->bool: return game.car.level==1,20)
 	check("Host übernimmt Hebel-Anfrage des Clients",game.car.level==1)
 	await until(func()->bool:return game.side.states[0]["level"]==1,20)
@@ -1694,6 +1747,7 @@ func _party_join(slot:int) -> void:
 	game.start_join("Nacht-%d"%slot,"127.0.0.1")
 	await until(func()->bool: return game.players.size()==4 and game.me()!=null,45)
 	check("Client %d sieht vier Spieler"%slot,game.players.size()==4 and game.me()!=null)
+	check("Client %d sieht gemeinsame Quote"%slot,game.quota==game.crew_quota(1,4))
 	if game.me()==null:return
 	if slot==1:
 		_view(Vector3(-52,.05,.1),Carousel.PANEL+Vector3.UP)

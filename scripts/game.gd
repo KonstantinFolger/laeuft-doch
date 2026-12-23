@@ -16,7 +16,7 @@ const Dev := preload("res://scripts/dev.gd")
 
 enum Phase { MENU, WORK, RESULT }
 
-const VERSION := "laeuft-doch-10" # Schubsen, Tragen, Abklatschen und Tape unter Freunden.
+const VERSION := "laeuft-doch-11" # Teamquoten, neue Upgrades und Tagesauszeichnungen.
 var river := preload("res://scripts/stroemung.gd").new()
 const PORT := 24817
 const SPAWNS: Array[Vector3] = [Vector3(-52.0, 0.1, 1.6), Vector3(-53.3, 0.1, 2.2), Vector3(-50.7, 0.1, 2.2), Vector3(-52.0, 0.1, 3.2)]
@@ -37,6 +37,8 @@ const SHOP := {
 	"tape": {"name": "PANZERTAPE", "cost": 40, "info": "4 Streifen. Flickt Sitze sofort, hält eine Minute. Klebt auch den Hebel fest."},
 	"turbo": {"name": "TURBOMOTOR", "cost": 250, "info": "Stufe 6 und 7. Der TÜV weiß von nichts."},
 	"barrow": {"name": "SCHUBKARRE", "cost": 120, "info": "Bewusstlose allein wegfahren. Nicht rennen."},
+	"gurte": {"name": "BILLIGGURTE", "cost": 95, "info": "Mehr Fahrgeld, weniger Ausrutscher, etwas mehr Verschleiß."},
+	"fett": {"name": "SCHMIERFETT", "cost": 140, "info": "Nebenfahrgeschäfte verschleißen 35 % langsamer."},
 }
 
 var events:Node
@@ -73,6 +75,10 @@ var quota := 300
 var earned := 0
 var spent := 0
 var stolen_today:=0
+var bonus_today:=0
+var event_fines_today:=0
+var crew_peak:=1
+var daily_stats:Dictionary={}
 var time_left := DAY_TIME
 var pot_show := 0.0
 var lying := 0
@@ -296,6 +302,9 @@ func hello(display_name: String, version := "") -> void:
 		rpc_id(id, "refused", "Der Host hat eine andere Version. Ladet beide die neueste.")
 		return
 	names[id] = display_name.strip_edges().left(16) if display_name.strip_edges() != "" else "Aushilfe %d" % names.size()
+	if phase==Phase.WORK and time_left>DAY_TIME*.7 and names.size()>crew_peak:
+		crew_peak=names.size()
+		quota=crew_quota(day,crew_peak)
 	push()
 	rpc("say", "%s ist zum Dienst erschienen." % names[id])
 
@@ -544,21 +553,53 @@ func _clear_puddles() -> void:
 
 
 static func quota_for(d: int) -> int:
-	var fix := [300, 700, 1500, 3000]
-	if d <= fix.size():
-		return fix[d - 1]
-	return int(round(3000.0 * pow(1.6, d - 4) / 100.0)) * 100
+	var fix := [300,700,1200,1800,2400]
+	if d<=0:return fix[0]
+	if d<=fix.size():return fix[d-1]
+	return int(round(2400.0*pow(1.25,d-5)/100.0))*100
+
+
+static func crew_quota(day:int,crew:int)->int:
+	var factor:float=[1.,1.4,1.75,2.1][clampi(crew,1,4)-1]
+	return int(round(quota_for(day)*factor/50.0))*50
+
+
+func stat(id:int,key:String,amount:=1)->void:
+	if not is_server() or not names.has(id):return
+	if not daily_stats.has(id):daily_stats[id]={}
+	daily_stats[id][key]=int(daily_stats[id].get(key,0))+amount
+
+
+func day_awards()->Array:
+	var result:Array=[]
+	var ids:Array=daily_stats.keys()
+	ids.sort()
+	for pair in [["repariert","SCHRAUBENSCHLÜSSEL DES TAGES"],["dixi","DIXI-ZAUBERER"],["service","KIRMES-KURIER"],["shove","SCHUBS-GEWERKSCHAFT"]]:
+		var best:=0
+		var count:=0
+		for id in ids:
+			if not names.has(id):continue
+			var value:int=daily_stats[id].get(pair[0],0)
+			if value>count:count=value;best=id
+		if count>0:
+			result.append(["%s: %s (%d)"%[pair[1],names[best],count],null])
+		if result.size()>=3:break
+	return result
 
 
 func new_day() -> void:
 	_clear_yard()
 	day += 1
-	quota = quota_for(day)
+	crew_peak=maxi(1,names.size())
+	quota = crew_quota(day,crew_peak)
 	phase = Phase.WORK
 	time_left = DAY_TIME
 	earned = 0
 	spent = 0
 	stolen_today=0
+	bonus_today=0
+	event_fines_today=0
+	daily_stats.clear()
 	lying = 0
 	fired = false
 	_warned = 0
@@ -595,7 +636,12 @@ func _end_day() -> void:
 		if a.state != Actor.HIDDEN and a.ko:
 			bodies += 1
 	var stashed := dixi[0] + dixi[1] + dixi[2]
-	var lines := [["Fahrgeld", earned]]
+	var side_total:=0
+	for s in side.states:side_total+=int(s["total"])
+	var lines := [["Fahrgeld Drehwurm",earned-side_total-bonus_today]]
+	if side_total>0:lines.append(["Nebenfahrgeschäfte",side_total])
+	if bonus_today>0:lines.append(["Bonus",bonus_today])
+	if event_fines_today>0:lines.append(["TÜV (bereits abgezogen)",-event_fines_today])
 	if service_paid>0:
 		lines.append(["Serviceaufträge",service_paid])
 	if stolen_today>0:
@@ -609,6 +655,7 @@ func _end_day() -> void:
 		lines.append(["%d Personen im Dixi (nie gesehen)" % stashed, 0])
 	money -= fine
 	lines.append(["Quote für den Chef", -quota])
+	lines.append_array(day_awards())
 	var ok := money >= quota
 	money -= quota
 	fired = not ok
@@ -812,6 +859,7 @@ func req_tape(i: int) -> void:
 		car.seat[i] = Carousel.TAPED
 		car.tape_t[i] = 60.0
 	tape -= 1
+	if i>=0:stat(_sender(),"repariert")
 	effect("tape", car.seat_pos(i) if i >= 0 else Carousel.PANEL + Vector3.UP)
 	push()
 
@@ -820,6 +868,7 @@ func req_tape(i: int) -> void:
 func req_fix(i: int) -> void:
 	if _busy() or not is_server() or i < 0 or i >= Carousel.SEATS or car.seat[i] == Carousel.TORN:
 		return
+	if car.seat[i]!=Carousel.OK:stat(_sender(),"repariert")
 	car.seat[i] = Carousel.OK
 	car.tear[i] = 0.0
 	effect("tight", car.seat_pos(i))
@@ -895,6 +944,7 @@ func req_friend_action(pid:int,action:String)->void:
 	match action:
 		"shove":
 			friend_cooldown[id]=1.7
+			stat(id,"shove")
 			tell(pid,"fling",[dir*3.0+Vector3.UP*1.1,false])
 			effect("slap",other.global_position+Vector3.UP)
 		"carry":
@@ -1192,6 +1242,7 @@ func req_service(target: int) -> void:
 	money+=SERVICE_PAY
 	service_paid+=SERVICE_PAY
 	jobs_done+=1
+	stat(id,"service")
 	job=-1
 	effect("coin",SERVICE_POS[target]+Vector3.UP)
 	shout("Ersatzteile geliefert. %d € extra." % SERVICE_PAY)
@@ -1276,6 +1327,7 @@ func req_put(kind: String, arg: int) -> void:
 				say_to(id, "Da passt keiner mehr rein. Echt nicht.")
 				return
 			dixi[arg] += 1
+			stat(id,"dixi")
 			_let_go_of(c)
 			a.gone()
 			effect("slap", Carousel.DIXI[arg] + Vector3.UP)
@@ -1360,6 +1412,13 @@ func req_buy(item: String) -> void:
 	if _busy() or not is_server() or not SHOP.has(item):
 		return
 	var id := _sender()
+	if item in ["gurte","fett"]:
+		var near_shop:=false
+		for sp in world.spots:
+			if sp["kind"]=="buy_"+item and players.has(id):
+				var q:Vector3=sp["node"].global_transform*sp["off"]
+				if players[id].global_position.distance_to(q)<3.4:near_shop=true
+		if not near_shop:return
 	var cost: int = SHOP[item]["cost"]
 	if item != "tape" and up.get(item, false):
 		return

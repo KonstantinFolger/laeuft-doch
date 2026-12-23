@@ -9,7 +9,7 @@ Basis: `fe78530` (grafik-pbr-fix, verifiziert aus dem Nutzer-Bundle). Branch `na
 - [x] 4 Gasttypen/Reaktionen: Macken, Sprüche, klauen, verlaufen, ausflippen, kotzen.
 - [x] 5 Mindestens acht echte Zufallsereignisse pro Spiel.
 - [x] 6 Friendslop-Physik: Tragen, Werfen, Schubsen, Festtapen, Schubkarre.
-- [ ] 7 Spieltage, Quoten, sichtbare Upgrades, Abrechnung.
+- [x] 7 Spieltage, Quoten, sichtbare Upgrades, Abrechnung.
 - [ ] 8 Geräusche, Musik, Durchsagen.
 - [ ] 9 Menü, Einstellungen, 2min Einstieg, Animationen, Kamera/Partikel.
 - [ ] Danach spielerischer QA-Zyklus: je 10 Minuten, Bilder, drei größte Schwächen beheben.
@@ -44,3 +44,7 @@ Forward+ und echte GPU-Metriken am Cloud-PC bislang nicht verfügbar; lokale Dis
 ## Etappe 06 – Quatsch unter Freunden
 - Wache Spieler gezielt abklatschen, packen, schubsen und mit sichtbarem Tape kurz festsetzen. Gehostete Reichweiten-/Zustands- und Cooldown-Prüfungen; Tape selbst nach 5 Sekunden oder sofort mit T lösbar; mit Sprung kann der frisch Getragene aussteigen. Ragdoll-Tragen/-Werfen, Karussell, Cart/Karre nutzen die bestehenden Physiksysteme.
 - Netzwerkversion 10. 81 Prüfungen grün: Selbsttest 47, Freund-Host 9 / Client 8, Viererparty 17. Abklatschen, sichtbares Tape, Lösen, wacher Mitspieler, Schubkarre und echter Ragdollwurf/-schubser in zwei Instanzen getestet.
+
+## Etappe 07 – Fortschritt
+- Teamquoten aus Spielerzahl, moderaterer Anstieg ab Tag 3, zwei sichtbare spielwirksame Upgrades (Billiggurte und Schmierfett). Abrechnung trennt Nebenfahrten, Bonus, TÜV und vergibt echte Tagesauszeichnungen nach Spielerstatistik.
+- Netzwerkversion 11. 90 Prüfungen grün: Fortschritt 10, Selbsttest 47, Werkstatt 12, Viererparty 21 (gemeinsame Quote und Fahrten). Langzeitbalance noch nicht praktisch abgenommen.

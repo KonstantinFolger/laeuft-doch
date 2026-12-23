@@ -199,12 +199,14 @@ func finish(resolved:bool)->void:
 	if current==1 and not resolved:
 		var fine:=mini(120,game.lying*30)
 		game.money-=fine
+		game.event_fines_today+=fine
 		if fine>0:game.shout("TÜV: %d € Strafe für die herumliegenden Gäste."%fine)
 		else:game.shout("TÜV bestanden. Sagen wir niemandem weiter.")
 	if current==5:
 		if game.earned-base_earned>=30:
 			game.money+=35
 			game.earned+=35
+			game.bonus_today+=35
 			game.shout("CHEF: 35 € Bonus. Aber gewöhnt euch nicht dran.")
 		else:game.shout("CHEF: Kein Bonus. Weiterarbeiten.")
 	current=-1

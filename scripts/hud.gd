@@ -444,7 +444,7 @@ func show_result(head: String, lines: Array, total: int, good: bool, day: int) -
 	p.offset_top = -300
 	_result.add_child(p)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 9)
+	v.add_theme_constant_override("separation", 6)
 	p.add_child(v)
 	var ink := Color(0.10, 0.10, 0.13)
 	var s := _paper(v, 15, _mono, ink)
@@ -454,7 +454,11 @@ func show_result(head: String, lines: Array, total: int, good: bool, day: int) -
 	h.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	h.custom_minimum_size.x = 590
 	for l in lines:
-		_money_row(v, l[0], l[1], ink, 16)
+		if l[1]==null:
+			var award:=_paper(v,14,_mono,Color("79522c"))
+			award.text="★ "+str(l[0])
+			award.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		else:_money_row(v, l[0], l[1], ink, 16)
 	v.add_child(HSeparator.new())
 	_money_row(v, "Bleibt in der Kasse", total, ink, 22)
 	_button("Nächster Tag" if good else "Noch mal von vorn", v, func() -> void: game.ask("req_next", []), true)
