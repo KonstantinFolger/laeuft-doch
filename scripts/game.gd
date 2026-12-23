@@ -121,7 +121,7 @@ func _ready() -> void:
 	for i in 3:
 		var cart := Dienstcart.new()
 		add_child(cart)
-		cart.setup(self,i,Vector3(-39,0,10) if i==0 else Vector3(1.0+i*4.5,0,-29.5))
+		cart.setup(self,i,Vector3(-39,0,10) if i==0 else Vector3(5.5 if i==1 else 12.0,0,-27.1))
 		carts.append(cart)
 	_build_service_spots()
 	voice = Voice.new()

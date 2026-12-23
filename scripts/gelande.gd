@@ -5,17 +5,25 @@ const BOUNDS := Rect2(-81,-94,176,121)
 const GRID := Rect2(-85,-98,184,129)
 const ROUTES := [
 	[Vector2(-49,25),Vector2(-45,16),Vector2(-38,11),Vector2(-37,-16),Vector2(-30,-32),Vector2(-12,-32),Vector2(7,-32)],
-	[Vector2(7,-32),Vector2(16,-38),Vector2(21,-48),Vector2(30,-51),Vector2(37,-45),Vector2(52,-44),Vector2(67,-45),Vector2(75,-39),Vector2(73,-24),Vector2(65,-13),Vector2(40,-5),Vector2(19,-9),Vector2(2,-23),Vector2(1,-32),Vector2(7,-32)],
-	[Vector2(7,-32),Vector2(-3,-32),Vector2(-6,-49),Vector2(-14,-63),Vector2(-32,-63),Vector2(-42,-60),Vector2(-55,-59),Vector2(-60,-43),Vector2(-45,-26),Vector2(-37,-16)],
+	[Vector2(7,-32),Vector2(19,-32),Vector2(33,-26),Vector2(38,-35),Vector2(24,-40),Vector2(21,-50),Vector2(30,-52),Vector2(39,-45),Vector2(52,-44),Vector2(67,-45),Vector2(75,-39),Vector2(73,-24),Vector2(65,-13),Vector2(40,-5),Vector2(19,-9),Vector2(2,-23),Vector2(1,-32),Vector2(7,-32)],
+	[Vector2(7,-32),Vector2(-3,-32),Vector2(-6,-49),Vector2(-9,-63),Vector2(-14,-63),Vector2(-32,-63),Vector2(-42,-60),Vector2(-55,-59),Vector2(-60,-43),Vector2(-45,-26),Vector2(-37,-16)],
 	[Vector2(65,-13),Vector2(64,-3),Vector2(63,-1)],
 	[Vector2(-37,-16),Vector2(-36,4),Vector2(-41,12)]
 ]
 const PATHS := [
 	[Vector2(-46,-4),Vector2(-29,-10),Vector2(-9,-10),Vector2(-4,-21),Vector2(-2,-32),Vector2(7,-32)],
-	[Vector2(15,-38),Vector2(15,-50),Vector2(24,-66),Vector2(32,-69),Vector2(42,-67)],
+	[Vector2(12,-40),Vector2(13,-54),Vector2(24,-66),Vector2(32,-69),Vector2(42,-67)],
 	[Vector2(7,-24),Vector2(30,-20),Vector2(47,-13),Vector2(62,-5)],
 	[Vector2(-55,-28),Vector2(-54,-44),Vector2(-53,-60)]
 ]
+const LEVELS := [
+	[0,0,0,0,0,0,0],
+	[0,0,2.4,5.6,8.0,11.5,12,12,12,12,9.3,1.8,-2,-2,0,0,0,0],
+	[0,0,.2,0,0,0,2,2,.8,0,0],
+	[-2,-2,-2],
+	[0,0,0]
+]
+const TRAILS := [[0,0,0,0,0,0],[0,6,12,12,12],[0,0,-1.7,-2],[0,.7,2]]
 const CROSSINGS := [-10.0,-32.0,-63.0]
 const WATER := -1.02
 
@@ -28,7 +36,7 @@ static func bank(z: float) -> float:
 const HAZARDS := [
 	[Vector2(-24,-63),"WACKELBRÜCKE","bridge"],
 	[Vector2(-5,-48),"WURZELWEG","roots"],
-	[Vector2(27,-52),"STEILE AUFFAHRT","slope"],
+	[Vector2(30,-39),"STEILE AUFFAHRT","slope"],
 	[Vector2(66,-12),"SCHLAMMWIESE","mud"],
 	[Vector2(33,-7),"ÜBERFLUTETE SENKE","water"],
 	[Vector2(-35,-16),"ACHTUNG GÄSTE","crossing"]
@@ -44,42 +52,107 @@ static func _terrace(p: Vector2, box: Rect2, fade: float) -> float:
 
 
 static func creek_x(z: float) -> float:
-	return -21.0 + 3.8*sin((z+31.0)*.112)
+	return lerpf(-21.0 + 3.8*sin((z+31.0)*.112),-17.5+1.1*sin(z*.24),smoothstep(-12,1,z))
 
 
-static func raw_height(x: float, z: float) -> float:
-	var p := Vector2(x,z)
-	var hill := 12.0*_terrace(p,Rect2(25,-87,59,40),25.0)
-	var ghost := 2.0*_terrace(p,Rect2(-68,-84,29,25),12.0)
-	var low := -2.0*_terrace(p,Rect2(44,-10,38,25),13.0)
-	var h := hill+ghost+low
-	# Der Hauptplatz und Betriebshof bleiben eben, damit das aktuelle Spiel funktioniert.
-	var flat := maxf(_terrace(p,Rect2(-78,-24,53,50),6.0),_terrace(p,Rect2(-3,-42,20,20),9.0))
-	h = lerpf(h,0.0,flat)
-	var crossing := bank(z)
-	var creek := (1.0-smoothstep(1.45,6.0,absf(x-creek_x(z))))*crossing
-	h -= creek*1.82
-	# Kleine echte Unebenheiten außerhalb der ebenen Attraktionsflächen.
-	var irregular := (1.0-flat)*(1.0-_terrace(p,Rect2(24,-87,60,40),6.0))*(1.0-_terrace(p,Rect2(-68,-84,29,25),3.0))*(1.0-_terrace(p,Rect2(44,-10,38,25),4.0))
-	h += sin(x*.24)*cos(z*.18)*.23*irregular*crossing
-	# Der Zaun steht vollständig auf Bodenhöhe 0.
-	var edge := minf(minf(x-BOUNDS.position.x,BOUNDS.end.x-x), minf(z-BOUNDS.position.y,BOUNDS.end.y-z))
-	return h*smoothstep(0.0,5.0,edge)
+# Halbmeterraster. Dieselben gepackten Werte bilden Kollisionsdreiecke, Mesh und Höhenabfrage.
+const WIDTH := 369
+const DEPTH := 259
+static var _samples := PackedFloat32Array()
+var _road := PackedFloat32Array()
+var _foot := PackedFloat32Array()
+var _grade := PackedFloat32Array()
+var _trail := PackedFloat32Array()
+var _noise := FastNoiseLite.new()
+
+
+static func _index(x: int,z: int) -> int:
+	return clampi(z,0,DEPTH-1)*WIDTH+clampi(x,0,WIDTH-1)
 
 
 static func height_at(x: float,z: float) -> float:
-	# Baryzentrische Interpolation der 1-m-Dreiecke: stimmt mit physischer Fläche überein.
-	var ix := floorf(x)
-	var iz := floorf(z)
-	var u := x-ix
-	var v := z-iz
-	var a := raw_height(ix,iz)
-	var b := raw_height(ix+1,iz)
-	var c := raw_height(ix,iz+1)
-	var d := raw_height(ix+1,iz+1)
+	var p := (Vector2(x,z)-GRID.position)*2.0
+	var ix := floori(p.x)
+	var iz := floori(p.y)
+	var u := p.x-ix
+	var v := p.y-iz
+	var b := _samples[_index(ix+1,iz)]
+	var c := _samples[_index(ix,iz+1)]
 	if u+v <= 1.0:
+		var a := _samples[_index(ix,iz)]
 		return a+(b-a)*u+(c-a)*v
+	var d := _samples[_index(ix+1,iz+1)]
 	return d+(c-d)*(1.0-u)+(b-d)*(1.0-v)
+
+
+func margins(p: Vector2) -> Vector2:
+	var grid := (p-GRID.position)*2
+	var i := _index(roundi(grid.x),roundi(grid.y))
+	return Vector2(_road[i],_foot[i])
+
+
+# Chaikin-Rundung in Lage und Höhe, dann Projektion auf die jeweils nächste Teilstrecke.
+func _stamp(points: Array, heights: Array, distance: PackedFloat32Array, levels: PackedFloat32Array) -> void:
+	assert(points.size()==heights.size())
+	var pts := _rounded(points)
+	var vertical := []
+	for h in heights:
+		vertical.append(Vector2(h,0))
+	var ys := _rounded(vertical)
+	for k in pts.size()-1:
+		var a := pts[k]
+		var b := pts[k+1]
+		var lo := ((a.min(b)-GRID.position-Vector2(7,7))*2).floor()
+		var hi := ((a.max(b)-GRID.position+Vector2(7,7))*2).ceil()
+		for iz in range(maxi(0,int(lo.y)),mini(DEPTH,int(hi.y))):
+			for ix in range(maxi(0,int(lo.x)),mini(WIDTH,int(hi.x))):
+				var i := iz*WIDTH+ix
+				var p := GRID.position+Vector2(ix,iz)*.5
+				var t := clampf((p-a).dot(b-a)/a.distance_squared_to(b),0,1)
+				var d := p.distance_to(a.lerp(b,t))
+				if d<distance[i]:
+					distance[i]=d
+					levels[i]=lerpf(ys[k].x,ys[k+1].x,t)
+
+
+func raw_height(x: float,z: float,i: int) -> float:
+	var p := Vector2(x,z)
+	var road := _road[i]
+	var path := _foot[i]
+	var meadow := _noise.get_noise_2d(x,z)
+	var bump := _noise.get_noise_2d(x*4.2,z*4.2)
+	var detail := _noise.get_noise_2d(x*15,z*15)
+	var slope := _terrace(p,Rect2(25,-87,59,40),24)
+	var woods := _terrace(p,Rect2(-68,-84,29,25),12)
+	var wheel := _terrace(p,Rect2(44,-10,38,25),14)
+	var plaza := _terrace(p,Rect2(-78,-24,53,50),5)
+	var yard := _terrace(p,Rect2(-3,-42,20,20),6)
+	var valley := absf(x-creek_x(z))
+	var crossing := bank(z)
+	var h := slope*12+woods*2-wheel*2
+	var open := smoothstep(0,1,minf(road*.26,path*.43))
+	# Felsbänder, Wasserrinnen und ausgespülte Böschungen abseits der Zufahrten.
+	var ridge := slope*(1.0-slope)*4
+	h += open*(meadow*2.35+bump*.64+detail*.115)
+	h += ridge*open*(.83*sin(h*1.72+meadow*2.0)+1.55*bump-1.42*exp(-absf(meadow)*11))
+	h = lerpf(h,_trail[i],1.0-smoothstep(1.25,4.2,path))
+	h = lerpf(h,_grade[i],1.0-smoothstep(2.4,6.6,road))
+	var rut := 1.0-smoothstep(.04,.40,absf(road-.79))
+	var pothole := smoothstep(.34,.74,bump+detail*.22)
+	var muddy := 1.0-smoothstep(7,13,p.distance_to(HAZARDS[3][0]))
+	var cut := (1.0-smoothstep(1.85,2.85,road))*(.10+rut*(.088+muddy*.11)+pothole*.19)
+	h += (detail*.056+bump*.14-cut)*smoothstep(6,11,valley)
+	# Die Fahrgeschäfte und Versorgungsflächen brauchen plane Fundamente.
+	h = lerpf(h,12,_terrace(p,Rect2(25,-87,59,40),2.6))
+	h = lerpf(h,2,_terrace(p,Rect2(-69,-84,30,25),3.0))
+	h = lerpf(h,-2,_terrace(p,Rect2(44,-10,38,25),3.0))
+	h = lerpf(h,0,maxf(plaza,yard))
+	# Sanfte Kiesbänke, auch vor und hinter den Brücken.
+	var width := 5.85+meadow*.65+bump*.19
+	var bed := (1.0-smoothstep(1.28,width,valley))*crossing
+	h = lerpf(-1.82*bed,h,smoothstep(5.8,11.0,valley))
+	var edge := minf(minf(x-BOUNDS.position.x,BOUNDS.end.x-x),minf(z-BOUNDS.position.y,BOUNDS.end.y-z))
+	return h*smoothstep(0,6.5,edge)
 
 
 static func surface_at(pos: Vector3) -> String:
@@ -98,51 +171,65 @@ static func surface_at(pos: Vector3) -> String:
 
 
 func build() -> void:
-	name = "Gelände 2"
-	for route in ROUTES:
-		var path := _smooth(route)
+	name = "Bachtal"
+	_noise.seed=43472
+	_noise.frequency=.048
+	_noise.fractal_type=FastNoiseLite.FRACTAL_NONE
+	_samples.resize(WIDTH*DEPTH)
+	_road.resize(WIDTH*DEPTH)
+	_foot.resize(WIDTH*DEPTH)
+	_grade.resize(WIDTH*DEPTH)
+	_trail.resize(WIDTH*DEPTH)
+	_road.fill(7.0)
+	_foot.fill(7.0)
+	for k in ROUTES.size():
+		var path := _smooth(ROUTES[k])
 		routes.append(path)
 		road_points.append_array(path)
-	var mesh := SurfaceTool.new()
-	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for z in range(int(GRID.position.y),int(GRID.end.y)):
-		for x in range(int(GRID.position.x),int(GRID.end.x)):
-			var a := Vector2(x,z)
-			var b := a+Vector2.RIGHT
-			var c := a+Vector2.DOWN
-			var d := a+Vector2.ONE
-			for p: Vector2 in [a,b,c,b,d,c]:
-				var y := raw_height(p.x,p.y)
-				var shade := .88+.12*sin(p.x*1.1)*cos(p.y*.78)
-				var color := Color("394b3e").lerp(Color("555b3e"),clampf(y/12.0,0.0,1.0))*shade
-				color.a = 1.0
-				if y < -.8:
-					color = Color("414e4a")*shade
-				mesh.set_color(color)
-				mesh.set_normal(Vector3(raw_height(p.x-.3,p.y)-raw_height(p.x+.3,p.y),.6,raw_height(p.x,p.y-.3)-raw_height(p.x,p.y+.3)).normalized())
-				mesh.add_vertex(Vector3(p.x,y,p.y))
-	mesh.index()
-	ground_mesh = mesh.commit()
+		_stamp(ROUTES[k],LEVELS[k],_road,_grade)
+	for k in PATHS.size():
+		_stamp(PATHS[k],TRAILS[k],_foot,_trail)
+	var pos := PackedVector3Array()
+	var normal := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var indices := PackedInt32Array()
+	for z in DEPTH:
+		for x in WIDTH:
+			var p := GRID.position+Vector2(x,z)*.5
+			var i := z*WIDTH+x
+			_samples[i]=raw_height(p.x,p.y,i)
+			pos.append(Vector3(p.x,_samples[i],p.y))
+			uv.append(Vector2(_road[i],_foot[i]))
+	for z in DEPTH:
+		for x in WIDTH:
+			var i := z*WIDTH+x
+			normal.append(Vector3(_samples[_index(x-1,z)]-_samples[_index(x+1,z)],1,
+				_samples[_index(x,z-1)]-_samples[_index(x,z+1)]).normalized())
+			if x<WIDTH-1 and z<DEPTH-1:
+				indices.append_array(PackedInt32Array([i,i+1,i+WIDTH,i+1,i+1+WIDTH,i+WIDTH]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX]=pos
+	arrays[Mesh.ARRAY_NORMAL]=normal
+	arrays[Mesh.ARRAY_TEX_UV]=uv
+	arrays[Mesh.ARRAY_INDEX]=indices
+	ground_mesh=ArrayMesh.new()
+	ground_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	var mi := MeshInstance3D.new()
 	mi.name = "Terrain"
 	mi.mesh = ground_mesh
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.vertex_color_is_srgb = true
-	mat.roughness = .97
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mat := ShaderMaterial.new()
+	mat.shader=preload("res://shaders/kirmes/bachtal.gdshader")
+	mat.set_shader_parameter("erde",preload("res://assets/lehm.png"))
+	mat.set_shader_parameter("stein",preload("res://assets/schiefer.png"))
 	mi.material_override = mat
 	mi.layers = 16
 	add_child(mi)
-	for route in routes:
-		_road_mesh(route,2.1,Color("766950"))
-	for path in PATHS:
-		_road_mesh(_smooth(path),.75,Color("625e4f"))
 	_water()
 	_depot()
 
 
-func _smooth(raw: Array) -> PackedVector2Array:
+func _rounded(raw: Array) -> PackedVector2Array:
 	var pts := PackedVector2Array(raw)
 	for j in 3:
 		var next := PackedVector2Array([pts[0]])
@@ -151,6 +238,11 @@ func _smooth(raw: Array) -> PackedVector2Array:
 			next.append(pts[i].lerp(pts[i+1],.75))
 		next.append(pts[-1])
 		pts = next
+	return pts
+
+
+func _smooth(raw: Array) -> PackedVector2Array:
+	var pts := _rounded(raw)
 	var result := PackedVector2Array()
 	for i in pts.size()-1:
 		var n := maxi(1,ceili(pts[i].distance_to(pts[i+1])/.7))
@@ -160,38 +252,6 @@ func _smooth(raw: Array) -> PackedVector2Array:
 	return result
 
 
-func _road_mesh(path: PackedVector2Array, half: float, col: Color) -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-	for i in path.size():
-		var p := path[i]
-		var along := (path[mini(i+1,path.size()-1)]-path[maxi(i-1,0)]).normalized()
-		var lateral := Vector2(-along.y,along.x)
-		for side in [-1,1]:
-			var q: Vector2 = p+lateral*half*side
-			var surface := surface_at(Vector3(q.x,0,q.y))
-			var c := col
-			if surface == "mud": c=Color("4e4934")
-			elif surface == "water": c=Color("586c64")
-			elif surface == "bridge": c=Color("96714d")
-			c *= .92+.08*sin(i*.88)
-			c.a = 1.0
-			st.set_color(c)
-			st.set_normal(Vector3.UP)
-			st.add_vertex(Vector3(q.x,height_at(q.x,q.y)+.035,q.y))
-	var m := MeshInstance3D.new()
-	m.mesh = st.commit()
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.vertex_color_is_srgb = true
-	mat.roughness = .87
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.material_override = mat
-	m.layers = 16
-	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(m)
-
-
 func _water() -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
@@ -199,7 +259,7 @@ func _water() -> void:
 		var x := creek_x(z)
 		var flat := bank(z)
 		for i in [-1,1]:
-			var q: float = x+5.0*i
+			var q: float = x+4.9*i*flat
 			st.set_normal(Vector3.UP)
 			st.add_vertex(Vector3(q,WATER,z))
 	var water := MeshInstance3D.new()
@@ -218,7 +278,7 @@ func _depot() -> void:
 	# Ein sichtbarer Cart-Pool; fahrbare Fahrzeuge werden im nächsten Teilschritt ergänzt.
 	_box(Vector3(7,.05,-32),Vector3(17,.08,15),Color("404c48"))
 	for i in 3:
-		var at := Vector3(1.0+i*4.5,.10,-27.5)
+		var at := Vector3([1.0,5.5,12.0][i],.10,-25.1)
 		_box(at,Vector3(3.6,.03,.11),Color("d4b452"))
 		_box(at+Vector3(0,0,-4),Vector3(3.6,.03,.11),Color("d4b452"))
 
