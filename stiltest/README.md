@@ -56,6 +56,6 @@ blender -b --factory-startup --python-exit-code 1 -P tools/stiltest/bauen.py
 godot --headless --path . --import
 ```
 
-Für nur ein Modul an den Blender-Aufruf z. B. `-- karussell` anhängen.
+Für ein Einzelmodell an den Blender-Aufruf `-- karussell` oder `-- bude` anhängen.
 Alle Maßangaben sind in Metern. Lokales -Y in Blender zeigt nach +Z in Godot.
 Das Sitzmodell hat seinen Ursprung zwischen den oberen Kettengelenken.
