@@ -537,14 +537,19 @@ func find_target() -> Dictionary:
 	var score:=INF
 	var control:Dictionary={}
 	var control_score:=.63
+	var blocked_control:=false
 	var moving:bool=not game.car.still()
 	for sp in game.world.spots:
 		var pos:Vector3=sp["node"].global_transform*sp["off"]
 		if pos.distance_squared_to(cam.global_position)>30.:continue
 		var fly:bool=moving and sp["kind"]=="swing"
 		var panel_button:bool=sp["kind"] in ["lever","bars","estop"]
-		var q:=_aim(pos,1.1 if fly else sp["radius"],4.6 if fly else sp["reach"],1.75 if panel_button else 1.)
+		var station_button:bool=sp["kind"] in ["event_action","side_control","side_repair"]
+		var vertical:=1.75 if panel_button else (1.45 if station_button else 1.)
+		var q:=_aim(pos,1.1 if fly else sp["radius"],4.6 if fly else sp["reach"],vertical)
 		var button:bool=code==0 and sp["kind"] in ["lever","bars","estop","side_control","event_action"]
+		if code!=0 and q<.85 and sp["kind"] in ["lever","bars","estop","side_control","side_repair","event_action"]:
+			if sp["kind"]!="event_action" or game.events.active_action(sp["arg"]):blocked_control=true
 		if q>=score and (not button or q>=control_score):continue
 		var t:=_spot(sp,code)
 		if t.is_empty():continue
@@ -574,7 +579,7 @@ func find_target() -> Dictionary:
 		if code > -101 and game.props[1].active and game.cargo == 0:
 			if _aim(game.props[1].global_position + Vector3(0, 0.2, 0), 0.8, 2.9) < score:
 				best = {"kind": "load"}
-		return best if not best.is_empty() else {"kind": "carry"}
+		return best if not best.is_empty() else {"kind":"carry","hands_full_control":blocked_control}
 	for a: Actor in game.actors:
 		if a.state in [Actor.HIDDEN, Actor.RIDE, Actor.BOARD, Actor.SIDE] or game.holders(a.code()).size() > 1 or game.cart_for_cargo(a.code()):
 			continue

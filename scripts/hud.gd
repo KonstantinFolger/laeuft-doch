@@ -792,7 +792,7 @@ func _process(delta: float) -> void:
 		if not nearby.is_empty():_buff.text+="\n"+nearby
 	if game.events and game.events.current>=0:
 		_buff.text+="\n"+game.events.NAMES[game.events.current]+" · %ds"%ceili(game.events.remaining)
-		if game.events.current==0:_buff.text+="\nSicherung: "+("links am Drehwurm" if game.names.size()==1 else "Betriebshof")
+		if game.events.current==0:_buff.text+="\n"+fuse_status(p.id)
 		elif game.events.current==1 and game.lying==0:_buff.text+="\nKeine Gäste-Strafe · Rauchen verboten"
 		elif game.events.current==5:
 			var gain:=clampi(game.earned-game.events.base_earned,0,30)
@@ -817,6 +817,23 @@ func _process(delta: float) -> void:
 		elif cart.driver==p.id or (p.state==p.WALK and not cart.driver and cart.position.distance_to(p.position)<3.8 and not game.held(p.id)):
 			_prompt.text+="\n[Q] Winde · Baum, Fels oder Cart anvisieren"
 			break
+
+
+# Help crews allocate the existing emergency task without guessing who is closest.
+func fuse_status(id:int)->String:
+	var solo:bool=game.names.size()==1
+	var location:Vector3=game.events.ACTIONS[3 if solo else 0]
+	var nearest:=0
+	var distance:=INF
+	for pid in game.players:
+		var p:Node=game.players[pid]
+		if p.state==p.RAG or game.seat_of(pid)>=0 or game.hang_of(pid)>=0:continue
+		var d:float=p.global_position.distance_to(location)
+		if d<distance:nearest=pid;distance=d
+	if nearest==0:return "Sicherung: "+("links am Drehwurm" if solo else "Betriebshof")
+	if solo:return "Notsicherung links · %d m"%roundi(distance)
+	var name:String="Du" if nearest==id else str(game.names.get(nearest,"Crew")).left(12)
+	return "Sicherung Hof · %s %d m"%[name,roundi(distance)]
 
 
 # Faults elsewhere are summarized, not allowed to conceal the ride the
@@ -941,7 +958,8 @@ func _prompt_text(p: Node) -> String:
 			if prop and prop.kind=="kippe":
 				var action:="Ausgeraucht" if game.smoke.spent_cigs.has(k) else ("[R] Ziehen" if game.smoke.lit.has(k) else "[R] Anzünden")
 				return action+" · [C] wegschnippen · [H] zustecken\n[E] ablegen · [Linksklick] werfen"
-			return "[E] Loslassen" if k == game.props[1].code() else "[E] Loslassen   [Linksklick] werfen"
+			var prefix:="Hände voll · " if p.target.get("hands_full_control",false) else ""
+			return prefix+("[E] Loslassen" if k==game.props[1].code() else "[E] Loslassen   [Linksklick] werfen")
 	if kind.begins_with("buy_"):
 		var it: Dictionary = game.SHOP[kind.trim_prefix("buy_")]
 		return "[E] %s kaufen, %d €\n%s" % [it["name"], it["cost"], it["info"]]

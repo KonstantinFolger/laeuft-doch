@@ -292,14 +292,19 @@ func _process(delta: float) -> void:
 		fig.scream = game.car.omega > 1.2 and not ko
 		fig.pose = Figure.Pose.SLUMP if ko else Figure.Pose.SIT
 		return
-	if not game.is_server():
-		var k := minf(1.0, delta * 11.0)
-		var far := global_position.distance_to(_net_pos) > 6.0
-		global_transform = Transform3D(Basis(Quaternion(global_basis.orthonormalized()).slerp(_net_quat, k)), _net_pos if far else global_position.lerp(_net_pos, k))
 	if state==SIDE:
+		var ride:=int(link/10.0)
+		if not game.is_server() and link>=0 and ride<game.side.states.size():
+			# Glue the *visual* rig to the same interpolated motion as the local
+			# gondola/wagon. Host physics/positions still come from seat_xf.
+			global_transform=game.side.seat_xf(ride,link%10,true)
 		fig.pose=Figure.Pose.SIT
-		fig.scream=game.side.states[int(link/10.0)]["level"]>=3 if link>=0 else false
+		fig.scream=game.side.states[ride]["level"]>=3 if link>=0 and ride<game.side.states.size() else false
 		return
+	if not game.is_server():
+		var k:=minf(1.0,delta*11.0)
+		var far:=global_position.distance_to(_net_pos)>6.0
+		global_transform=Transform3D(Basis(Quaternion(global_basis.orthonormalized()).slerp(_net_quat,k)),_net_pos if far else global_position.lerp(_net_pos,k))
 	# Auf dem Host wurde die Physik bereits vor _process ausgeführt. Nur Clients
 	# interpolieren hier ihre Position. Die Laufpose darf hostseitig nicht stillstehen.
 	var walked := Vector2(velocity.x, velocity.z).length() if game.is_server() else Vector2(global_position.x - before.x, global_position.z - before.z).length() / maxf(delta, 0.001)

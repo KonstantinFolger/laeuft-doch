@@ -21,6 +21,8 @@ var local_motion:=PackedFloat32Array([0.,0.,0.])
 var _visual_started:=false
 
 func setup(g:Node, coaster_wagon:Node3D) -> void:
+	# Update render interpolation before the wheel geometry and guest rigs.
+	process_priority=-1
 	game=g
 	world=g.world
 	wagon=coaster_wagon
@@ -229,8 +231,8 @@ func _ghost_frame(distance:float)->Transform3D:
 		s-=d
 	return Transform3D(Basis.IDENTITY,GHOST_PATH[0])
 
-func seat_xf(i:int,slot:int)->Transform3D:
-	var m:float=states[i]["motion"]
+func seat_xf(i:int,slot:int,visual:=false)->Transform3D:
+	var m:float=local_motion[i] if visual else states[i]["motion"]
 	match i:
 		0:
 			var a:=m

@@ -395,8 +395,7 @@ func take_cart(cart:Node)->bool:
 			print("  CART-ZIEL ",got," Position ",game.me().position," Cart ",cart.position)
 			return false
 	await tap("use")
-	await wait(.3)
-	return game.cart_for(game.me().id)==cart and cart.driver==game.me().id
+	return await _wait_for(func()->bool:return active() and game.cart_for(game.me().id)==cart and cart.driver==game.me().id,2.5)
 
 func drive_path(cart:Node,path:PackedVector2Array,end_index:=-1)->bool:
 	if path.size()<2 or not active():return false
@@ -467,7 +466,7 @@ func drive_path(cart:Node,path:PackedVector2Array,end_index:=-1)->bool:
 		await wait(.7)
 		Input.action_release("run")
 		await tap("use")
-		await wait(.3)
+		await _wait_for(func()->bool:return not active() or game.cart_for(game.me().id)==null,2.5)
 	count(actions,"Cart-Weg Meter",roundi(cart.global_position.distance_to(start)))
 	if ok:count(actions,"Cart-Strecke geschafft")
 	return ok
@@ -516,6 +515,23 @@ func _cart_to_depot()->Node:
 		return null
 	return nearest
 
+func put_down()->bool:
+	if not active() or game.held(game.me().id)==0:return true
+	# With a crate in front of a panel, the same E key could otherwise
+	# keep reattempting a delivery or loading operation. Look away to an
+	# empty spot and use the same ordinary drop input a player would use.
+	var p=game.me()
+	for direction in [Vector3.UP,Vector3.DOWN,Vector3.FORWARD,Vector3.BACK]:
+		aim(p.cam.global_position+direction*4.)
+		await wait(.25)
+		if not active():return false
+		if p.find_target().get("kind","")=="carry":
+			await tap("use")
+			await wait(.25)
+			if game.held(p.id)==0:count(actions,"Kiste abgestellt");return true
+	count(trouble,"Gegenstand nicht abstellbar")
+	return false
+
 func _service_delivery(cart:Node)->bool:
 	if game.job<0:return false
 	var crate:Node=game.service_crate()
@@ -528,15 +544,14 @@ func _service_delivery(cart:Node)->bool:
 		count(trouble,"Servicekiste schlecht greifbar")
 		return false
 	await tap("use")
-	await wait(.3)
-	if game.held(game.me().id)!=crate.code():return false
+	if not await _wait_for(func()->bool:return active() and game.held(game.me().id)==crate.code(),2.5):return false
 	var job:int=game.job
 	if cart and await approach(cart.load_pos(),1.42):
 		aim(cart.load_pos())
 		await wait(.23)
 		if game.me().find_target().get("kind","")=="cart_load":
 			await tap("use")
-			await wait(.25)
+			await _wait_for(func()->bool:return active() and cart.cargo==crate.code(),2.5)
 			if cart.cargo==crate.code() and await take_cart(cart):
 				var route:PackedVector2Array=game.world.gelaende.routes[2 if job==0 else 1]
 				var goal:Vector3=game.SERVICE_POS[job]
@@ -549,18 +564,22 @@ func _service_delivery(cart:Node)->bool:
 				if cart.cargo==crate.code() and await approach(cart.load_pos(),1.5):
 					aim(cart.load_pos())
 					await wait(.22)
-					if game.me().find_target().get("kind","")=="cart_unload":await tap("use")
+					if game.me().find_target().get("kind","")=="cart_unload":
+						await tap("use")
+						# E08: client saw the old load state for longer than the fixed
+						# sleep, then kept the crate in front of every switch all day.
+						await _wait_for(func()->bool:return active() and game.held(game.me().id)==crate.code(),2.5)
 	if game.held(game.me().id)!=crate.code():
 		count(trouble,"Service-Ladung verloren oder nicht erreichbar")
 		return false
 	if await target("deliver",job,1.5):
 		await tap("use")
-		await wait(.25)
+		await _wait_for(func()->bool:return game.job!=job,2.5)
 		if game.job!=job:
 			count(actions,"Service geliefert")
 			return true
 	count(trouble,"Servicekiste kam nicht an")
-	if game.held(game.me().id)==crate.code():await tap("use")
+	if game.held(game.me().id)==crate.code():await put_down()
 	return false
 
 func _walk_segment(at:Vector3,reach:=.7)->bool:
@@ -600,6 +619,12 @@ func _side_target(kind:String,i:int)->bool:
 
 func _side_shift(i:int)->void:
 	var s:Dictionary=game.side.states[i]
+	if game.held(game.me().id)==game.service_crate().code() and _cart_trip_done:
+		# Don't stay blocked at the controls indefinitely after a failed job.
+		# This is a genuine ordinary-player recovery, not a free delivery.
+		if game.job>=0 and game.me().global_position.distance_to(game.SERVICE_POS[game.job])<8.:
+			if await target("deliver",game.job,1.5):await tap("use")
+		if game.held(game.me().id)!=0:await put_down()
 	if game.world.power<.2:
 		if role==1:await handle_event()
 		await wait(.8)

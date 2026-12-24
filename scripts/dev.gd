@@ -114,6 +114,10 @@ func _ready() -> void:
 			await _ride_access_test()
 		elif a == "dienstwegtest":
 			await _service_route_test()
+		elif a.begins_with("dienstwegtest="):
+			await _service_route_test(clampi(int(a.get_slice("=",1)),0,2))
+		elif a.begins_with("dienstweglan="):
+			await _service_route_lan(int(a.get_slice("=",1)))
 		elif a == "chaostest":
 			await _chaos_test()
 		elif a == "gaestefluss2":
@@ -126,6 +130,8 @@ func _ready() -> void:
 			await _result_layout_test()
 		elif a.begins_with("wertprobe="):
 			await _value_probe(int(a.get_slice("=",1)))
+		elif a.begins_with("sitzsync="):
+			await _side_seat_sync(int(a.get_slice("=",1)))
 		elif a == "reconnecthost":
 			await _reconnect_host()
 		elif a.begins_with("reconnectjoin="):
@@ -701,10 +707,14 @@ func _ride_access_test()->void:
 	check("Host setzt beim Ausstieg auf freie Fahrzeugseite",parked.driver==0 and game.me().state==Player.WALK and _path_hits(exit_here,exit_here+Vector3(.1,0,0))==0)
 	finished+=1
 
-func _service_route_test()->void:
+func _service_route_test(job:=0)->void:
 	game.quiet=true
 	game.start_solo("Dienstweg")
+	# Select one of the normal daily job destinations. Actual delivery
+	# still has to be played from the main square, with zero injected cash.
+	game.day=job+1
 	game._start_service()
+	check("Dienstweg startet mit echtem Auftrag: "+game.SERVICE_NAMES[job],game.job==job and game.money==0)
 	await wait(.2)
 	Engine.time_scale=2.
 	Engine.physics_ticks_per_second=120
@@ -722,7 +732,7 @@ func _service_route_test()->void:
 		check("Nach Aussteigen Servicekiste zu Fuß erreichbar",reached and game.me().position.distance_to(crate.global_position)<2.)
 		if reached:
 			var delivered:bool=await probe._service_delivery(cart)
-			check("Echte Fahr-/Tragstrecke liefert Servicekiste für 75 €",delivered and game.service_paid==75 and game.job==1)
+			check("Echte Fahr-/Tragstrecke liefert Servicekiste für 75 € an "+game.SERVICE_NAMES[job],delivered and game.service_paid==75 and game.job==(job+1)%3)
 			check("Beladener Cart bewältigt auch die zweite Lieferstrecke",int(probe.actions.get("Cart-Strecke geschafft",0))>=2)
 	print("  DIENSTWEG Aktionen ",probe.actions," Schwächen ",probe.trouble)
 	probe.running=false
@@ -731,6 +741,40 @@ func _service_route_test()->void:
 	Engine.physics_ticks_per_second=60
 	Engine.max_physics_steps_per_frame=8
 	finished+=1
+
+func _service_route_lan(slot:int)->void:
+	game.quiet=true
+	if slot==0:
+		game.start_host("Lieferweg Host")
+		game.day=2
+		game._start_service()
+		game.push()
+		await until(func()->bool:return game.names.size()==2,45)
+		check("Lieferweg LAN: Gast verbunden und Hilde-Auftrag aktiv",game.names.size()==2 and game.job==1)
+		await until(func()->bool:return game.service_paid==75,180.)
+		check("Host bezahlt tatsächliche Hilde-Lieferung",game.service_paid==75 and game.job==2)
+		await until(func()->bool:return game.names.size()==1,12.)
+		check("Gast beendet vollständigen Lieferweg",game.names.size()==1 and game.service_paid==75)
+	else:
+		game.start_join("Lieferweg Gast","127.0.0.1")
+		await until(func()->bool:return game.me()!=null and game.job==1,45)
+		var probe=preload("res://scripts/nachtprobe.gd").new()
+		add_child(probe)
+		probe.game=game
+		probe.duration=180.
+		probe.running=true
+		var cart=await probe._cart_to_depot()
+		check("Client fährt tatsächlich zum Betriebshof",cart!=null)
+		if cart:
+			var delivered:bool=await probe._service_delivery(cart)
+			check("Client fährt mit Ladung und reicht am echten Hilde-Ziel ein",delivered and game.service_paid==75 and game.job==2)
+			check("Beide Cart-Abschnitte und freie Hände nach Lieferung",probe.actions.get("Cart-Strecke geschafft",0)>=2 and game.held(game.me().id)==0)
+		print("  HILDE LAN Lieferweg ",probe.actions," Schwächen ",probe.trouble)
+		probe.running=false
+		probe.queue_free()
+		await wait(.7)
+	finished+=1
+
 
 func _chaos_test()->void:
 	game.quiet=true
@@ -1008,6 +1052,45 @@ func _value_probe(slot:int)->void:
 		await until(func()->bool:return not game.bucket_full,5)
 		check("Normaler Eimerwurf funktioniert weiterhin",not game.bucket_full)
 		await wait(1.)
+	finished+=1
+
+
+func _side_seat_sync(slot:int)->void:
+	game.quiet=true
+	if slot==0:
+		game.start_host("Sitz-Sync Host")
+		await until(func()->bool:return game.names.size()==2,40)
+		check("Sitz-Sync Host verbunden",game.names.size()==2)
+		for i in 3:
+			_side_view(i)
+			await wait(.25)
+			game.ask("req_side_control",[i,1])
+			game.ask("req_side_control",[i,1])
+			await wait(.25)
+		check("Host hat echte Gäste auf allen drei fahrenden Nebenfahrten",game.side.states.all(func(s):return s["level"]==2 and s["riders"].size()==2))
+		await until(func()->bool:return game.names.size()==1,18.)
+		check("Sitz-Sync Gast beendet Probe nach echten Bewegungen",game.names.size()==1)
+	else:
+		game.start_join("Sitz-Sync Gast","127.0.0.1")
+		await until(func()->bool:return game.me()!=null and game.side.states.all(func(s):return s["level"]==2),40)
+		check("Client sieht drei echte laufende Nebenfahrten",game.me()!=null and game.side.states.all(func(s):return s["level"]==2))
+		await wait(.5)
+		var samples:=[0,0,0]
+		var errors:=[0.,0.,0.]
+		var compass:=[0.,0.,0.]
+		for k in 50:
+			await wait(.05)
+			for guest in game.actors:
+				if guest.state!=Actor.SIDE or guest.link<0:continue
+				var i:=int(guest.link/10.)
+				var expected:Transform3D=game.side.seat_xf(i,guest.link%10,true)
+				samples[i]+=1
+				errors[i]=maxf(errors[i],guest.global_position.distance_to(expected.origin))
+				compass[i]=maxf(compass[i],guest.global_basis.get_rotation_quaternion().angle_to(expected.basis.get_rotation_quaternion()))
+		for i in 3:
+			print("  Sitzsync ",game.side.NAMES[i]," Samples ",samples[i]," max Abstand ",errors[i]," Winkel ",compass[i])
+			check("%s: echte Gäste sitzen auf lokal bewegtem Modell"%game.side.NAMES[i],samples[i]>20 and errors[i]<.12 and compass[i]<.12)
+		await wait(.5)
 	finished+=1
 
 
@@ -1758,6 +1841,14 @@ func _event_test()->void:
 	check("Acht Zwischenfälle gezählt",e.triggered==8)
 	e.begin(0)
 	check("Soloschicht hat lokale Notsicherung",e.active_action(3) and e.local_fuse.visible)
+	var at:=Vector3.ZERO
+	for sp in game.world.spots:
+		if sp["kind"]=="event_action" and sp["arg"]==3:at=sp["node"].global_transform*sp["off"];break
+	# Actual E08 spot missed during the drop from the path edge.
+	_view(Vector3(-56.24994,.651678,2.675896),at)
+	await wait(.28)
+	var target:Dictionary=game.me().find_target()
+	check("Notsicherung beim Heruntertreten von der Kante erreichbar",target.get("kind","")=="event_action" and target.get("arg",-1)==3)
 	_event_view(3)
 	await wait(.12)
 	game.ask("req_event_action",[3])
@@ -1780,6 +1871,8 @@ func _event_host()->void:
 	check("Host bestimmt Stromausfall",game.world.power<.2)
 	check("Host spielt Stromausfall-Durchsage",game.parkton.last_announcement==1)
 	check("Koop hat keinen Solo-Notknopf",not game.events.active_action(3) and not game.events.local_fuse.visible)
+	await until(func()->bool:return game.hud.fuse_status(1).contains("Eventclient"),4.)
+	check("Host sieht den nächsten tatsächlichen Mitspieler zur Sicherung",game.hud.fuse_status(1).contains("Eventclient"))
 	await until(func()->bool:return game.events.current==-1,18)
 	check("Host sieht durch Client reparierte Sicherung",game.world.power==1. and game.events.current==-1)
 	await wait(.8)
@@ -1805,6 +1898,7 @@ func _event_join()->void:
 	check("Client hört dieselbe Host-Durchsage",game.parkton.last_announcement==1)
 	_event_view(0)
 	await wait(.8)
+	check("Sicherungs-HUD zeigt dem nächsten Client seine Entfernung",game.hud.fuse_status(game.me().id).contains("Du") and game.hud.fuse_status(game.me().id).contains(" m"))
 	game.ask("req_event_action",[0])
 	await until(func()->bool:return game.events.current==-1,12)
 	check("Client sieht reparierten Zustand",game.world.power==1. and game.events.current==-1)
@@ -2338,6 +2432,14 @@ func _servicetest() -> void:
 	p.place(game.SERVICE_DEPOT+Vector3(0,0,-1),0)
 	await wait(.1)
 	game.ask("req_grab",[crate.code()])
+	game.events.begin(0)
+	_event_view(0)
+	await wait(.25)
+	var blocked:Dictionary=p.find_target()
+	check("Mit Servicekiste vor Sicherung klare Hände-voll-Rückmeldung",blocked.get("kind","")=="carry" and blocked.get("hands_full_control",false) and game.hud._prompt_text(p).contains("Hände voll"))
+	game.events.finish(true)
+	await wait(.12)
+	check("Inaktive Sicherung erzeugt keinen unsichtbaren Hände-voll-Hinweis",not game.me().find_target().get("hands_full_control",false))
 	var cart = game.carts[1]
 	p.place(cart.exit_pos(1),0)
 	await wait(.1)
