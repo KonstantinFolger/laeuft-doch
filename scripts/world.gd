@@ -49,6 +49,7 @@ var _festoon_lamps := 0
 var zone_decor: Node3D
 var _bevel_parts: Array = []
 var _bevel_meshes := {}
+var wackel_planks:Array=[]
 
 
 static func v3(a: Array) -> Vector3:
@@ -480,6 +481,7 @@ func _lights() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	_flex_wackel(delta)
 	var on := fposmod(sin(floorf(_t * 11.0) * 12.9898) * 43758.5453, 1.0)
 	var burst := sin(_t * 0.7) + sin(_t * 1.9) * 0.6
 	var e := (1.0 if on > 0.45 else 0.08) if burst > 0.2 else (0.06 if burst > -0.7 else 1.0)
@@ -626,6 +628,8 @@ func _bridge(z: float, half: float) -> void:
 		if z==-63.0:
 			plank.position.y=ground_height(plank.position.x,z)-.06
 			plank.rotation.z=atan2(ground_height(plank.position.x+.24,z)-ground_height(plank.position.x-.24,z),.48)
+			wackel_planks.append([plank,plank.position.y,plank.rotation.z])
+			plank.set_meta("wackel_plank",true)
 		_bridge_finish(plank,wood.lightened(.042*(i%5)),true)
 	for side in [-1,1]:
 		var edge: float = z+half*side
@@ -638,6 +642,39 @@ func _bridge(z: float, half: float) -> void:
 			if j%3 == 0:
 				_round_globe(at+Vector3.UP*1.32,Color("ffb561"),.11)
 				_dyn_omni(at+Vector3.UP*1.65,Color("ffc382"),1.35,5.6)
+
+
+# Cosmetic timber flex from replicated cart/worker positions. The terrain
+# grid remains the single authoritative collision surface and actual
+# uneven deck; flex only lowers the cap by a few centimetres.
+func _flex_wackel(delta:float)->void:
+	if wackel_planks.is_empty():return
+	var parent:=get_parent()
+	if parent==null:return
+	var carts=parent.get("carts")
+	var players=parent.get("players")
+	var loads:Array=[]
+	if carts is Array:
+		for cart in carts:
+			if is_instance_valid(cart) and absf(cart.global_position.z+63.)<2.8:
+				loads.append([cart.global_position.x,.68+(.27 if cart.cargo!=0 else 0.),minf(absf(cart.speed)/5.,1.)])
+	if players is Dictionary:
+		for p in players.values():
+			if is_instance_valid(p) and absf(p.global_position.z+63.)<2.6:
+				loads.append([p.global_position.x,.20,.25])
+	var blend:=1.-exp(-delta*12.)
+	for i in wackel_planks.size():
+		var entry:Array=wackel_planks[i]
+		var plank:MeshInstance3D=entry[0]
+		var pressure:=0.
+		var rolling:=0.
+		for load_info in loads:
+			var weight:float=1.-smoothstep(.15,1.55,absf(plank.position.x-float(load_info[0])))
+			pressure+=float(load_info[1])*weight
+			rolling=maxf(rolling,float(load_info[2])*weight)
+		pressure=minf(pressure,1.2)
+		plank.position.y=lerpf(plank.position.y,float(entry[1])-.052*pressure,blend)
+		plank.rotation.z=lerpf(plank.rotation.z,float(entry[2])+.047*pressure*sin(_t*(8.+rolling*6.)+i*.9),blend)
 
 
 # Analytisch gerundeter Kasten: nur sichtbares Mesh, kein Collider wird ersetzt.
