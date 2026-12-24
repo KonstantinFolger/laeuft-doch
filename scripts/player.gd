@@ -824,7 +824,10 @@ func _camera(delta: float) -> void:
 			_fig.pose = Figure.Pose.WORK if working else (Figure.Pose.CARRY if game.held(id) != 0 else Figure.Pose.WALK)
 			_fig.speed = pace_now
 	_fig.pitch = pitch
-	_cam_basis = Basis(Quaternion(_cam_basis.orthonormalized()).slerp(Quaternion(want.orthonormalized()), 1.0 - exp(-follow * delta)))
+	if state==WALK:
+		_cam_basis=want.orthonormalized()
+	else:
+		_cam_basis=Basis(Quaternion(_cam_basis.orthonormalized()).slerp(Quaternion(want.orthonormalized()),1.-exp(-follow*delta)))
 	# Rendered recoil is cosmetic. Targeting follows the smoothed view,
 	# not a random point on the edge of a nearby switch.
 	pos.y=maxf(pos.y,game.world.ground_height(pos.x,pos.z)+.12)

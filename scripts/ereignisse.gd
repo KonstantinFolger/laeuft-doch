@@ -33,7 +33,7 @@ func setup(g:Node)->void:
 	fuse_mat.roughness=.72
 	fuse_body.material_override=fuse_mat
 	world.add_spot("event_action",0,fuse,Vector3(0,1.05,.12),.75,3.)
-	local_fuse=_marker(ACTIONS[3],"NOTSICHERUNG · SOLO")
+	local_fuse=_marker(ACTIONS[3],"NOTSICHERUNG")
 	var emergency_body:MeshInstance3D=world.prim(fuse_mesh,"metal",local_fuse,Vector3(0,.55,0))
 	emergency_body.material_override=fuse_mat
 	world.add_spot("event_action",3,local_fuse,Vector3(0,1.05,.12),.75,3.)
@@ -111,10 +111,19 @@ func reset()->void:
 	world.raining=false
 	_show()
 
+# Main fuse remains the fastest team solution; after half the outage the
+# existing emergency box becomes a fallback for crews spread over the map.
+func emergency_wait()->float:
+	if current!=0 or game.names.size()==1:return 0.
+	return maxf(0.,12.-(duration-remaining))
+
+func emergency_ready()->bool:
+	return current==0 and emergency_wait()<=0.
+
 func _show()->void:
 	if not fuse:return
 	fuse.visible=current==0
-	local_fuse.visible=current==0 and game.names.size()==1
+	local_fuse.visible=emergency_ready()
 	inspector.visible=current==1
 	tape_box.visible=current==6
 	boar.visible=current==3
@@ -122,7 +131,7 @@ func _show()->void:
 	world.raining=current==4
 
 func active_action(index:int)->bool:
-	return (index==0 and current==0) or (index==1 and current==1) or (index==2 and current==6) or (index==3 and current==0 and game.names.size()==1)
+	return (index==0 and current==0) or (index==1 and current==1) or (index==2 and current==6) or (index==3 and emergency_ready())
 
 func hint(index:int)->String:
 	if index==1 and game.lying==0:return "Keine offen liegenden Gäste. [E] Trotzdem bestechen · 25 €"
@@ -174,7 +183,7 @@ func begin(index:int)->void:
 			game.car.level=0
 			game.car.stop_t=maxf(game.car.stop_t,4.)
 			for s in game.side.states:s["level"]=0
-			game.shout("STROM WEG. Notsicherung am Drehwurm!" if game.names.size()==1 else "STROM WEG. Hauptsicherung am Hof! Bis dahin: improvisieren.")
+			game.shout("STROM WEG. Notsicherung am Drehwurm!" if game.names.size()==1 else "STROM WEG. Hauptsicherung am Hof! Notstrom am Drehwurm in 12 s.")
 		1:game.shout("TÜV AUF DEM PLATZ! Entfernt offen liegende Gäste oder überzeugt den Prüfer.")
 		2:
 			var added:=_party_guests()
@@ -271,7 +280,7 @@ func tick(delta:float)->void:
 	if remaining<=0.:finish(false)
 
 func _process(delta:float)->void:
-	if local_fuse:local_fuse.visible=current==0 and game.names.size()==1
+	if local_fuse:local_fuse.visible=emergency_ready()
 	if not game:return
 	if not game.is_server() and current>=0:remaining=maxf(0.,remaining-delta)
 	if current==3:

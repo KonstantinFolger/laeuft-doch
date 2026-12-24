@@ -792,7 +792,10 @@ func _process(delta: float) -> void:
 		if not nearby.is_empty():_buff.text+="\n"+nearby
 	if game.events and game.events.current>=0:
 		_buff.text+="\n"+game.events.NAMES[game.events.current]+" · %ds"%ceili(game.events.remaining)
-		if game.events.current==0:_buff.text+="\n"+fuse_status(p.id)
+		if game.events.current==0:
+			_buff.text+="\n"+fuse_status(p.id)
+			if game.names.size()>1:
+				_buff.text+="\n"+("Notstrom am Drehwurm bereit" if game.events.emergency_ready() else "Notstrom in %d s"%ceili(game.events.emergency_wait()))
 		elif game.events.current==1 and game.lying==0:_buff.text+="\nKeine Gäste-Strafe · Rauchen verboten"
 		elif game.events.current==5:
 			var gain:=clampi(game.earned-game.events.base_earned,0,30)

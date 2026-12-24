@@ -103,7 +103,7 @@ func _process(delta: float) -> void:
 		var pkt := _buf.slice(0, CHUNK)
 		_buf = _buf.slice(CHUNK)
 		if talking:
-			game.rpc("_voice", pkt)
+			game.send_voice(pkt)
 
 
 ## mu-law, 8 Bit pro Abtastwert

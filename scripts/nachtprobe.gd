@@ -352,7 +352,9 @@ func handle_event()->bool:
 	if game.events.current not in [0,1,6]:return false
 	if game.events.current==1 and game.lying==0:return false
 	if game.events.current==6 and game.me().global_position.distance_to(game.events.ACTIONS[2])>28.:return false
-	var e:int=3 if game.events.current==0 and game.names.size()==1 else [0,1,6].find(game.events.current)
+	var e:int=[0,1,6].find(game.events.current)
+	if game.events.current==0 and game.events.emergency_ready():
+		if game.me().global_position.distance_to(game.events.ACTIONS[3])<game.me().global_position.distance_to(game.events.ACTIONS[0]):e=3
 	var spot:=point_of("event_action",e)
 	var estimate:float=game.me().global_position.distance_to(spot)/4.3+3.
 	if estimate>game.events.remaining:
@@ -593,6 +595,7 @@ func _walk_segment(at:Vector3,reach:=.7)->bool:
 		if elapsed-started>12.:
 			release()
 			count(trouble,"Rampenabschnitt blockiert")
+			print("  RAMPE BLOCKIERT ",p.global_position," → ",at)
 			return false
 	release()
 	if p.position.distance_to(original)>.5:count(actions,"Fußweg Meter",roundi(p.position.distance_to(original)))
@@ -603,7 +606,10 @@ func _side_target(kind:String,i:int)->bool:
 		# Enter the elevated platform through its real ramp, not across the railing.
 		if game.me().global_position.y<13.0:
 			if not await approach(Vector3(41.3,12,-50.8),.75):return false
-			if not await _walk_segment(Vector3(46.8,13.15,-50.8),.65):return false
+			# Cross the crest before walking along the platform; the first
+			# close horizontal position can still be lower down the sloped ramp.
+			if not await _walk_segment(Vector3(47.2,13.15,-50.8),.42):return false
+			if game.me().global_position.y<12.9:return false
 		var point:=point_of(kind,i)
 		var walk_x:=48.1 if kind=="side_repair" else 58.15
 		if not await _walk_segment(Vector3(walk_x,13.15,-50.65),.75):return false
@@ -748,7 +754,7 @@ func run(g:Node,d:=600.,run_seed:=20261224,speed:=1.,run_mode:="solo",run_role:=
 			await _side_shift([2,0,1][role-1])
 			continue
 		if game.events.current==0:
-			if mode=="solo" and await handle_event():continue
+			if (mode=="solo" or game.events.emergency_ready()) and await handle_event():continue
 			await wait(1.)
 			continue
 		if game.car.jam or game.car.heat>.86:

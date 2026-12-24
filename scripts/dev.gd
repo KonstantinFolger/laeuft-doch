@@ -23,6 +23,7 @@ const Carousel := preload("res://scripts/carousel.gd")
 const Actor := preload("res://scripts/actor.gd")
 const Figure := preload("res://scripts/figure.gd")
 const Player := preload("res://scripts/player.gd")
+const Voice := preload("res://scripts/voice.gd")
 
 var game: Node
 var fails := 0
@@ -132,6 +133,10 @@ func _ready() -> void:
 			await _value_probe(int(a.get_slice("=",1)))
 		elif a.begins_with("sitzsync="):
 			await _side_seat_sync(int(a.get_slice("=",1)))
+		elif a.begins_with("ragflugnetz="):
+			await _rag_flight_net(int(a.get_slice("=",1)))
+		elif a.begins_with("relayprobe="):
+			await _relay_probe(int(a.get_slice("=",1)))
 		elif a == "reconnecthost":
 			await _reconnect_host()
 		elif a.begins_with("reconnectjoin="):
@@ -174,6 +179,8 @@ func _ready() -> void:
 			await _friend_join()
 		elif a == "eventtest":
 			await _event_test()
+		elif a.begins_with("notstromnetz="):
+			await _emergency_net(int(a.get_slice("=",1)))
 		elif a == "eventhost":
 			await _event_host()
 		elif a == "eventjoin":
@@ -926,6 +933,13 @@ func _side_access_test()->void:
 		check("Achterbahn vom gelaufenen Rampenzugang steuerbar",game.side.states[1]["level"]==1)
 		game.side.fail(1,false)
 		check("Kettenteil erscheint auf statt unter der Plattform",game.side.part(1).global_position.y>13.3)
+	for edge in [-.65,.65]:
+		var base:=Vector3(41.3,12.05,-50.8+edge)
+		_view(base,Vector3(46.8,13.2,-50.8))
+		await wait(.25)
+		var reached:bool=await probe._side_target("side_repair",1)
+		print("  HILDE RAMPE Seite ",edge," erreicht ",reached," Pos ",game.me().position," Fehler ",probe.trouble)
+		check("Hilde-Rampe vom seitlichen Ansatz %.2f bis Wartungsstation begehbar"%edge,reached and game.me().global_position.y>12.9)
 	_view(game.world.safe_ground(Vector3(-43.,0,-62.25),.05),Vector3(-43.,3.,-70.))
 	await wait(.2)
 	var ghost:bool=await probe._side_target("side_control",2)
@@ -968,6 +982,25 @@ func _panel_flow_test()->void:
 	p.cam.global_transform=Transform3D(stored.basis*Basis(Vector3.RIGHT,.16),stored.origin+Vector3(.1,.05,0))
 	check("Kamerawackler verliert den fest anvisierten Schalter nicht",p.find_target().get("kind","")=="bars")
 	p.cam.global_transform=stored
+	# Real stable-floor viewpoint from a missed E09 switch. Turn from the
+	# opposite direction with the same mouse-input path the player uses.
+	var stance:=Vector3(-51.93025,.000888,1.111158)
+	_view(stance,stance+Vector3(0,Player.EYE,3.))
+	await wait(.12)
+	var look_dir:Vector3=at-p.cam.global_position
+	var wanted_yaw:=atan2(-look_dir.x,-look_dir.z)
+	var wanted_pitch:=atan2(look_dir.y,Vector2(look_dir.x,look_dir.z).length())
+	p.look(Vector2(wrapf(p.yaw-wanted_yaw,-PI,PI),p.pitch-wanted_pitch)/(.0024*maxf(game.hud.sensitivity,.01)))
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var deviation:float=rad_to_deg(acos(clampf((-p._cam_basis.z).dot((at-p._aim_origin).normalized()),-1.,1.)))
+	print("  WALK Blickabweichung nach Mausbewegung ",deviation," Grad")
+	check("Pult folgt Mausblick im Gehen ohne verzögerten Zielfehler",deviation<5. and p.find_target().get("kind","")=="bars")
+	var lever_at:=Vector3.ZERO
+	for sp in game.world.spots:
+		if sp["kind"]=="lever":lever_at=sp["node"].global_transform*sp["off"];break
+	_view(Vector3(-51.76034,.582308,1.640525),lever_at)
+	check("Tempohebel auch vom erhöhten Rand des Pultplatzes erreichbar",p.find_target().get("kind","")=="lever")
 	_view(Vector3(-45,.05,9.),Vector3(-45,1.5,12.))
 	await wait(.15)
 	p.target={"kind":"fix","arg":0}
@@ -1018,7 +1051,8 @@ func _value_probe(slot:int)->void:
 		check("Wertprobe: echte Clientanfrage hat vollen Eimer",game.held(id)==game.props[0].code() and game.bucket_full)
 		await wait(2.)
 		var remote:Player=game.players.get(id)
-		check("Host hat alle drei tatsächlich empfangenen ungültigen Bewegungswerte abgewiesen",game.rejected_motion_samples>=3)
+		print("  Abgewiesene Bewegungswerte je Art ",game.rejected_motion_kinds)
+		check("Host hat jede der drei tatsächlich empfangenen ungültigen Bewegungsarten abgewiesen",game.rejected_motion_samples>=3 and game.rejected_motion_kinds[0]>0 and game.rejected_motion_kinds[1]>0 and game.rejected_motion_kinds[2]>0)
 		check("Host-Transform trotz ungültiger Bewegung endlich und begrenzt",remote!=null and remote.global_position.is_finite() and remote.global_position.length()<150. and remote._net_quat.is_finite())
 		check("Ungültiger Eimerwurf leert Eimer nicht oder löst Griff",game.bucket_full and game.held(id)==game.props[0].code())
 		await until(func()->bool:return not game.bucket_full,10)
@@ -1038,12 +1072,22 @@ func _value_probe(slot:int)->void:
 		game.ask("req_fill",[])
 		await until(func()->bool:return game.bucket_full,5)
 		check("Client besitzt gefüllten Eimer",game.bucket_full and game.held(game.me().id)==b.code())
-		game.rpc_id(1,"_player",Vector3(NAN,0,0),Quaternion.IDENTITY,0.,0.,0)
-		await wait(.12)
-		game.rpc_id(1,"_player",Vector3(999999,0,0),Quaternion.IDENTITY,0.,0.,0)
-		await wait(.12)
-		game.rpc_id(1,"_player",game.me().position,Quaternion(0,0,0,0),0.,0.,0)
+		# Network movement is deliberately unreliable-ordered. Stop sending
+		# ordinary movement samples for this fixture only, and send each bad
+		# category three times, proving arrival/rejection of each distinct kind.
+		var local:Player=game.me()
+		local.set_physics_process(false)
+		for round in 3:
+			game.rpc_id(1,"_player",Vector3(NAN,0,0),Quaternion.IDENTITY,0.,0.,0)
+			await wait(.1)
+			game.rpc_id(1,"_player",Vector3(999999,0,0),Quaternion.IDENTITY,0.,0.,0)
+			await wait(.1)
+			game.rpc_id(1,"_player",local.position,Quaternion(0,0,0,0),0.,0.,0)
+			await wait(.1)
+		local.set_physics_process(true)
 		game.ask("req_drop",[Vector3(NAN,0,0)])
+		game.ask("req_drop",[Vector3(1e30,0,0)])
+		game.ask("req_splash",[game.me().cam.global_position,Vector3(1e30,0,0)])
 		game.ask("req_splash",[Vector3(INF,0,0),Vector3.FORWARD])
 		game.ask("req_splash",[game.me().cam.global_position,Vector3.ZERO])
 		await wait(3.)
@@ -1091,6 +1135,97 @@ func _side_seat_sync(slot:int)->void:
 			print("  Sitzsync ",game.side.NAMES[i]," Samples ",samples[i]," max Abstand ",errors[i]," Winkel ",compass[i])
 			check("%s: echte Gäste sitzen auf lokal bewegtem Modell"%game.side.NAMES[i],samples[i]>20 and errors[i]<.12 and compass[i]<.12)
 		await wait(.5)
+	finished+=1
+
+
+func _rag_flight_net(slot:int)->void:
+	game.quiet=true
+	if slot==0:
+		game.start_host("Rag-Flug Host")
+		await until(func()->bool:return game.names.size()==2,40)
+		check("Ragflug Host verbunden",game.names.size()==2)
+		var a:Actor=game.actors[0]
+		a.arrive(game.car.seat_pos(4))
+		game.seats[4]=a.code()
+		a.board(4)
+		_view(Vector3(-52,.05,.1),Carousel.PANEL+Vector3.UP)
+		game.ask("req_bars",[])
+		for n in 4:game.ask("req_lever",[1])
+		game.push()
+		await until(func()->bool:return game.car.omega>1.3,20)
+		await wait(2.)
+		check("Ragflug echte laufende Fahrt mit Gast",a.state==Actor.RIDE and game.car.omega>1.3)
+		game.throw_seat(4,game.car.seat_velocity(4)+Vector3.UP*2.7)
+		check("Host wirft echten Gast als Ragdoll",a.state==Actor.RAG and a.doll!=null)
+		await until(func()->bool:return game.names.size()==1,18.)
+		check("Ragflug-Gast beendet Prüfung",game.names.size()==1)
+	else:
+		game.start_join("Rag-Flug Gast","127.0.0.1")
+		await until(func()->bool:return game.me()!=null,35)
+		var a:Actor=game.actors[0]
+		await until(func()->bool:return a.state==Actor.RIDE and game.seats[4]==a.code(),20)
+		check("Client sieht echten besetzten Sitz vor Auswurf",a.state==Actor.RIDE and game.seats[4]==a.code())
+		await until(func()->bool:return a.state==Actor.RAG and a.doll!=null,25)
+		check("Client sieht echten Ragdoll nach Auswurf",a.state==Actor.RAG and a.doll!=null)
+		var peak:=0.
+		var tail:=0.
+		var count_tail:=0
+		var count_samples:=0
+		for i in 120:
+			await wait(.05)
+			if not is_instance_valid(a.doll):break
+			var err:=a.doll.torso.global_position.distance_to(a._net_pos)
+			peak=maxf(peak,err)
+			count_samples+=1
+			if i>=100:tail=maxf(tail,err);count_tail+=1
+		print("  RAGFLUG Fehler zum Host-Snapshot: ",count_samples," Samples peak ",peak," Ende ",tail," (",count_tail," Samples)")
+		check("Geworfener Remote-Ragdoll bleibt nach Flug in Host-Nähe",count_samples>90 and count_tail>=10 and peak<2.8 and tail<.48)
+		await wait(.5)
+	finished+=1
+
+
+func _voice_packet_fixture(count:int)->void:
+	for n in count:
+		var pkt:=PackedByteArray()
+		pkt.resize(Voice.CHUNK)
+		pkt.fill(200)
+		game.send_voice(pkt)
+		await wait(.06)
+
+
+func _relay_probe(slot:int)->void:
+	game.quiet=true
+	var label:="Paketprobe %d"%slot
+	if slot==0:game.start_host(label)
+	else:game.start_join(label,"127.0.0.1")
+	await until(func()->bool:return game.names.size()==3 and game.me()!=null,45)
+	check("Verbundene Paketprobe %d"%slot,game.names.size()==3 and game.me()!=null)
+	if game.me()==null:
+		finished+=1
+		return
+	# Three different positions. Both clients must see host and each other.
+	var positions:=[Vector3(-52,.05,1),Vector3(-52,.05,3),Vector3(-52,.05,5)]
+	var here:Vector3=positions[slot]
+	_view(here,here+Vector3.FORWARD)
+	await wait(2.)
+	for n in 3:
+		if n==slot:continue
+		var name="Paketprobe %d"%n
+		var other_id:int=game.names.find_key(name) if game.names.values().has(name) else 0
+		var other:Player=game.players.get(other_id)
+		check("%d sieht Bewegung von %d über Host"%[slot,n],other!=null and other.global_position.distance_to(positions[n])<1.2)
+	# Everyone sends the existing test fixture through the ordinary voice path
+	# while observing both remote rigs. No microphone or Internet required.
+	_voice_packet_fixture(70)
+	var heard:={}
+	var deadline:=Time.get_ticks_msec()+3600
+	while Time.get_ticks_msec()<deadline:
+		for id in game.players:
+			var other:Player=game.players[id]
+			if not other.is_me and other._fig.voice_amount>.04:heard[id]=true
+		await wait(.08)
+	check("%d empfängt beide anderen Sprachquellen"%slot,heard.size()==2)
+	await wait(1.)
 	finished+=1
 
 
@@ -1862,6 +1997,41 @@ func _event_test()->void:
 	finished+=1
 
 
+func _emergency_net(slot:int)->void:
+	game.quiet=true
+	if slot==0:
+		game.start_host("Notstrom Host")
+		await until(func()->bool:return game.names.size()==2,40)
+		check("Notstrom Host verbunden",game.names.size()==2)
+		game.events.begin(0)
+		check("Hauptsicherung sofort benutzbar, lokale gesperrt",game.events.active_action(0) and not game.events.active_action(3))
+		await wait(5.)
+		check("Frühe lokale Anfrage hat Stromausfall nicht aufgehoben",game.events.current==0 and game.world.power<.2)
+		await until(func()->bool:return game.events.emergency_ready() and game.events.local_fuse.visible,13.)
+		check("Echte zwölf Sekunden schalten vorhandenen Notstrom frei",game.events.current==0 and game.events.local_fuse.visible and game.events.active_action(3))
+		await until(func()->bool:return game.events.current==-1,9.)
+		check("Host übernimmt tatsächliche lokale Client-Reparatur",game.events.current==-1 and game.world.power==1.)
+		await until(func()->bool:return game.names.size()==1,8.)
+	else:
+		game.start_join("Notstrom Gast","127.0.0.1")
+		await until(func()->bool:return game.me()!=null and game.events.current==0,40)
+		check("Client sieht Ausfall und noch gesperrte lokale Sicherung",game.events.current==0 and not game.events.active_action(3))
+		_event_view(3)
+		await wait(.6)
+		game.ask("req_event_action",[3])
+		await wait(.6)
+		check("Client kann Notstrom nicht zu früh erzwingen",game.events.current==0 and game.world.power<.2)
+		await until(func()->bool:return game.events.emergency_ready() and game.events.local_fuse.visible,16.)
+		await wait(.12)
+		check("Lokales Notstrommodell und HUD im Koop erscheinen",game.events.active_action(3) and game.hud._buff.text.contains("Notstrom"))
+		await wait(.8)
+		game.ask("req_event_action",[3])
+		await until(func()->bool:return game.events.current==-1,4.)
+		check("Client sieht vom Host reparierten Strom vor Timeout",game.events.current==-1 and game.world.power==1.)
+		await wait(.6)
+	finished+=1
+
+
 func _event_host()->void:
 	game.quiet=true
 	game.start_host("Eventhost")
@@ -1870,7 +2040,7 @@ func _event_host()->void:
 	game.events.begin(0)
 	check("Host bestimmt Stromausfall",game.world.power<.2)
 	check("Host spielt Stromausfall-Durchsage",game.parkton.last_announcement==1)
-	check("Koop hat keinen Solo-Notknopf",not game.events.active_action(3) and not game.events.local_fuse.visible)
+	check("Koop-Notstrom ist anfangs noch gesperrt",not game.events.active_action(3) and not game.events.local_fuse.visible)
 	await until(func()->bool:return game.hud.fuse_status(1).contains("Eventclient"),4.)
 	check("Host sieht den nächsten tatsächlichen Mitspieler zur Sicherung",game.hud.fuse_status(1).contains("Eventclient"))
 	await until(func()->bool:return game.events.current==-1,18)
@@ -3210,12 +3380,7 @@ func _netjoin() -> void:
 	check("GAST: wurde ins Karussell gesetzt", game.me().state == Player.SEAT)
 	await wait(3.5)
 	check("GAST: im Sitz aufgewacht", game.me().ko_t <= 0.0)
-	for n in 20:
-		var pkt := PackedByteArray()
-		pkt.resize(720)
-		pkt.fill(200)
-		game.rpc("_voice", pkt)
-		await wait(0.06)
+	await _voice_packet_fixture(20)
 	await wait(0.5)
 	finished += 1
 

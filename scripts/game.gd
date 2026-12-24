@@ -16,8 +16,9 @@ const Dev := preload("res://scripts/dev.gd")
 
 enum Phase { MENU, WORK, RESULT }
 
-const VERSION := "laeuft-doch-21" # Ungültige Bewegungs- und Wurfwerte abweisen.
+const VERSION := "laeuft-doch-23" # Host verteilt Bewegungs- und Sprachpakete gezielt.
 var rejected_motion_samples:=0
+var rejected_motion_kinds:=PackedInt32Array([0,0,0]) # nonfinite, rotation, outlier
 var last_result:Dictionary={}
 var pa_intro_done:=false
 var pa_intro_t:=0.
@@ -114,6 +115,11 @@ var _closing:=false
 
 func _ready() -> void:
 	get_tree().auto_accept_quit=false
+	# Gameplay, movement and voice now all go through explicit host RPCs.
+	# Avoid SceneMultiplayer's extra peer-to-peer forwarding and peer-list
+	# gossip, which can address an ENet channel while a peer is leaving.
+	if multiplayer is SceneMultiplayer:
+		(multiplayer as SceneMultiplayer).server_relay=false
 	pa_rng.randomize()
 	_input_map()
 	seats.resize(Carousel.SEATS)
@@ -1461,7 +1467,7 @@ func _let_go_of(code: int) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func req_drop(vel: Vector3) -> void:
 	var id := _sender()
-	if not is_server() or not players.has(id) or held(id)==0 or not vel.is_finite():
+	if not is_server() or not players.has(id) or held(id)==0 or not vel.is_finite() or not is_finite(vel.length_squared()):
 		return
 	var c:=held(id)
 	holds.erase(id)
@@ -1545,7 +1551,7 @@ func req_splash(pos: Vector3, dir: Vector3) -> void:
 	var id := _sender()
 	if _busy() or not is_server() or not players.has(id) or held(id)!=props[0].code() or not bucket_full:
 		return
-	if not pos.is_finite() or not dir.is_finite() or dir.length_squared()<.001:return
+	if not pos.is_finite() or not dir.is_finite() or not is_finite(dir.length_squared()) or dir.length_squared()<.001:return
 	if multiplayer.get_remote_sender_id()!=0 and pos.distance_to(players[id].global_position+Vector3.UP*1.4)>3.2:return
 	dir=dir.normalized()
 	bucket_full=false
@@ -1932,40 +1938,86 @@ func _world(a: PackedFloat32Array) -> void:
 			p.put_away()
 
 
-func send_player(pos: Vector3, qt: Quaternion, pitch: float, speed: float, flags: int) -> void:
-	if names.size()<=1:return
+# Send client inputs only to the host, then unicast the validated movement
+# to live peers. ENet's automatic broadcast relay can otherwise forward a
+# packet to a peer that is just disappearing (channel 0, max channels 0).
+func _host_connection_live()->bool:
+	var transport:=multiplayer.multiplayer_peer
+	if transport==null or transport.get_connection_status()!=MultiplayerPeer.CONNECTION_CONNECTED:return false
+	if transport is ENetMultiplayerPeer:
+		var ep:ENetPacketPeer=(transport as ENetMultiplayerPeer).get_peer(1)
+		return ep!=null and ep.get_state()==ENetPacketPeer.STATE_CONNECTED
+	return true
+
+
+func send_player(pos:Vector3,qt:Quaternion,pitch:float,speed:float,flags:int)->void:
+	if _closing or names.size()<=1:return
 	if is_server():
-		for id in _live_host_peers():
-			rpc_id(id,"_player",pos,qt,pitch,speed,flags)
-	else:
-		var transport:=multiplayer.multiplayer_peer
-		if transport==null or transport.get_connection_status()!=MultiplayerPeer.CONNECTION_CONNECTED:return
-		if transport is ENetMultiplayerPeer:
-			var server_packet:ENetPacketPeer= (transport as ENetMultiplayerPeer).get_peer(1)
-			if server_packet==null or server_packet.get_state()!=ENetPacketPeer.STATE_CONNECTED:return
-		rpc("_player",pos,qt,pitch,speed,flags)
+		_send_player_to_peers(1,pos,qt,pitch,speed,flags)
+	elif _host_connection_live():
+		rpc_id(1,"_player",pos,qt,pitch,speed,flags)
 
 
-@rpc("any_peer", "call_remote", "unreliable_ordered")
-func _player(pos: Vector3, qt: Quaternion, pitch: float, speed: float, flags: int) -> void:
+func _send_player_to_peers(source:int,pos:Vector3,qt:Quaternion,pitch:float,speed:float,flags:int)->void:
+	for id in _live_host_peers():
+		if id!=source:rpc_id(id,"_player_from_host",source,pos,qt,pitch,speed,flags)
+
+
+@rpc("any_peer","call_remote","unreliable_ordered")
+func _player(pos:Vector3,qt:Quaternion,pitch:float,speed:float,flags:int)->void:
+	if _closing or not is_server():return
+	var source:=multiplayer.get_remote_sender_id()
+	var p:Player=players.get(source)
+	if p==null or p.is_me:return
+	if not pos.is_finite() or not qt.is_finite() or not is_finite(pitch) or not is_finite(speed):
+		rejected_motion_samples+=1;rejected_motion_kinds[0]+=1;return
+	if qt.length_squared()<.001 or not is_finite(qt.length_squared()):
+		rejected_motion_samples+=1;rejected_motion_kinds[1]+=1;return
+	if pos.length_squared()>1000000.:
+		rejected_motion_samples+=1;rejected_motion_kinds[2]+=1;return
+	qt=qt.normalized()
+	pitch=clampf(pitch,-1.45,1.45)
+	speed=clampf(speed,0.,20.)
+	flags=flags&7
+	p.net_state(pos,qt,pitch,speed,flags)
+	_send_player_to_peers(source,pos,qt,pitch,speed,flags)
+
+
+@rpc("authority","call_remote","unreliable_ordered")
+func _player_from_host(source:int,pos:Vector3,qt:Quaternion,pitch:float,speed:float,flags:int)->void:
 	if _closing:return
-	var p:Player=players.get(multiplayer.get_remote_sender_id())
+	var p:Player=players.get(source)
+	if p and not p.is_me:p.net_state(pos,qt,pitch,speed,flags)
+
+
+func send_voice(pkt:PackedByteArray)->void:
+	if _closing or pkt.is_empty() or pkt.size()>Voice.CHUNK:return
+	if is_server():
+		_send_voice_to_peers(1,pkt)
+	elif _host_connection_live():
+		rpc_id(1,"_voice",pkt)
+
+
+func _send_voice_to_peers(source:int,pkt:PackedByteArray)->void:
+	for id in _live_host_peers():
+		if id!=source:rpc_id(id,"_voice_from_host",source,pkt)
+
+
+@rpc("any_peer","call_remote","unreliable_ordered",2)
+func _voice(pkt:PackedByteArray)->void:
+	if _closing or not is_server() or pkt.is_empty() or pkt.size()>Voice.CHUNK:return
+	var source:=multiplayer.get_remote_sender_id()
+	var p:Player=players.get(source)
 	if p and not p.is_me:
-		# Ignore corrupt motion samples before they reach a transform or ragdoll.
-		# This is a finite-value sanity check, not an anti-cheat system.
-		if not pos.is_finite() or not qt.is_finite() or not is_finite(pitch) or not is_finite(speed):
-			rejected_motion_samples+=1;return
-		if qt.length_squared()<.001 or not is_finite(qt.length_squared()) or pos.length_squared()>1000000.:
-			rejected_motion_samples+=1;return
-		p.net_state(pos,qt.normalized(),clampf(pitch,-1.45,1.45),clampf(speed,0.,20.),flags&7)
-
-
-@rpc("any_peer", "call_remote", "unreliable_ordered", 2)
-func _voice(pkt: PackedByteArray) -> void:
-	if _closing:return
-	var p: Player = players.get(multiplayer.get_remote_sender_id())
-	if p and not p.is_me and pkt.size() <= Voice.CHUNK:
 		p.hear(pkt)
+		_send_voice_to_peers(source,pkt)
+
+
+@rpc("authority","call_remote","unreliable_ordered",2)
+func _voice_from_host(source:int,pkt:PackedByteArray)->void:
+	if _closing:return
+	var p:Player=players.get(source)
+	if p and not p.is_me and pkt.size()<=Voice.CHUNK:p.hear(pkt)
 
 
 # ------------------------------------------------------------------ Nur bei einem Spieler
