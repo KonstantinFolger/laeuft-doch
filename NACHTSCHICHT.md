@@ -390,3 +390,29 @@ Verbesserungen:
 3. Dev-Soloserie unterstützt jetzt bis sieben vollständige Tage, um die längst vorhandene spätere Quotenformel tatsächlich zu prüfen; Nutzer-Spielregeln unverändert. README korrigiert die veralteten Teamtarife, erläutert die tatsächlichen Quoten 1–5, Notstrom-/TÜV-Empfehlungen und dokumentiert die echten Mehrtagestests. Keine neuen Spielsysteme.
 
 Import und **195 grüne Fixprüfungen** (12 tatsächlicher Rampen-/Anlauftest, 68 Wirtschaft/Fortschritt/UI inkl besetzter Solo-Tag6-Fahrt, 49 Selftest erster Lauf, 13 Event-LAN, 9 Rejoin, 22 Zweier-LAN, 22 Viererparty), finale Logs ohne ERROR/WARNING/Leaks, Schutzshader unberührt. Keine echte GPU-/Internet-/Windows-EXE-Prüfung behauptet.
+
+## E17 – Solo sieben vollständige Tage gewonnen; Quatsch-Spielgeld über Tageswechsel bis zur echten Kündigung
+Echte erneute 7-Solo-Serie VERSION29, Seed20261230 x2 mit unverändertem Physikschritt, neuer fixer Solo6-Faktor2,75 und Solo7-Faktor3,0. **Alle sieben Tage tatsächlich gewonnen:**
+
+| Solo-Tag | Fahrt/Bonus | Vortag | Diebstahl | Offene-KO-Strafe | Quote | Rest |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 | 690 | 0 | 30 | 0 | 300 | +360 |
+| 2 | 714 | 360 | 33 | 0 | 700 | +341 |
+| 3 | 942 | 341 | 36 | 0 | 1100 | +147 |
+| 4 | 1436 | 147 | 39 | 80 | 1200 | +264 |
+| 5 | 1404 | 264 | 42 | 0 | 1350 | +276 |
+| 6 | 1888 | 276 | 45 | 0 | 1500 | +619 |
+| 7 | 1525 | 619 | 48 | 0 | 1650 | +446 |
+
+45 Hauptfahrten/56 Ereignisse ohne Upgrades, alle sieben Receipts rechnerisch korrekt, dieselbe echte Chronologie. Tag4 trotz zweier offen liegender Gäste gewonnen. Letzte zwei Solo-Tage mit reichlich Rücklage nach besser gespieltem Tag6; frühere Knie-auf-Boden-/Wartungsunterbrechungen bleiben. Keine weitere Balanceänderung: fünf Tage aller Spielerzahlen sowie sieben echte Solo-Tage sind jetzt bezeugt.
+
+Andere tatsächliche Zweier-Quatsch-Serie (Seed20261226, Plan2, x1.5) mit zwei vollständigen Tagen gewonnen: Tag1 722 Fahrt/Bonus −30 Diebstahl +38 fiktiver Spielgewinn −400 Quote = +330; Tag2 659 +330 −33 −20 Spielgeldverlust −800 = +136. Kein Service/Upgrade oder geschenktes Geld. 13 tatsächliche Hauptfahrten, 16 Ereignisse, null offene KOs. An beiden Tagen echter Respawn und Nutzung der fiktiven Kirmesluft, je einmal Automat und Hütchenspiel, 4 reale Cart-Teilfahrten zusammen 299m, erneute Abklatsch-/Tape-Eingaben nach Tageswechsel. Tag1 tatsächliche unterschiedliche Münzwurfstimmen: Client Ja, Host Nein; Chef lehnte diesmal ab, kein Münzwurf. Tag2 separate Verluste korrekt zurückgesetzt, beide identische SHA-Host-Abrechnungen.
+ 
+In der anschließenden echten Quatsch-Deckungsprobe mit demselben Seed wurden alle Quatschaktionen erneut bestätigt; die unterschiedlichen Münzwurfstimmen führten diesmal zum angenommenen und verlorenen Münzwurf. Resultat **echte Kündigung**, 640 € Fahrt/Bonus −30 Diebstahl −20 fiktives Spielgeld −320 Münzwurf (Hälfte der Einnahmen) −400 Quote = −130 €. Beide identischer SHA256 und korrekte Rechnung. Freiwilliges Risiko funktioniert im normalen Spiel, kein künstlicher Gewinner; keine realen Geldeinsätze. Damit 13 volle Prozessschichten aus Solo7, Zweier2×2 und Zweier1×2.
+
+Verbesserungen/Abnahme:
+1. Optionaler Dev-Quatsch-Plan prüft nun tatsächliche Abdeckung statt nur Vollständigkeit des Tages: beobachtetes Abklatschen, Tape, Mittragen/Entkommen, fiktive Rauchpause/Schnippen, gefahrene Cart-Strecke/Nebenfahrt und beide fiktiven Spiele, dazu korrekte Host-Receipt. 12 echte Deckungschecks im verlorenen, vollständig gespielten Tag grün, keine falsche Gewinnbehauptung. Keine Spielfunktion geändert.
+2. README und Kommentare auf tatsächlich bestätigte sieben Solo-Tage, kleine Crew-Staffeln und echte TÜV-/Sicherungs-Hinweise aktualisiert; spätere Teamtage ausdrücklich nicht ausgemessen. Keine Timer-, Netzpaket- oder Balanceänderung, VERSION29 bleibt.
+3. Größere abschließende Netzregression: echter Dreier-Reconnect mit verbleibendem Client und laufender Schicht, Drei-Prozess-Movement-/vorhandene Sprachpaket-Fixture über den Host, erneute reale Sitzpositionsmessung je 100 Samples auf Rad/Hilde/Spuk (je 0,000m Positionsabweichung, Drehwinkel unter .001 rad) und tatsächlicher Gäste-Auswurf (120 Samples zum letzten Host-Snapshot, vorübergehender Flugpeak 1,361m, letzte 20 Samples am Boden max .00495m). Keine neue Ragdoll-Regel und keine Behauptung identischer Flugphysik oder echtem Mikrofonbetrieb.
+
+**157 grüne ausgeführte Prüfungen** (49 Selftest erster Lauf, 22 Zweier-LAN, 9 Result-Rejoin, 8 Dreier-Reconnect, 12 Drei-Prozess-Bewegung/Sprachfixture, 7 Sitzsync, 7 RAG-Auswurf, 22 Viererparty, 3 echte Solo-Serie, 6 alternative Quatsch-Zweierserie, 12 tatsächliche Quatsch-Deckung). Finale Logs ohne ERROR/WARNING/Leaks, alle drei Schutzshader byteidentisch mit Basis fe78530 und `World._follow_camera` ausführbarer Funktionsinhalt exakt unverändert. Kein GPU-Bild-, echter Internet-, Windows-EXE- oder Mikrofontest behauptet. Weitere Abnahme mit anderem Crew-Seed und Ressourcenpaket folgt.

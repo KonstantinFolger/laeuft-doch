@@ -702,7 +702,8 @@ func _clear_puddles() -> void:
 static func quota_for(d:int)->int:
 	# Age the goal gradually instead of demanding an extra 600 € from
 	# a six-minute shift overnight. Actual five-day wins at every crew
-	# size are recorded in NACHTSCHICHT.md; later team days remain open.
+	# size and a seven-day solo win are recorded in NACHTSCHICHT.md;
+	# later team days remain open.
 	var fix:=[300,700,1100,1200,1350]
 	if d<=0:return fix[0]
 	if d<=fix.size():return fix[d-1]

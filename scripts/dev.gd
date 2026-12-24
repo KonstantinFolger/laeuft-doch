@@ -64,6 +64,19 @@ func _ready() -> void:
 			check("Echter kompletter Tag in %d-Spieler-Crew"%crew,probe.completed_day and not probe.history.is_empty() and int(probe.history[0]["crew"])==crew)
 			check("Crew-Serie endet regulär oder bei Kündigung",probe.history.size()==times or (not probe.history.is_empty() and bool(probe.history[-1]["fired"])))
 			check("Alle Abrechnungen sind hostautoritativ und rechnerisch korrekt",not probe.history.is_empty() and probe.history.all(func(x):return x.get("receipt_balance_ok",false)))
+			if plan==2:
+				# Don't claim the optional mechanic was covered merely because a
+				# day ended. The action counters only advance on actual receipt
+				# of the existing authoritative state/confirmed local input.
+				var acted:Dictionary=probe.actions
+				if role==0:
+					check("Quatschprobe: echtes Tape selbst gelöst",int(acted.get("Tape selbst gelöst",0))>0)
+					check("Quatschprobe: echtes Mittragen mit Leertaste beendet",int(acted.get("Mittragen selbst beendet",0))>0)
+				else:
+					check("Quatschprobe: Abklatschen, Tape und Mittragen bestätigt",int(acted.get("Abgeklatscht",0))>0 and int(acted.get("Mitspieler getapet",0))>0 and int(acted.get("Mitspieler getragen",0))>0)
+					check("Quatschprobe: fiktive Rauchpause und Schnippen bestätigt",int(acted.get("Fiktive Rauchpause",0))>0 and int(acted.get("Kippe weggeschnippt",0))>0)
+					check("Quatschprobe: echte Cartfahrt und Nebenfahrt bestätigt",int(acted.get("Cart-Strecke geschafft",0))>0 and int(acted.get("Nebenfahrt gestartet",0))>0)
+					check("Quatschprobe: beide fiktiven Spiele tatsächlich mit verdientem Spielgeld gespielt",int(acted.get("Fiktiver Automaten-Einsatz10",0))>0 and int(acted.get("Fiktives Hütchenspiel10",0))>0)
 			probe.queue_free()
 			finished+=1
 		elif a.begins_with("nachtserie=") or a.begins_with("nachtserieh=") or a.begins_with("nachtseriej="):

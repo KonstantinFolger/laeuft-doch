@@ -177,7 +177,9 @@ Der Host legt die Zielquote vor jeder Schicht fest.
 
 Anschließend +150 € pro Tag. Alle vier Crewgrößen haben die ersten fünf
 Tage in vollständigen automatisierten Schichten mit echten Eingaben
-gewonnen; nicht jede chaotische Schicht ist garantiert machbar.
+gewonnen. Solo wurden außerdem sieben aufeinanderfolgende vollständige
+Tage gewonnen; spätere Teamtage sind noch nicht ausgemessen. Nicht jede
+chaotische Schicht ist garantiert machbar.
 Billiggurte (95 €) und Schmierfett (140 €) sind dauerhafte, sichtbare
 Upgrades bis zur Kündigung. Die Abrechnung zeigt Rücklagen, tatsächliche
 Einnahmen jeder Nebenfahrt, Bonus, Geldbußen, Spielgeld und Auszeichnungen.
@@ -239,5 +241,7 @@ und `-- nachtcrew=20261225,1.5,2,1,1,2` (Client). Dev-Plan 2 spielt dieselbe
 normale Schicht, nimmt sich Zeit für Abklatschen, Tape, Tragen/Selbstbefreiung,
 fiktive Kirmesluft, Cartfahrt und die vorhandenen Spielgeldstände. Keine
 Positions- oder Geldinjektion, kein Echtgeld. Die Quatschaktionen werden erst
-bei tatsächlicher Bestätigung gezählt. Die ersten beiden Pläne bleiben
-unverändert und die normalen Spieler sehen keinen Dev-Schalter.
+bei tatsächlicher Bestätigung gezählt und der optionale Test meldet fehlende
+Abdeckung ausdrücklich statt einen ungespielten Versuch als grün zu werten.
+Die ersten beiden Pläne bleiben unverändert und die normalen Spieler sehen
+keinen Dev-Schalter.
