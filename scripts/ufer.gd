@@ -424,6 +424,7 @@ func build(w: Node) -> void:
 		for i in 4:
 			var q:=p+Vector2(rng.randf_range(-.46,.46),rng.randf_range(-.46,.46))
 			if terrain.margins(q).x>2.05 and not _protected(q):_place("gras",q,Vector3.ONE*rng.randf_range(.26,.55))
+	_ride_edges()
 	for key in buckets:
 		var group:=MultiMeshInstance3D.new()
 		var multi:=MultiMesh.new()
@@ -485,6 +486,52 @@ func build(w: Node) -> void:
 	_model("busch_nah")
 	_model("gras_nah")
 	buckets.clear()
+
+func _ride_edges() -> void:
+	# Bepflanzte Ränder der für große Fahrgeschäfte reservierten ebenen Flächen.
+	# Keine neuen Zugpunkte oder Kollisionen: nur kniehohes Gras, Farn und Kies.
+	# Die Wege-Margen enthalten auch neu gestempelte Abkürzungen.
+	var prior_seed:=rng.state
+	rng.seed=123073
+	for zone:Rect2 in [Rect2(25,-87,59,40),Rect2(44,-10,38,25)]:
+		for i in 780:
+			var p:=zone.position+Vector2(rng.randf()*zone.size.x,rng.randf()*zone.size.y)
+			var edge:=minf(minf(p.x-zone.position.x,zone.end.x-p.x),minf(p.y-zone.position.y,zone.end.y-p.y))
+			if edge>4.5:continue
+			if terrain.margins(p).x<3.7 or terrain.margins(p).y<2.1:continue
+			var occupied:=false
+			# Abstand zu Gebäuden, Stützen, Wartebereichen und Bedienelementen.
+			for c:Dictionary in world.data["colliders"]:
+				var cp:=Vector2(c["c"][0],c["c"][2]) if c.has("c") else Vector2(c["a"][0],c["a"][2])
+				if c["t"]=="box":
+					var v:Vector2=(p-cp).rotated(float(c["yaw"]))
+					var extent:=Vector2(c["s"][0],c["s"][2])*.5+Vector2.ONE*1.1
+					if absf(v.x)<extent.x and absf(v.y)<extent.y:
+						occupied=true
+						break
+				elif c["t"]=="cyl" and p.distance_to(cp)<float(c["r"])+1.2:
+					occupied=true
+					break
+				elif c["t"]=="ramp" and p.distance_to(cp)<4.:
+					occupied=true
+					break
+			if occupied:continue
+			# Ruheinseln am Rand statt durchgängiger Grasmatte.
+			if sin(p.x*.62+sin(p.y*.31))*cos(p.y*.51)<-.29:continue
+			var pick:=rng.randf()
+			if pick<.07:
+				_place("busch",p,Vector3.ONE*rng.randf_range(.27,.46))
+			elif pick<.22:
+				_place("fels%d"%(i%6),p,Vector3.ONE*rng.randf_range(.07,.22))
+			elif pick<.35:
+				_place("farn",p,Vector3.ONE*rng.randf_range(.29,.55))
+			else:
+				for k in 6:
+					var q:=p+Vector2(rng.randf_range(-.40,.40),rng.randf_range(-.40,.40))
+					if terrain.margins(q).x>=3.3 and terrain.margins(q).y>=1.8:
+						_place("gras",q,Vector3.ONE*rng.randf_range(.20,.42))
+	rng.state=prior_seed
+
 
 
 func quality(level: int) -> void:

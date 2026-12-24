@@ -569,6 +569,9 @@ func _map_details() -> void:
 	for z in Gelaende.CROSSINGS:
 		_bridge(z, 2.12 if z == -63.0 else 2.52)
 	_haunt_front()
+	var kulisse:=preload("res://scripts/kulisse.gd").new()
+	add_child(kulisse)
+	kulisse.build(self)
 
 
 func _timber(p: Vector3, size: Vector3, tint: Color, solid := false, glow := false) -> MeshInstance3D:
@@ -617,6 +620,9 @@ func _bridge(z: float, half: float) -> void:
 	var wood := Color("946a49")
 	for i in 26:
 		var plank := _timber(Vector3(x-6.25+i*.5,-.05,z),Vector3(.485,.15,half*2),wood.lightened(.035*(i%3)))
+		if z==-63.0:
+			plank.position.y=ground_height(plank.position.x,z)-.06
+			plank.rotation.z=atan2(ground_height(plank.position.x+.24,z)-ground_height(plank.position.x-.24,z),.48)
 		_bridge_finish(plank,wood.lightened(.042*(i%5)),true)
 	for side in [-1,1]:
 		var edge: float = z+half*side

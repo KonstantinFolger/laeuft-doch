@@ -1,7 +1,7 @@
 extends Node3D
 ## Kulisse außerhalb des begehbaren Geländes. Das Raster beginnt exakt am
 ## letzten Tal-Rasterpunkt. Keine neue Kollisionsfläche und keine Spielphysik.
-const INNER := Rect2(-85,-98,184,129)
+const INNER := preload("res://scripts/gelande.gd").GRID
 const PAD := 60
 const PLANE_Y := -4.2
 var _hills := FastNoiseLite.new()
