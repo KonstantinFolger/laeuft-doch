@@ -2,6 +2,7 @@ extends Node3D
 ## Fiktives Kirmes-Spielgeld, keine Echtgeldfunktion. Sämtliche Zahlungen,
 ## Ergebnisse, Abstimmungen und Sperren werden ausschließlich am Host entschieden.
 const Figure:=preload("res://scripts/figure.gd")
+const AutomatenBild:=preload("res://scripts/automatenbild.gd")
 const BETS:=[10,25,50]
 const SLOT_XZ:=Vector3(75.85,0,8.0)
 const SHELL_XZ:=Vector3(77.6,0,11.8)
@@ -17,7 +18,8 @@ var hustler:Node3D
 var hustler_figure:Node3D
 var cups:Array[Node3D]=[]
 var ball:MeshInstance3D
-var slot_reels:Array[Label3D]=[]
+var slot_visual:Node
+var slot_reels:Array[Node3D]=[]
 var slot_label:Label3D
 var slot_handle:Node3D
 var shell_label:Label3D
@@ -31,6 +33,17 @@ var slot_hit_window:=0.
 var slot_hit_cooldown:=0.
 var slot_result:Array=["7","K","€"]
 var slot_last:="DER KASSE GEHT'S GUT."
+# Host decides planned outcome at bet, never pays before _slot_finish.
+# Visual timing is independent of the authoritative payout and stake.
+var slot_plan:Array=[]
+var slot_plan_multiplier:=-1
+var slot_spin_span:=2.2
+var slot_revealed:=0
+var slot_dents:=0
+var slot_hit_time:=0.
+var slot_fx_time:=0.
+var slot_fx_seq:=0
+var slot_fx_multiplier:=-1
 var shell_owner:=0
 var shell_phase:=0 # idle, shuffle, choose, reveal
 var shell_timer:=0.
@@ -100,38 +113,18 @@ func _build_slot()->void:
 	add_child(slot)
 	slot.position=world.safe_ground(SLOT_XZ,.01)
 	slot.rotation.y=PI*.5 # hinter Losbude, Bedienelemente nach Osten
-	box(slot,Vector3(0,.90,0),Vector3(.94,1.80,.64),Color("713a31"),true,.15)
-	box(slot,Vector3(0,.18,.025),Vector3(1.02,.36,.71),Color("33302b"))
-	box(slot,Vector3(0,1.20,.34),Vector3(.83,.70,.09),Color("bf9654"),true,.35)
-	box(slot,Vector3(0,1.34,.40),Vector3(.74,.32,.045),Color("232b31"))
+	slot_visual=AutomatenBild.new()
+	slot_visual.name="AutomatenBild"
+	slot.add_child(slot_visual)
+	slot_visual.setup(game,slot)
+	slot_reels=slot_visual.reels
+	slot_label=slot_visual.display
+	slot_handle=slot_visual.handle
 	for i in 3:
-		var x:float=(i-1)*.23
-		box(slot,Vector3(x,1.34,.432),Vector3(.205,.254,.026),Color("ead6a9"))
-		slot_reels.append(label(slot,Vector3(x,1.34,.453),"7",.19,Color("43272a")))
-	var top:=box(slot,Vector3(0,1.78,.37),Vector3(.84,.24,.08),Color("d4a652"),true,.22)
-	label(top,Vector3(0,.014,.052),"KASSE KAPUTT",.105,Color("39231a"))
-	slot_label=label(slot,Vector3(0,1.05,.45),"EINSATZ",.066,Color("ffdaa0"))
-	box(slot,Vector3(0,.77,.30),Vector3(.84,.15,.25),Color("342e2b"))
-	for i in 3:
-		var x:float=(i-1)*.24
-		var b:=cyl(slot,Vector3(x,.862,.36),.078,.055,[Color("b1c47b"),Color("e9be55"),Color("c56051")][i])
-		label(slot,Vector3(x,.727,.433),str(BETS[i])+" €",.071,Color("f4d997"))
-		world.add_spot("gamble_slot",i,slot,b.position+Vector3(0,.04,.05),.112,2.8)
-	box(slot,Vector3(0,.42,.35),Vector3(.43,.11,.08),Color("211d1b"))
-	slot_handle=Node3D.new()
-	slot.add_child(slot_handle)
-	slot_handle.position=Vector3(.51,.91,-.05)
-	slot_handle.rotation.z=-.33
-	cyl(slot_handle,Vector3(0,.22,0),.049,.48,Color("bab09c"))
-	var knob:=SphereMesh.new()
-	knob.radius=.12
-	knob.height=.24
-	knob.radial_segments=20
-	var k:MeshInstance3D=world.prim(knob,"metal",slot_handle,Vector3(0,.47,0))
-	k.material_override=mat(Color("c74037"),.1,.42)
+		world.add_spot("gamble_slot",i,slot,Vector3((i-1)*.24,.902,.41),.112,2.8)
 	world.add_spot("gamble_hit",0,slot,Vector3(0,1.67,.43),.25,2.8)
-	world.solid_box(slot.global_position+Vector3.UP*.90,Vector3(.71,1.80,1.02))
-	world._dyn_omni(slot.global_position+Vector3(.9,1.5,0),Color("ffc576"),1.8,4.2)
+	world.solid_box(slot.global_position+Vector3.UP*.99+slot.global_basis.z*.08,Vector3(.90,1.98,1.02))
+	world._dyn_omni(slot.global_position+Vector3(.9,1.5,0),Color("ffc576"),.65,3.8)
 
 func _build_shell()->void:
 	table=Node3D.new()
@@ -175,6 +168,8 @@ func reset()->void:
 	slot_owner=0;slot_bet=0;slot_timer=0.;slot_jammed=false
 	slot_lock=0.;slot_hits=0;slot_hit_window=0.;slot_hit_cooldown=0.
 	slot_result=["7","K","€"];slot_last="DER KASSE GEHT'S GUT."
+	slot_plan=[];slot_plan_multiplier=-1;slot_spin_span=2.2;slot_revealed=0
+	slot_dents=0;slot_hit_time=0.;slot_fx_time=0.;slot_fx_multiplier=-1
 	shell_owner=0;shell_phase=0;shell_timer=0.;shell_ball_cup=0;shell_swaps=[]
 	shell_pick=-1;shell_reveal=-1;shell_refund=0.;hustle_stun=0.
 	shell_last="DREI HÜTCHEN. EIN PROBLEM."
@@ -221,7 +216,9 @@ func slot_start(id:int,choice:int)->void:
 	slot_owner=id
 	slot_bet=stake
 	slot_timer=2.2
+	slot_spin_span=2.2;slot_revealed=0;slot_fx_time=0.
 	slot_jammed=rng.randf()<.12
+	_choose_slot_plan()
 	slot_last="%s · %d € EINSATZ"%[name_of(id),stake]
 	game.shout("%s steckt %d € aus der Kasse in den Automaten."%[name_of(id),stake])
 	game.effect("clack",slot.global_position+Vector3.UP)
@@ -232,10 +229,12 @@ func slot_hit(id:int)->void:
 	slot_hit_cooldown=.35
 	slot_hits+=1
 	slot_hit_window=8.
+	slot_hit_time=.42;slot_dents=mini(6,slot_dents+1)
 	game.effect("thud",slot.global_position+Vector3.UP)
 	if slot_jammed:
 		slot_jammed=false
 		slot_timer=.8
+		slot_spin_span=.8;slot_revealed=0
 		slot_last="SCHLAG HAT GEHOLFEN."
 	if slot_hits>=3:
 		slot_hits=0
@@ -250,20 +249,41 @@ static func multiplier(roll:int)->int:
 	if roll<420:return 1
 	return 0
 
+# Original multiplier thresholds and symbol mapping are unchanged.
+func _choose_slot_plan()->void:
+	slot_plan_multiplier=multiplier(rng.randi_range(0,999))
+	match slot_plan_multiplier:
+		4:slot_plan=["7","7","7"]
+		2:slot_plan=["€","€","K"]
+		1:slot_plan=["K","K","X"]
+		_:slot_plan=["X",SYMBOLS[rng.randi_range(1,4)],"7"]
+
+func reel_stop(index:int)->float:
+	var jackpot:bool=slot_plan.size()==3 and slot_plan[0]=="7" and slot_plan[1]=="7"
+	var fraction:float=([.26,.41,1.] if jackpot else [.55,.78,1.])[clampi(index,0,2)]
+	return slot_spin_span*fraction
+
+func slot_fx_duration()->float:
+	return 4.8 if slot_fx_multiplier==4 else 3.2 if slot_fx_multiplier>0 else .9
+
 func _slot_finish()->void:
 	if slot_owner==0:return
-	var m:=multiplier(rng.randi_range(0,999))
+	if slot_plan_multiplier<0 or slot_plan.size()!=3:_choose_slot_plan()
+	var m:=slot_plan_multiplier
 	var payout:=slot_bet*m
-	match m:
-		4:slot_result=["7","7","7"]
-		2:slot_result=["€","€","K"]
-		1:slot_result=["K","K","X"]
-		_:slot_result=["X",SYMBOLS[rng.randi_range(1,4)],"7"]
+	slot_result=slot_plan.duplicate()
 	credit(payout)
 	slot_last="%s · %d € → %d €"%[name_of(slot_owner),slot_bet,payout]
 	game.shout("AUTOMAT: "+slot_last)
-	game.effect("coin" if payout>0 else "clack",slot.global_position+Vector3.UP)
+	if slot_revealed<3:game.effect("clack",slot.global_position+Vector3.UP)
+	if payout>0:
+		game.effect("coin",slot.global_position+Vector3.UP)
+		game.effect("automat_gewinn",slot.global_position+Vector3.UP)
+	else:game.effect("automat_niete",slot.global_position+Vector3.UP)
+	if m==4:game.shout("CHEF: Wer hat den Automaten gewinnen lassen?!")
+	slot_fx_multiplier=m;slot_fx_seq+=1;slot_fx_time=slot_fx_duration()
 	slot_owner=0;slot_bet=0;slot_timer=0.;slot_jammed=false
+	slot_plan=[];slot_plan_multiplier=-1;slot_revealed=3
 	game.push()
 
 func shell_start(id:int)->void:
@@ -390,6 +410,8 @@ func action(id:int,kind:String,arg:int)->void:
 		"vote":vote(id,arg==1)
 
 func tick(delta:float)->void:
+	slot_fx_time=maxf(0.,slot_fx_time-delta)
+	slot_hit_time=maxf(0.,slot_hit_time-delta)
 	slot_hit_cooldown=maxf(0.,slot_hit_cooldown-delta)
 	slot_lock=maxf(0.,slot_lock-delta)
 	slot_hit_window=maxf(0.,slot_hit_window-delta)
@@ -398,9 +420,16 @@ func tick(delta:float)->void:
 		slot_timer-=delta
 		if slot_jammed and slot_timer< -6.:
 			slot_jammed=false
-			slot_timer=.8
+			slot_timer=.8;slot_spin_span=.8;slot_revealed=0
 			game.push()
-		elif not slot_jammed and slot_timer<=0.:_slot_finish()
+		elif not slot_jammed:
+			var previous:=slot_revealed
+			var elapsed:=slot_spin_span-slot_timer
+			while slot_revealed<3 and elapsed>=reel_stop(slot_revealed):
+				slot_revealed+=1
+				game.effect("clack",slot.global_position+Vector3.UP*1.34)
+			if slot_timer<=0.:_slot_finish()
+			elif previous!=slot_revealed:game.push()
 	if shell_phase!=0:
 		shell_timer-=delta
 		shell_refund=maxf(0.,shell_refund-delta)
@@ -418,19 +447,24 @@ func tick(delta:float)->void:
 		if vote_timer<=0.:_resolve_vote()
 
 func state_pack()->Dictionary:
-	return {"so":slot_owner,"sb":slot_bet,"st":slot_timer,"sj":slot_jammed,"sl":slot_lock,"sr":slot_result,"sm":slot_last,
+	return {"so":slot_owner,"sb":slot_bet,"st":slot_timer,"sj":slot_jammed,"sl":slot_lock,"sr":slot_result,"sm":slot_last,"sp":slot_plan,"ss":slot_spin_span,"sv":slot_revealed,"sd":slot_dents,"sht":slot_hit_time,"sf":slot_fx_time,"sq":slot_fx_seq,"sfm":slot_fx_multiplier,
 		"ho":shell_owner,"hp":shell_phase,"ht":shell_timer,"hb":shell_ball_cup,"hs":shell_swaps,"hc":shell_pick,"hr":shell_reveal,"hf":shell_refund,"hm":shell_last,"hu":hustle_stun,
 		"loss":net_loss,"off":coin_offered,"va":vote_active,"vt":vote_timer,"v":votes,"ca":coin_accepted,"cw":coin_win,"cn":coin_net,"cm":coin_note}
 
 func state_unpack(d:Dictionary)->void:
 	if d.is_empty():return
 	slot_owner=d["so"];slot_bet=d["sb"];slot_timer=d["st"];slot_jammed=d["sj"];slot_lock=d["sl"];slot_result=d["sr"];slot_last=d["sm"]
+	slot_plan=d.get("sp",[]);slot_spin_span=float(d.get("ss",2.2));slot_revealed=int(d.get("sv",0));slot_dents=int(d.get("sd",0))
+	slot_hit_time=float(d.get("sht",0.));slot_fx_time=float(d.get("sf",0.));slot_fx_seq=int(d.get("sq",0));slot_fx_multiplier=int(d.get("sfm",-1))
 	shell_owner=d["ho"];shell_phase=d["hp"];shell_timer=d["ht"];shell_ball_cup=d["hb"];shell_swaps=d["hs"];shell_pick=d["hc"];shell_reveal=d["hr"];shell_refund=d["hf"];shell_last=d["hm"];hustle_stun=d["hu"]
 	net_loss=d["loss"];coin_offered=d["off"];vote_active=d["va"];vote_timer=d["vt"];votes=d["v"];coin_accepted=d["ca"];coin_win=d["cw"];coin_net=d["cn"];coin_note=d["cm"]
 
 func _process(delta:float)->void:
 	if game==null or slot==null:return
 	_anim+=delta
+	if not game.is_server() or game.phase!=game.Phase.WORK:
+		slot_fx_time=maxf(0.,slot_fx_time-delta)
+		slot_hit_time=maxf(0.,slot_hit_time-delta)
 	if not game.is_server():
 		slot_timer-=delta
 		slot_lock=maxf(0.,slot_lock-delta)
@@ -438,10 +472,7 @@ func _process(delta:float)->void:
 		shell_refund=maxf(0.,shell_refund-delta)
 		hustle_stun=maxf(0.,hustle_stun-delta)
 		vote_timer=maxf(0.,vote_timer-delta)
-	for i in 3:
-		slot_reels[i].text=SYMBOLS[posmod(floori(_anim*(12.+i*5.)),SYMBOLS.size())] if slot_owner!=0 and not slot_jammed else str(slot_result[i])
-	slot_handle.rotation.z=lerpf(slot_handle.rotation.z,-1.21 if slot_owner!=0 else -.33,minf(1.,delta*8.))
-	slot_label.text="KLEMMT · [E] DRAUFHAUEN" if slot_jammed else ("ALARM · WARTEN" if slot_lock>0. else slot_last)
+	slot_visual.present(self,delta)
 	shell_label.text=shell_last
 	var progress:=clampf((SHUFFLE_TIME-shell_timer-.7)/.98,0.,3.) if shell_phase==1 else 3. if shell_phase in [2,3] else 0.
 	var completed:=floori(progress)
