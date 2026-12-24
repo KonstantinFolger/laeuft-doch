@@ -8,7 +8,7 @@ const Actor:=preload("res://scripts/actor.gd")
 const SIDE_BASE:=100
 const MOTOR:=103
 const STOCK_KINDS:=["wurst","kaugummi","dixituer"]
-const STOCK_POS:=[Vector3(-44.1,.35,1.9),Vector3(-44.9,.35,1.9),Vector3(-62.25,.4,-8.25)]
+const STOCK_POS:=[Vector3(-27.9,.35,4.),Vector3(-44.9,.35,1.9),Vector3(-62.25,.4,-8.25)]
 const PATCH_NAMES:=["","TAPE","WURST","KAUGUMMI","DIXI-TÜR","LOCKER"]
 const PATCH_TIME:=[0.,60.,18.,30.,48.,16.]
 const COLORS:=[Color("e35b4e"),Color("f1d452"),Color("52aaf0")]
@@ -26,6 +26,7 @@ var helpers:Dictionary={}
 var brake_lock:=0.
 var wires:=PackedInt32Array([0,0,0])
 var selected_wire:Dictionary={}
+var _wire_since:Dictionary={}
 var clock_s:=0.
 var _sync_t:=0.
 var _dirty:=false
@@ -52,7 +53,7 @@ func setup(g:Node)->void:
 	_build_side()
 
 func reset()->void:
-	progress.clear();sessions.clear();patch.fill(0);side_patch.clear();grips.clear();grip_pressed.clear();braces.clear();helpers.clear();selected_wire.clear();wires.fill(0);brake_lock=0.;clock_s=0.;_sync_t=0.;_dirty=false;_hit.clear();_stock_t.clear();screw_live=0.
+	progress.clear();sessions.clear();patch.fill(0);side_patch.clear();grips.clear();grip_pressed.clear();braces.clear();helpers.clear();selected_wire.clear();_wire_since.clear();wires.fill(0);brake_lock=0.;clock_s=0.;_sync_t=0.;_dirty=false;_hit.clear();_stock_t.clear();screw_live=0.
 
 func start_day()->void:
 	for k in STOCK_KINDS.size():_spawn_stock(k)
@@ -130,7 +131,7 @@ func pulse(id:int,k:int,turn:float,pushing:bool)->void:
 			if turn_value(k)>=1.:_finish(k,id);return
 	else:
 		var amount:float=clampf(turn,-step*4.9,step*4.9)
-		var calm:float=1.15 if game.smoke.is_calm(id) else 1.
+		var calm:float=(1.25 if game.smoke.is_calm(id) else 1.)*(1.15 if braced(k) else 1.)
 		progress[k]=clampf(turn_value(k)+amount/(TAU*4.5)*calm,0.,1.4)
 		if progress[k]>=1.24:_break(k,id);return
 	if clock_s-float(s["sound"])>.42:
@@ -223,10 +224,10 @@ func select_wire(id:int,k:int)->void:
 	var s:Dictionary=game.side.states[2]
 	if not _near(id,102) or not s["fault"] or s["repair"]!=1 or game.held(id)!=0 or k<0 or k>5:return
 	if k<3:
-		if wires[k]==0:selected_wire[id]=k;_dirty=true;game.effect("clack",_pos(102))
+		if wires[k]==0:selected_wire[id]=k;_wire_since[id]=clock_s;_dirty=true;game.effect("clack",_pos(102))
 		return
-	if not selected_wire.has(id):return
-	var wire:int=selected_wire[id];selected_wire.erase(id)
+	if not selected_wire.has(id) or clock_s-float(_wire_since.get(id,0.))<.32:return
+	var wire:int=selected_wire[id];selected_wire.erase(id);_wire_since.erase(id)
 	if wires[wire]>0:return
 	if PLUGS[k-3]!=wire:
 		s["reverse"]=true;s["reverse_t"]=4.0;game.effect("snap",_pos(102));game.tell(id,"fling",[Vector3(0,2.1,3.8),false]);game.say_to(id,"FALSCH! Spuk im Rückwärtsgang.")

@@ -218,6 +218,8 @@ func _ready() -> void:
 			await _guest_net_join()
 		elif a == "fahrtest":
 			await _side_test()
+		elif a == "reparaturtest":
+			await _physical_repair_test()
 		elif a == "fahrhost":
 			await _side_host_test()
 		elif a == "fahrjoin":
@@ -1158,18 +1160,21 @@ func _panel_flow_test()->void:
 		if sp["kind"]=="lever":lever_at=sp["node"].global_transform*sp["off"];break
 	_view(Vector3(-51.76034,.582308,1.640525),lever_at)
 	check("Tempohebel auch vom erhöhten Rand des Pultplatzes erreichbar",p.find_target().get("kind","")=="lever")
-	_view(Vector3(-45,.05,9.),Vector3(-45,1.5,12.))
-	await wait(.15)
-	p.target={"kind":"fix","arg":0}
-	p.working=true
-	p.progress=.55
+	game.car.seat[0]=Carousel.LOOSE
+	_view(game.car.seat_foot(0),game.car.seat_pos(0))
+	await wait(.18)
 	Input.action_press("use")
-	p._interact(.09)
-	check("Kurzes Zittern löscht Reparaturfortschritt nicht",p.target.get("kind")=="fix" and p.progress>=.55)
-	p._interact(.23)
-	p._interact(.03)
+	await wait(.18)
+	var before:float=p.yaw
+	p.look(Vector2(15.,10.))
+	p.look(Vector2(10.,15.))
+	await wait(.2)
+	check("Kreisbewegung hält Reparaturblick am echten Sitz",p._repair_key==0 and absf(p.yaw-before)<.001 and p.target.get("kind")=="fix")
+	_view(Vector3(-45,.05,9.),Vector3(-45,1.5,12.))
+	await wait(.35)
 	Input.action_release("use")
-	check("Längerer Blick weg bricht Reparatur weiter ab",p.target.get("kind","")!="fix")
+	await wait(.12)
+	check("Distanz beendet Reparatur, keine Fernreparatur",p._repair_key<0 and not game.repair.has_session(p.id,0) and game.car.seat[0]==Carousel.LOOSE)
 	finished+=1
 
 func _result_layout_test()->void:
@@ -1501,7 +1506,7 @@ func _smoke_test()->void:
 	await wait(.25)
 	var sm=game.smoke
 	var pack:Node=sm.pack_prop()
-	check("Kirmesluft und vier physische Kippen angelegt",pack.active and sm.packs_left==12 and game.props.size()==23)
+	check("Kirmesluft und vier physische Kippen angelegt",pack.active and sm.packs_left==12 and game.props.size()==27 and game.props[23].kind=="wurst" and game.props[24].kind=="kaugummi" and game.props[25].kind=="dixituer" and game.props[26].kind=="schraube")
 	_view(pack.global_position+Vector3(0,0,1.0),pack.global_position)
 	await wait(.18)
 	check("Packung ist im Fadenkreuz greifbar",game.me().find_target().get("code",0)==pack.code())
@@ -2373,6 +2378,80 @@ func _side_view(i:int,repair:bool=false)->void:
 	_view(p+Vector3(0,.05,.95),p+Vector3.UP*.8)
 
 
+# Physical player input (same path as F5), never set repair progress directly.
+func _repair_circle(key:int,finish_at:=.96,max_time:=12.)->void:
+	var p:Player=game.me()
+	Input.action_press("use")
+	await wait(.18)
+	var angle:=0.
+	var time:=0.
+	while time<max_time and game.repair._fault(key) and game.repair.turn_value(key)<finish_at and p.state in [Player.WALK,Player.HANG]:
+		angle+=4.65/60.;time+=1./60.
+		p.look(Vector2.from_angle(angle)*12.)
+		await get_tree().physics_frame
+	Input.action_release("use")
+	await wait(.45)
+
+func _repair_brake()->void:
+	Input.action_press("use")
+	await until(func()->bool:return game.repair.brake_lock>=3.,4.5)
+	Input.action_press("forward")
+	await until(func()->bool:return game.side.states[0]["repair"]==2,7.)
+	Input.action_release("forward");Input.action_release("use")
+	await wait(.22)
+
+func _cable_view(pin:int)->void:
+	var point:=Vector3.ZERO
+	for sp in game.world.spots:
+		if sp["kind"]=="repair_cable" and sp["arg"]==pin:point=sp["node"].global_transform*sp["off"];break
+	_view(game.side.REPAIRS[2]+Vector3(0,.05,1.38),point)
+	await wait(.19)
+
+func _repair_wires()->void:
+	for wire in 3:
+		for pin in [wire,3+game.repair.PLUGS.find(wire)]:
+			await _cable_view(pin)
+			check("Kabelanschluss %d gezielt"%pin,game.me().find_target().get("kind","")=="repair_cable" and game.me().find_target().get("arg",-1)==pin)
+			await tap("use")
+			await wait(.42)
+
+func _physical_repair_test()->void:
+	game.quiet=true;game.start_solo("Werkstatt")
+	await wait(.25)
+	var car:Carousel=game.car
+	check("Drei Pfusch-Gegenstände und Ersatzschraube im Spiel",game.props.size()==27 and game.props[23].active and game.props[24].active and game.props[25].active and game.props[26].kind=="schraube")
+	car.seat[0]=Carousel.LOOSE
+	game.ask("req_fix",[0])
+	check("Alte Sofort-Anfrage repariert nie aus der Ferne",car.seat[0]==Carousel.LOOSE and not game.repair.has_session(1,0))
+	_view(car.seat_foot(0),car.seat_pos(0));await wait(.22)
+	Input.action_press("use");await wait(.8);Input.action_release("use");await wait(.2)
+	check("E allein repariert nicht",car.seat[0]==Carousel.LOOSE and game.repair.turn_value(0)<.06)
+	await _repair_circle(0,.32,5.)
+	check("Zu wenig Drehung ist nur kurz Pfusch",car.seat[0]==Carousel.TAPED and game.repair.patch[0]==5 and car.tape_t[0]<17.)
+	car.tape_t[0]=.005;await wait(.15)
+	check("Lockerer Pfusch läuft sichtbar ab",car.seat[0]==Carousel.LOOSE and game.repair.patch[0]==0)
+	await _repair_circle(0,1.3,12.)
+	check("Zu viel Drehung schleudert die Schraube",game.props[26].active and car.seat[0]==Carousel.LOOSE and game.repair.turn_value(0)<.06)
+	await _repair_circle(0,.96,12.)
+	check("Beim Knarzen loslassen repariert wirklich",car.seat[0]==Carousel.OK)
+	for kind in range(2,5):
+		var idx:int=kind+21
+		game.props[idx].appear(Transform3D(Basis.IDENTITY,game.me().global_position+Vector3.UP*.8))
+		game.ask("req_grab",[game.props[idx].code()])
+		car.seat[0]=Carousel.LOOSE
+		_view(car.seat_foot(0),car.seat_pos(0));await wait(.2)
+		game.ask("req_repair",["patch",0])
+		check("%s bleibt physisch am kaputten Sitz"%game.repair.PATCH_NAMES[kind],car.seat[0]==Carousel.TAPED and game.repair.patch[0]==kind and not game.props[idx].active and game.held(1)==0)
+		car.tape_t[0]=.005;await wait(.12)
+	# Out-of-range and non-finite messages cannot invoke a side repair or touch seat arrays.
+	for k in [-100,12,99,104,99999]:game.ask("req_repair",["begin",k]);game.ask("req_repair",["turn",k,INF,true]);game.ask("req_repair",["hit",k])
+	check("Ungültige Reparaturanfragen ignoriert",game.repair.sessions.is_empty())
+	game.ask("req_hang",[0]);await wait(.2)
+	game.repair.grips[1]=.08;game.repair.grip_pressed[1]=0.;await until(func()->bool:return game.hang_of(1)<0,2.)
+	check("Host entscheidet bei verlorener Griffkraft",game.hang_of(1)<0)
+	finished+=1
+
+
 func _side_test()->void:
 	game.quiet=true
 	game.start_solo("Nebenfahrten")
@@ -2410,7 +2489,9 @@ func _side_test()->void:
 			game.ask("req_grab",[game.side.part(i).code()])
 			check("Wilde Hilde Ersatzteil aufgenommen",game.held(1)==game.side.part(i).code())
 			check("Kettenträger sieht tatsächliche Einsetz-Taste",game.side.repair_hint(i,1,true)=="[E] Kettenteil einsetzen")
-		game.ask("req_side_repair",[i])
+		if i==0:await _repair_brake()
+		elif i==1:await _repair_circle(101)
+		else:await _repair_wires()
 		check("%s korrekt repariert"%game.side.NAMES[i],s["repair"]==2)
 		check("%s: Neustart nur am richtigen Pult"%game.side.NAMES[i],game.side.repair_hint(i,1,true)=="Zum Pult · Neustart" and game.side.control_hint(i,1).contains("[E] Neu starten"))
 		_side_view(i)
@@ -2470,8 +2551,8 @@ func _side_join_test()->void:
 	check("Client sieht Radpanne",game.side.states[0]["fault"])
 	_side_view(0,true)
 	await wait(.75)
-	game.ask("req_side_repair",[0])
-	await until(func()->bool:return game.side.states[0]["repair"]==2,12)
+	await _repair_brake()
+	await until(func()->bool:return game.side.states[0]["repair"]==2,5)
 	check("Client sieht gelöste Bremse",game.side.states[0]["repair"]==2)
 	_side_view(0)
 	await wait(.75)
@@ -2494,8 +2575,8 @@ func _side_join_test()->void:
 	game.ask("req_grab",[part.code()])
 	await until(func()->bool:return game.held(game.me().id)==part.code(),6.)
 	check("Client sieht getragenes Originalteil",game.held(game.me().id)==part.code() and game.side.repair_hint(1,game.me().id,true)=="[E] Kettenteil einsetzen")
-	game.ask("req_side_repair",[1])
-	await until(func()->bool:return game.side.states[1]["repair"]==2 and game.held(game.me().id)==0,6.)
+	await _repair_circle(101)
+	await until(func()->bool:return game.side.states[1]["repair"]==2 and game.held(game.me().id)==0,5.)
 	check("Client sieht eingesetzte Kette und freie Hand",game.side.states[1]["repair"]==2 and game.held(game.me().id)==0)
 	_side_view(1)
 	await wait(.75)
@@ -3252,9 +3333,7 @@ func _selftest() -> void:
 	game.ask("req_hang", [3])
 	await wait(0.4)
 	check("Haengt am drehenden Sitz (Hoehe %.1f m)" % me.global_position.y, me.state == Player.HANG)
-	Input.action_press("use")
-	await wait(1.9)
-	Input.action_release("use")
+	await _repair_circle(3)
 	check("Sitz waehrend der Fahrt repariert", car.seat[3] == Carousel.OK)
 	Input.action_press("right")
 	await wait(0.3)
@@ -3330,6 +3409,8 @@ func _selftest() -> void:
 	game.ask("req_grab", [game.props[2].code()])
 	game.ask("req_put", ["swing", 6])
 	check("Sitz haengt wieder, noch locker", car.seat[6] == Carousel.LOOSE and not game.props[2].active)
+	_view(car.seat_foot(6),car.seat_pos(6))
+	await wait(.12)
 	game.ask("req_tape", [6])
 	check("Panzertape drauf, noch %d" % game.tape, car.seat[6] == Carousel.TAPED and game.tape == 1)
 	# Ueberhitzung und Wasser

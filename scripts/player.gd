@@ -321,6 +321,7 @@ func _physics_process(delta: float) -> void:
 			_cart_tick(delta)
 	if state != RAG and state != CART:
 		_interact(delta)
+	elif _repair_key>=0:_finish_repair()
 	talking = game.voice.talking
 	_send -= delta
 	if _send <= 0.0:
@@ -636,6 +637,7 @@ func _finish_repair()->void:
 		_repair_key=-1;_repair_turn=0.;_repair_angle_set=false;progress=0.
 
 func _physical_repair(k:int,delta:float)->void:
+	if not game.repair._near(id,k) or not game.repair._fault(k):_finish_repair();return
 	if not Input.is_action_pressed("use"):
 		_finish_repair();return
 	working=true
@@ -650,7 +652,7 @@ func _physical_repair(k:int,delta:float)->void:
 		_repair_turn=0.
 
 func _interact(delta: float) -> void:
-	if _repair_key>=0 and (not controls or not Input.is_action_pressed("use") or not game.repair._fault(_repair_key)):_finish_repair()
+	if _repair_key>=0 and (not controls or not Input.is_action_pressed("use") or not game.repair._fault(_repair_key) or not game.repair._near(id,_repair_key)):_finish_repair()
 	var t := target if _repair_key>=0 and Input.is_action_pressed("use") else find_target()
 	if t.hash() != target.hash():
 		if working and Input.is_action_pressed("use") and target.get("kind","") in ["fix","side_repair","mate"] and _work_lost<.20:
@@ -704,6 +706,7 @@ func _interact(delta: float) -> void:
 		if kind in ["fix","sit","pull","hanging","hang"]:machine=arg
 		elif kind in ["side_control","side_repair"]:machine=100+arg
 		elif kind=="repair_motor" or (kind=="lever" and not game.tape>0):machine=103
+		if kind=="lever" and Input.is_action_just_pressed("shove"):machine=103
 		if machine>=0 and (kind!="lever" or Input.is_action_just_pressed("shove")):
 			game.ask("req_repair",["hit",machine]);return
 	match kind:
@@ -743,6 +746,9 @@ func _interact(delta: float) -> void:
 			return
 		"side_repair":
 			if alt and game.tape>0:game.ask("req_repair",["tape",100+arg])
+			elif Input.is_action_pressed("friend_tape"):
+				working=true;_help_send-=delta
+				if _help_send<=0.:_help_send=.14;game.ask("req_repair",["brace",100+arg])
 			elif arg!=2 and game.side.states[arg]["fault"]:_physical_repair(100+arg,delta)
 			return
 		"side_control":

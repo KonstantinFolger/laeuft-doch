@@ -313,6 +313,46 @@ func touch_guest(a:Node)->bool:
 	await tap("use")
 	return await _wait_for(func()->bool:return active() and game.held(game.me().id)==a.code(),2.)
 
+# Drive the very same held key and physical mouse motion players use.
+func repair_turn(key:int)->bool:
+	var p=game.me()
+	var start:=elapsed
+	var angle:=0.
+	Input.action_press("use")
+	await wait(.18)
+	while active() and elapsed-start<12. and p.state in [p.WALK,p.HANG] and game.repair.turn_value(key)<.96 and game.repair._fault(key):
+		angle+=4.65/60.
+		p.look(Vector2.from_angle(angle)*12.)
+		await get_tree().physics_frame
+	Input.action_release("use")
+	await wait(.38)
+	return not game.repair._fault(key)
+
+func repair_brake()->bool:
+	Input.action_press("use")
+	var started:=elapsed
+	while active() and elapsed-started<5. and game.repair.brake_lock<3. and game.repair._fault(100):await get_tree().physics_frame
+	Input.action_press("forward")
+	started=elapsed
+	while active() and elapsed-started<8. and game.repair._fault(100):await get_tree().physics_frame
+	Input.action_release("forward");Input.action_release("use")
+	await wait(.42)
+	return not game.repair._fault(100)
+
+func repair_wires()->bool:
+	for wire in 3:
+		if game.repair.wires[wire]>0:continue
+		for pin in [wire,3+game.repair.PLUGS.find(wire)]:
+			if not active():return false
+			aim(point_of("repair_cable",pin))
+			await wait(.32)
+			var got:Dictionary=game.me().find_target()
+			if got.get("kind","")!="repair_cable" or int(got.get("arg",-1))!=pin:
+				count(trouble,"Kabelanschluss nicht anvisierbar");return false
+			await tap("use",.12)
+			await wait(.30)
+	return not game.repair._fault(102)
+
 func repair_loose()->bool:
 	if not game.car.still():return false
 	for i in 12:
@@ -324,7 +364,7 @@ func repair_loose()->bool:
 		if game.me().find_target().get("kind","")!="fix":
 			count(trouble,"Lockerer Sitz schlecht erreichbar")
 			return false
-		await tap("use",2.3)
+		await repair_turn(i)
 		if game.car.seat[i]==Car.OK:
 			count(actions,"Sitz repariert")
 			return true
@@ -884,7 +924,7 @@ func _side_shift(i:int)->void:
 				await wait(.30)
 				if not game.side.states[i]["fault"]:count(actions,"Nebenfahrt repariert")
 			return
-		if i==1 and game.held(game.me().id)!=game.side.part(i).code():
+		if i==1 and s["repair"]==0 and game.held(game.me().id)!=game.side.part(i).code():
 			var part:Node=game.side.part(i)
 			# Fault metadata travels reliably; the actual falling prop follows
 			# in the normal world frame. A brief gap isn't a lost chain.
@@ -899,8 +939,15 @@ func _side_shift(i:int)->void:
 			if game.me().find_target().get("code",0)==part.code():await tap("use")
 			else:count(trouble,"Kettenteil nicht greifbar")
 			return
+		if i==2:
+			# Station approach first; then actual coloured sockets, not RPC shortcuts.
+			if await approach(point_of("side_repair",2),1.2):
+				if await repair_wires():count(actions,"Kabel gesteckt")
+			return
 		if await _side_target("side_repair",i):
-			await tap("use",.15 if i==1 else 2.45)
+			if i==1:
+				if await repair_turn(101):count(actions,"Kette gespannt")
+			elif await repair_brake():count(actions,"Bremse gelöst")
 			await wait(.3)
 		return
 	if int(s["level"])==0:
