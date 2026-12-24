@@ -488,3 +488,11 @@ kein echter GPU-/Internet-/Mikrofon-Hardwaretest.
 - Ausatmen startet 40 cm vor der Mundposition in Blickrichtung und bleibt als Weltpartikel zurück. Dünner Spitzenrauch und beim Ziehen hellere Glut; zwei eigene Handmodelle, kleinere Schachtel und geglättete Ego-Handbewegung.
 - IK und visuelles Attachment am rechten Arm für lokale Spiegelfigur und Mitspieler. Nur ein sichtbares Weltmodell; keine zweite Kippe am Bauch. Physik, Regeln, Hitboxen, Geldbeträge und Zeitwerte unverändert. VERSION 30: bestehendes FX-Argument enthält die ID des Ausatmers, Paketformat unverändert. Keine Änderung an Pfützen-/Glitzer-Fix.
 - Godot 4.8 Import ohne Fehler; Rauchtest 35/35, Rauch-LAN Host 6/6 und Client 5/5, allgemeiner Selbsttest 49/49. Partikelparameter, Textur-Alpha, Anhangpositionen, Glut, Kameraabstand und Übergabe wurden headless geprüft. Keine echte Forward+-Grafikausgabe verfügbar: GPU-Eindruck und Depth-Fade im tatsächlichen Spiel noch nicht visuell verifiziert.
+
+## Reparatur und Kasse Kaputt
+Basis main `c1b2859`. Körperliche Host-Reparaturen, sichtbarer Pfusch, Schraube/Kette/Kabel/Bremse,
+neues Automatengehäuse mit echten Walzen, gestaffelten Stoppzeiten und Jackpot/Funktionen.
+VERSION 31; `assets/server.json` und die geschützten Shader unverändert. Unabhängiger Swarm-Review,
+359 gezielte Prüfungen und fünf tatsächliche erfolgreiche Tage (Solo 1+2, Crew 2/3/4 Tag 1).
+Vollständige Abnahme inklusive reparierter Audio-Disconnection-Race und Dev-Timeout in
+[ABNAHME-REPARATUR-AUTOMAT.md](ABNAHME-REPARATUR-AUTOMAT.md).

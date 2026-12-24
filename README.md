@@ -254,3 +254,6 @@ keinen Dev-Schalter.
 
 Die gezielten Automatentests laufen zusätzlich mit
 `godot --headless --path . --script res://tools/kirmes/automat_test.gd`.
+
+Aktuell: [Abnahme Reparaturen und Automat](ABNAHME-REPARATUR-AUTOMAT.md)
+mit überprüften Crew-Schichten und bekannten Hardwaregrenzen.
