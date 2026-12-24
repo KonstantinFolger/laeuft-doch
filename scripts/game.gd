@@ -365,6 +365,7 @@ func to_menu(msg := "") -> void:
 	get_tree().paused=false
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	for p in players.values():
+		p.stop_voice()
 		p.queue_free()
 	players = {}
 	names = {}
@@ -536,6 +537,7 @@ func _apply(was: int) -> void:
 	var fresh := was != day or players.is_empty()
 	for id in players.keys():
 		if not names.has(id):
+			players[id].stop_voice()
 			players[id].queue_free()
 			players.erase(id)
 	for id in names:

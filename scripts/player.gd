@@ -988,7 +988,15 @@ func net_state(pos: Vector3, qt: Quaternion, p: float, speed: float, flags: int)
 		global_transform = Transform3D(Basis(qt), pos)
 
 
+# Stop the voice generator explicitly before removing a disconnected player.
+# The mixer can otherwise still hold a playback when the Node3D is freed.
+func stop_voice()->void:
+	if is_instance_valid(_speaker):
+		_speaker.stop()
+		_speaker.stream=null
+
 func _exit_tree() -> void:
+	stop_voice()
 	for mi in _masked_meshes:
 		if is_instance_valid(mi):
 			mi.layers = _masked_meshes[mi]
