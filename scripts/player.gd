@@ -564,10 +564,10 @@ func find_target() -> Dictionary:
 		if pos.distance_squared_to(cam.global_position)>30.:continue
 		var fly:bool=moving and sp["kind"]=="swing"
 		var panel_button:bool=sp["kind"] in ["lever","bars","estop"]
-		var station_button:bool=sp["kind"] in ["event_action","side_control","side_repair"]
+		var station_button:bool=sp["kind"] in ["event_action","side_control","side_repair","repair_cable"]
 		var vertical:=1.75 if panel_button else (1.45 if station_button else 1.)
 		var q:=_aim(pos,1.1 if fly else sp["radius"],4.6 if fly else sp["reach"],vertical)
-		var button:bool=code==0 and sp["kind"] in ["lever","bars","estop","side_control","event_action"]
+		var button:bool=code==0 and sp["kind"] in ["lever","bars","estop","side_control","event_action","repair_cable"]
 		if code!=0 and q<.85 and sp["kind"] in ["lever","bars","estop","side_control","side_repair","event_action"]:
 			if sp["kind"]!="event_action" or game.events.active_action(sp["arg"]):blocked_control=true
 		if q>=score and (not button or q>=control_score):continue
@@ -854,6 +854,7 @@ func _process(delta: float) -> void:
 	if _friend_bands:_friend_bands.visible=game.friend_tape.has(id) and state==WALK
 	highfive_t=maxf(0.,highfive_t-delta)
 	if highfive_t>0. and state==WALK:_fig.pose=Figure.Pose.HANDS_UP
+	if game.repair.helpers.has(id) and state!=RAG:_fig.pose=Figure.Pose.HANDS_UP
 
 
 func _camera(delta: float) -> void:
@@ -944,6 +945,17 @@ func _camera(delta: float) -> void:
 				var blend:=1.-exp(-delta*13.)
 				_carried_preview.position=_carried_preview.position.lerp(at,blend)
 				_carried_preview.rotation=_carried_preview.rotation.lerp(Vector3(-.06,-.12,0.) if drawing else Vector3(.10,-.12,-.08),blend)
+
+	if state==HANG:
+		# One hand keeps the grip during work, both hands hold otherwise.
+		_grip_l.visible=true
+		_grip_r.visible=not working
+		_wrench.visible=working
+		var bob:float=sin(Time.get_ticks_msec()*.018)*.035*game.car.omega
+		_grip_l.position=Vector3(-.26,.12+bob,-.55)
+		_grip_r.position=Vector3(.26,.12-bob,-.55)
+		_grip_l.rotation=Vector3(-.65,-PI/2,-.18)
+		_grip_r.rotation=Vector3(-.65,PI/2,.18)
 
 
 func net_state(pos: Vector3, qt: Quaternion, p: float, speed: float, flags: int) -> void:

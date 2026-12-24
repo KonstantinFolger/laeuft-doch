@@ -348,6 +348,8 @@ func repair_wires()->bool:
 			await wait(.32)
 			var got:Dictionary=game.me().find_target()
 			if got.get("kind","")!="repair_cable" or int(got.get("arg",-1))!=pin:
+				aim(point_of("repair_cable",pin));await wait(.18);got=game.me().find_target()
+			if got.get("kind","")!="repair_cable" or int(got.get("arg",-1))!=pin:
 				count(trouble,"Kabelanschluss nicht anvisierbar");return false
 			await tap("use",.12)
 			await wait(.30)
@@ -361,7 +363,7 @@ func repair_loose()->bool:
 		if not await approach(seat,1.35):return false
 		aim(seat)
 		await wait(.22)
-		if game.me().find_target().get("kind","")!="fix":
+		if game.me().find_target().get("kind","")!="fix" or game.me().find_target().get("arg",-1)!=i:
 			count(trouble,"Lockerer Sitz schlecht erreichbar")
 			return false
 		await repair_turn(i)
@@ -941,7 +943,7 @@ func _side_shift(i:int)->void:
 			return
 		if i==2:
 			# Station approach first; then actual coloured sockets, not RPC shortcuts.
-			if await approach(point_of("side_repair",2),1.2):
+			if await approach(game.side.REPAIRS[2]+Vector3(0,.05,1.38),.48):
 				if await repair_wires():count(actions,"Kabel gesteckt")
 			return
 		if await _side_target("side_repair",i):

@@ -220,6 +220,10 @@ func _ready() -> void:
 			await _side_test()
 		elif a == "reparaturtest":
 			await _physical_repair_test()
+		elif a == "reparaturhost":
+			await _physical_repair_host()
+		elif a == "reparaturjoin":
+			await _physical_repair_join()
 		elif a == "fahrhost":
 			await _side_host_test()
 		elif a == "fahrjoin":
@@ -2405,7 +2409,14 @@ func _cable_view(pin:int)->void:
 	for sp in game.world.spots:
 		if sp["kind"]=="repair_cable" and sp["arg"]==pin:point=sp["node"].global_transform*sp["off"];break
 	_view(game.side.REPAIRS[2]+Vector3(0,.05,1.38),point)
-	await wait(.19)
+	await wait(.25)
+	var p:Player=game.me()
+	var dir:=point-p.cam.global_position
+	var yaw:=atan2(-dir.x,-dir.z)
+	var pitch:=atan2(dir.y,Vector2(dir.x,dir.z).length())
+	p.look(Vector2(wrapf(p.yaw-yaw,-PI,PI),p.pitch-pitch)/(.0024*maxf(.35,game.hud.sensitivity)))
+	await wait(.12)
+	print("  Kabelziel ",pin," getroffen ",p.find_target())
 
 func _repair_wires()->void:
 	for wire in 3:
@@ -2449,6 +2460,76 @@ func _physical_repair_test()->void:
 	game.ask("req_hang",[0]);await wait(.2)
 	game.repair.grips[1]=.08;game.repair.grip_pressed[1]=0.;await until(func()->bool:return game.hang_of(1)<0,2.)
 	check("Host entscheidet bei verlorener Griffkraft",game.hang_of(1)<0)
+	game.start_solo("Spukfehler")
+	await wait(.3)
+	game.side.fail(2,false)
+	_side_view(2);await wait(.2);game.ask("req_side_control",[2,-1])
+	await _cable_view(0);await tap("use");await wait(.55)
+	# Socket 3 belongs to blue, not red.
+	await _cable_view(3);await tap("use");await wait(.32)
+	check("Falsches Kabel schlägt Spieler um und kehrt Spuk um",game.side.states[2]["reverse"] and game.side.states[2]["reverse_t"]>0. and game.me().state==Player.RAG)
+	finished+=1
+
+
+func _physical_repair_host()->void:
+	game.quiet=true;game.start_host("Schrauber")
+	await until(func()->bool:return game.names.size()==2,32)
+	check("Reparatur-LAN verbunden",game.names.size()==2)
+	var peer:=0
+	for id in game.names:
+		if id!=1:peer=id
+	game.car.seat[0]=Carousel.LOOSE;game.push()
+	await until(func()->bool:return game.repair.braces.has(peer),12.)
+	check("Host sieht Mitspieler am lockeren Sitz halten",game.repair.braced(0))
+	_view(game.car.seat_foot(0),game.car.seat_pos(0));await wait(.25);await _repair_circle(0)
+	check("Mit Festhalter gemeinsam repariert",game.car.seat[0]==Carousel.OK)
+	game.side.fail(0,false)
+	_side_view(0,true);await wait(.4)
+	Input.action_press("use")
+	var began:=Time.get_ticks_msec()
+	await until(func()->bool:return game.side.states[0]["repair"]==2,12.)
+	Input.action_release("use")
+	check("Zwei echte Spieler lösen Bremse zusammen",game.side.states[0]["repair"]==2 and Time.get_ticks_msec()-began<10000)
+	_side_view(0);await wait(.4);game.ask("req_side_control",[0,1])
+	await wait(.6)
+	# Host hängt, Client hält an den Beinen. Griff fällt ohne Sicherung aus.
+	_view(game.car.seat_foot(0),game.car.seat_pos(0));await wait(.12)
+	game.ask("req_hang",[0]);Input.action_press("run")
+	await until(func()->bool:return game.repair.supported(1),10.)
+	check("Host sieht echte Bein-Sicherung",game.repair.supported(1))
+	await wait(.5)
+	Input.action_release("run");game.ask("req_leave",[])
+	await wait(1.)
+	finished+=1
+
+func _physical_repair_join()->void:
+	game.quiet=true;game.start_join("Festhalter","127.0.0.1")
+	await until(func()->bool:return game.me()!=null,35)
+	check("Reparaturclient verbunden",game.me()!=null)
+	await until(func()->bool:return game.car.seat[0]==Carousel.LOOSE,12.)
+	_view(game.car.seat_foot(0)+Vector3(.1,0,.2),game.car.seat_pos(0));await wait(.45)
+	Input.action_press("friend_tape")
+	await until(func()->bool:return game.car.seat[0]==Carousel.OK,14.)
+	Input.action_release("friend_tape")
+	check("Client sieht gemeinsam fertigen Sitz",game.car.seat[0]==Carousel.OK)
+	await until(func()->bool:return game.side.states[0]["fault"],10.)
+	_side_view(0,true);await wait(.5)
+	Input.action_press("use");Input.action_press("forward")
+	await until(func()->bool:return game.side.states[0]["repair"]==2,12.)
+	Input.action_release("use");Input.action_release("forward")
+	check("Client sieht zu zweit gelöste Bremse",game.side.states[0]["repair"]==2)
+	await until(func()->bool:return game.hang_of(1)>=0,12.)
+	var k:int=game.hang_of(1)
+	if k>=0:
+		var legs:Vector3=game.hang_xf(k).origin-Vector3.UP*1.05
+		_view(game.car.seat_foot(k),legs);await wait(.35)
+		# Real reliable requests for the host's moving-leg reach validation.
+		var start:=Time.get_ticks_msec()
+		while Time.get_ticks_msec()-start<2500 and game.hang_of(1)>=0:
+			game.ask("req_repair",["help",1]);await wait(.16)
+			if game.repair.supported(1):break
+	check("Client sieht Bein-Sicherung im Hostzustand",game.repair.supported(1))
+	await wait(1.)
 	finished+=1
 
 
@@ -3330,6 +3411,7 @@ func _selftest() -> void:
 	car.seat[3] = Carousel.LOOSE
 	_spin(3, 1.05)
 	await wait(2.0)
+	_view(car.seat_foot(3),car.seat_pos(3));await wait(.10)
 	game.ask("req_hang", [3])
 	await wait(0.4)
 	check("Haengt am drehenden Sitz (Hoehe %.1f m)" % me.global_position.y, me.state == Player.HANG)
@@ -3594,6 +3676,7 @@ func _shots(dir: String) -> void:
 	await wait(4.0)
 	await _snap(dir, "n04_fahrt")
 	game.car.seat[2] = Carousel.LOOSE
+	_view(game.car.seat_foot(2),game.car.seat_pos(2));await wait(.10)
 	game.ask("req_hang", [2])
 	await wait(1.0)
 	await _snap(dir, "n05_haengen")
@@ -3778,6 +3861,7 @@ func _netjoin() -> void:
 	_view(Vector3(-52, 0.05, 0.1), Vector3(-52, 1.2, -1))
 	await until(func() -> bool: return game.car.omega > 1.3, 20)
 	check("GAST: Karussell dreht auch hier (%.2f)" % game.car.omega, game.car.omega > 1.3 and game.car.bars)
+	_view(game.car.seat_foot(5),game.car.seat_pos(5));await wait(.2)
 	game.ask("req_hang", [5])
 	await wait(1.0)
 	check("GAST: haengt", game.me().state == Player.HANG)

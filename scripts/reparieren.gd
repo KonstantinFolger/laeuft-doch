@@ -76,8 +76,9 @@ func _pos(k:int)->Vector3:
 func _near(id:int,k:int,allow_control:=false)->bool:
 	if not game.players.has(id) or game.cart_for(id)!=null:return false
 	var p:Node=game.players[id]
+	if p.state==Player.RAG:return false
 	if k>=0 and k<Car.SEATS and game.hang_of(id)==k:return true
-	if p.state!=Player.WALK:return false
+	if p.state!=Player.WALK or game.hang_of(id)>=0:return false
 	var d:float=p.global_position.distance_to(_pos(k))
 	if allow_control and k>=SIDE_BASE and k<SIDE_BASE+3:d=minf(d,p.global_position.distance_to(Side.CONTROLS[k-SIDE_BASE]+Vector3.UP*.8))
 	if k==MOTOR and allow_control:d=minf(d,p.global_position.distance_to(Car.PANEL+Vector3.UP*.8))
@@ -111,11 +112,12 @@ func begin(id:int,k:int)->void:
 	_dirty=true
 
 func pulse(id:int,k:int,turn:float,pushing:bool)->void:
-	if not _near(id,k) or not _fault(k) or not is_finite(turn) or absf(turn)>4.:return
+	if not _near(id,k) or not _fault(k) or game.held(id)!=0 or not is_finite(turn) or absf(turn)>4.:return
 	if not has_session(id,k):return
 	var s:Dictionary=sessions[id]
 	var dt:float=clock_s-float(s["pulse"])
 	if dt<.065:return
+	var first_push:bool=pushing and not s["push"]
 	s["pulse"]=clock_s;s["last"]=clock_s;s["push"]=pushing
 	var step:=clampf(dt,0.,.24)
 	if k==100:
@@ -127,7 +129,9 @@ func pulse(id:int,k:int,turn:float,pushing:bool)->void:
 			var assisted:=false
 			for other in sessions:
 				if other!=id and sessions[other]["key"]==k and not sessions[other]["push"] and clock_s-sessions[other]["last"]<.38:assisted=true
-			if assisted or brake_lock>=3.:progress[k]=minf(1.,turn_value(k)+step*(.29 if assisted else .20))
+			if assisted or brake_lock>=3.:
+				var boost:float=.15 if first_push and game.players[id].pace_now>1.8 else 0.
+				progress[k]=minf(1.,turn_value(k)+step*(.29 if assisted else .20)+boost)
 			if turn_value(k)>=1.:_finish(k,id);return
 	else:
 		var amount:float=clampf(turn,-step*4.9,step*4.9)
@@ -136,13 +140,13 @@ func pulse(id:int,k:int,turn:float,pushing:bool)->void:
 		if progress[k]>=1.24:_break(k,id);return
 	if clock_s-float(s["sound"])>.42:
 		s["sound"]=clock_s
-		if k==100 or absf(turn)>.035:game.effect("tight" if turn_value(k)>=.88 else "ratchet",_pos(k))
+		if k==100 or absf(turn)>.035:game.effect("creak" if turn_value(k)>=.88 else "ratchet",_pos(k))
 	_dirty=true
 
 func end(id:int,k:int)->void:
 	if not has_session(id,k):return
 	sessions.erase(id)
-	if not _near(id,k) or not _fault(k) or k==100 or _crew(k)>0:_dirty=true;return
+	if not _near(id,k) or not _fault(k) or game.held(id)!=0 or k==100 or _crew(k)>0:_dirty=true;return
 	var p:=turn_value(k)
 	if p>=.92 and p<=1.12:_finish(k,id)
 	elif p>1.12:_break(k,id)
@@ -195,9 +199,24 @@ func patch_with_item(id:int,k:int)->void:
 	for i in STOCK_KINDS.size():
 		if game.held(id)==_stock(i).code():
 			game.holds.erase(id);_stock(i).put_away();_stock_t[i]=35.+float(i)*12.;apply_patch(k,i+2,id);return
+func _drop_patch_item(k:int,kind:int)->void:
+	if kind<2 or kind>4:return
+	var item:Node=_stock(kind-2)
+	if item.active:return
+	var velocity:=Vector3(.65,1.3,1.2)
+	if k<Car.SEATS:velocity+=game.car.seat_velocity(k)*.68
+	item.appear(Transform3D(Basis.IDENTITY,_pos(k)+Vector3.UP*.15),velocity)
+	_stock_t.erase(kind-2)
+	if kind==4:
+		# Heavy improvised plate falls off as a real prop, can clip someone.
+		screw_live=1.6;screw_old=item.global_position;screw_code=item.code()
 func patch_failed(k:int,kind:int)->void:
 	patch[k]=0
-	game.effect(["clack","clack","splash","snap","thud","clack"][clampi(kind,0,5)],_pos(k));game.push()
+	_drop_patch_item(k,kind)
+	if kind==2:game.car.tear[k]=.15
+	elif kind==3:game.car.tear[k]=.52
+	elif kind==4:game.car.tear[k]=.40
+	game.effect(["clack","tape_riss","splash","snap","thud","clack"][clampi(kind,0,5)],_pos(k));game.push()
 func braced(k:int)->bool:
 	for a in braces.values():
 		if a[0]==k:return true
@@ -298,10 +317,12 @@ func tick(delta:float)->void:
 		if not game.side.states[i]["fault"]:
 			side_patch[k][1]-=delta
 			if side_patch[k][1]<=0.:
-				var kind:int=side_patch[k][0];side_patch.erase(k);game.effect("snap" if kind==3 else "thud",_pos(k));game.side.fail(i,false)
+				var kind:int=side_patch[k][0];side_patch.erase(k);_drop_patch_item(k,kind);game.effect("snap" if kind==3 else "thud",_pos(k));game.side.fail(i,false)
 	for k in _stock_t.keys():
 		_stock_t[k]-=delta
-		if _stock_t[k]<=0.:_stock_t.erase(k);_spawn_stock(k)
+		if _stock_t[k]<=0.:
+			_stock_t.erase(k)
+			if not _stock(k).active:_spawn_stock(k)
 	if screw_live>0.:
 		screw_live-=delta
 		var bolt:Node=game.prop(screw_code)
@@ -362,10 +383,10 @@ func _build_side()->void:
 		side_patch_models.append(arr)
 func _process(_delta:float)->void:
 	if not game:return
-	if lever:lever.rotation.z=-.55 if brake_lock>0. else .22
+	if lever:lever.rotation.z=lerpf(.22,-.55,clampf(brake_lock/3.,0.,1.))
 	if wheel:wheel.rotation.z=turn_value(100)*TAU*1.4
 	if tension:tension.rotation.z=turn_value(101)*TAU*4.5
-	if brake_label:brake_label.text="HEBEL · RAD" if game.side.states[0]["fault"] else "BREMSE OK"
+	if brake_label:brake_label.text=("HEBEL FEST · RAD" if brake_lock>=3. else "HEBEL · HALTEN") if game.side.states[0]["fault"] else "BREMSE OK"
 	if chain_label:chain_label.text=adjective(101) if game.side.states[1]["fault"] and game.side.states[1]["repair"]==1 else "KETTE"
 	if cable_root:cable_root.visible=game.side.states[2]["fault"]
 	for i in 3:

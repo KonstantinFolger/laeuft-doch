@@ -1094,7 +1094,7 @@ func req_fix(i: int) -> void:
 
 
 func _seat_ok(id: int, i: int) -> bool:
-	return is_server() and not _busy() and i >= 0 and i < Carousel.SEATS and car.seat[i] != Carousel.TORN and held(id) == 0
+	return is_server() and not _busy() and players.has(id) and i >= 0 and i < Carousel.SEATS and car.seat[i] != Carousel.TORN and held(id) == 0
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1109,9 +1109,12 @@ func req_sit(i: int) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func req_hang(i: int) -> void:
 	var id := _sender()
-	if not _seat_ok(id, i) or seat_of(id) >= 0:
-		return
-	repair.hang_start(id,hang_of(id))
+	if not _seat_ok(id,i) or seat_of(id)>=0 or cart_for(id)!=null or players[id].state==Player.RAG:return
+	var old:=hang_of(id)
+	if old<0:
+		if (players[id].global_position+Vector3.UP*1.35).distance_to(car.seat_pos(i))>5.0:return
+	elif i!=posmod(old-1,Carousel.SEATS) and i!=posmod(old+1,Carousel.SEATS):return
+	repair.hang_start(id,old)
 	hangs[id] = i
 	push()
 
@@ -1214,6 +1217,8 @@ func req_grab(code: int) -> void:
 	if p:
 		if not p.active or hs.size() > 0:
 			return
+		if repair.has_stock(code) or p.kind=="schraube":
+			if not players.has(id) or players[id].state!=Player.WALK or hang_of(id)>=0 or seat_of(id)>=0 or (players[id].global_position+Vector3.UP*.8).distance_to(p.global_position)>3.25:return
 	else:
 		if hs.size() >= 2:
 			return

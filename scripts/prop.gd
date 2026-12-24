@@ -138,6 +138,19 @@ func setup(g: Node, i: int, k: String) -> void:
 			var part:MeshInstance3D=w.prim(mesh,"metal",self,Vector3.ZERO);part.material_override=mat
 			if k=="schraube":
 				var hex:=_cyl(.081,.081,.06);hex.radial_segments=6;var cap:MeshInstance3D=w.prim(hex,"metal",self,Vector3(0,.10,0));cap.material_override=mat
+			elif k=="dixituer":
+				var grey:=StandardMaterial3D.new();grey.albedo_color=Color("a6b0af");grey.metallic=.6;grey.roughness=.58
+				for y in [-.39,.39]:
+					var hinge:MeshInstance3D=w.prim(_cyl(.027,.027,.15),"metal",self,Vector3(-.27,y,.055));hinge.material_override=grey
+				var handle:MeshInstance3D=w.prim(w._beveled_box(Vector3(.11,.055,.05)),"metal",self,Vector3(.19,.04,.067));handle.material_override=grey
+				for y in [-.24,0.,.24]:
+					var rib:MeshInstance3D=w.prim(w._beveled_box(Vector3(.47,.032,.018)),"metal",self,Vector3(0,y,-.041));rib.material_override=mat
+			elif k=="wurst":
+				var sear:=StandardMaterial3D.new();sear.albedo_color=Color("654329");sear.roughness=.85
+				for y in [-.078,-.027,.023,.072]:
+					var mark:MeshInstance3D=w.prim(_cyl(.060,.060,.005),"metal",self,Vector3(0,y,0));mark.rotation.z=.20;mark.material_override=sear
+			elif k=="kaugummi":
+				var gum:Label3D=w.label("KLEBT",.034,Color("294d43"),self);gum.position=Vector3(0,.05,.077)
 		"seat":
 			size = Vector3(.5,.5,.5)
 			var seat: Node3D = w.style_model(SEAT_STIL)

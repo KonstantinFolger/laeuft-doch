@@ -334,7 +334,7 @@ func _return_to_station(i:int,delta:float)->void:
 	elif i==1:
 		s["motion"]=fposmod(float(s["motion"])+delta*8.,world.track.total)
 	else:
-		s["motion"]=fposmod(float(s["motion"])+delta*4.0,ghost_length*2.)
+		s["motion"]=fposmod(float(s["motion"])+delta*4.0*(-1. if s["reverse"] else 1.),ghost_length*2.)
 	_pose_riders(i)
 
 
