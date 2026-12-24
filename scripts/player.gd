@@ -53,6 +53,7 @@ var _rag_t := 0.0
 var _phase := 0.0
 var _step_side := false
 var _cam_basis := Basis.IDENTITY
+var _aim_origin := Vector3.ZERO
 var _cart_send := 0.0
 var _net_pos := Vector3.ZERO
 var _net_quat := Quaternion.IDENTITY
@@ -183,7 +184,8 @@ func place(pos: Vector3, look_yaw: float) -> void:
 	# Spawn, recovery and getting out of a cart must not leave the camera
 	# pointing from the previous location for a physics/input tick.
 	if is_me and is_instance_valid(cam):
-		cam.global_transform=Transform3D(_cam_basis,global_position+Vector3.UP*EYE)
+		_aim_origin=global_position+Vector3.UP*EYE
+		cam.global_transform=Transform3D(_cam_basis,_aim_origin)
 
 
 func facing() -> float:
@@ -461,14 +463,18 @@ func _walk(delta: float) -> void:
 
 
 # ------------------------------------------------------------------ Interaktion
-func _aim(pos: Vector3, radius: float, reach: float) -> float:
-	var d := pos - cam.global_position
-	var fwd := -cam.global_basis.z
-	var along := d.dot(fwd)
+func _aim(pos: Vector3, radius: float, reach: float, vertical:=1.) -> float:
+	var d:=pos-_aim_origin
+	var fwd:=-_cam_basis.z
+	var along:=d.dot(fwd)
 	if along < 0.1 or d.length() > reach:
 		return INF
-	var off := (d - fwd * along).length()
-	return off / radius if off < radius else INF
+	var off:=d-fwd*along
+	# Control-panel switches are next to each other horizontally. Forgive
+	# a little vertical movement when stepping off a curb, not left/right
+	# movement which would accidentally hit the neighbouring stop switch.
+	var error:=Vector2(off.dot(_cam_basis.x),off.dot(_cam_basis.y)/vertical).length()/radius
+	return error if error<1. else INF
 
 
 ## Was an einer festen Stelle gerade moeglich ist; code = was man in der Hand hat
@@ -536,7 +542,8 @@ func find_target() -> Dictionary:
 		var pos:Vector3=sp["node"].global_transform*sp["off"]
 		if pos.distance_squared_to(cam.global_position)>30.:continue
 		var fly:bool=moving and sp["kind"]=="swing"
-		var q:=_aim(pos,1.1 if fly else sp["radius"],4.6 if fly else sp["reach"])
+		var panel_button:bool=sp["kind"] in ["lever","bars","estop"]
+		var q:=_aim(pos,1.1 if fly else sp["radius"],4.6 if fly else sp["reach"],1.75 if panel_button else 1.)
 		var button:bool=code==0 and sp["kind"] in ["lever","bars","estop","side_control","event_action"]
 		if q>=score and (not button or q>=control_score):continue
 		var t:=_spot(sp,code)
@@ -813,6 +820,10 @@ func _camera(delta: float) -> void:
 			_fig.speed = pace_now
 	_fig.pitch = pitch
 	_cam_basis = Basis(Quaternion(_cam_basis.orthonormalized()).slerp(Quaternion(want.orthonormalized()), 1.0 - exp(-follow * delta)))
+	# Rendered recoil is cosmetic. Targeting follows the smoothed view,
+	# not a random point on the edge of a nearby switch.
+	pos.y=maxf(pos.y,game.world.ground_height(pos.x,pos.z)+.12)
+	_aim_origin=pos
 	var sh: float = game.shake*game.hud.motion_strength
 	var b := _cam_basis
 	if sh > 0.001:

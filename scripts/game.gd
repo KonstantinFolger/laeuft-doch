@@ -704,6 +704,12 @@ static func crew_quota(day:int,crew:int)->int:
 	# spätere Schichten verlangen mehr, ohne die bereits erhöhte Soloquote
 	# ein zweites Mal zu multiplizieren.
 	var slot:=clampi(crew,1,4)-1
+	# Three complete four-player shifts measured 1,293 € at the end of day
+	# three, even after the Ghost revenue fix. An extra 450 € on top of the
+	# solo goal was impossible after the previous higher crew deductions.
+	# Keep days 1/2 and the solo curve intact, with a tighter team surcharge
+	# for day three. This is a fixed host goal, not a midgame difficulty boost.
+	if day==3:return quota_for(day)+slot*25
 	var extra:int=[0,100,250,350][slot]
 	var extra_per_day:int=[0,20,35,50][slot]
 	return int(round((quota_for(day)+extra+mini(4,maxi(0,day-1))*extra_per_day)/50.0))*50

@@ -788,10 +788,8 @@ func _process(delta: float) -> void:
 	_bl.text = "Panzertape: %d%s" % [game.tape, "\nEimer: voll" if game.held(p.id) == game.props[0].code() and game.bucket_full else ""]
 	_buff.text = ("KLATSCHNASS  ·  %d s\n" % ceili(p.wet) if p.wet>0 else "") + ("● MIKRO\n" if p.talking else "") + game.service_text()
 	if game.side:
-		for i in 3:
-			if game.side.states[i]["fault"]:
-				_buff.text+="\n"+game.side.NAMES[i]+": PANNE"
-				break
+		var nearby:=side_status(p.global_position)
+		if not nearby.is_empty():_buff.text+="\n"+nearby
 	if game.events and game.events.current>=0:
 		_buff.text+="\n"+game.events.NAMES[game.events.current]+" · %ds"%ceili(game.events.remaining)
 		if game.events.current==0:_buff.text+="\nSicherung: "+("links am Drehwurm" if game.names.size()==1 else "Betriebshof")
@@ -819,6 +817,35 @@ func _process(delta: float) -> void:
 		elif cart.driver==p.id or (p.state==p.WALK and not cart.driver and cart.position.distance_to(p.position)<3.8 and not game.held(p.id)):
 			_prompt.text+="\n[Q] Winde · Baum, Fels oder Cart anvisieren"
 			break
+
+
+# Faults elsewhere are summarized, not allowed to conceal the ride the
+# player is actually working on. Wear and paid fares already come from host.
+func side_status(pos:Vector3)->String:
+	var nearest:=-1
+	var closest:=24.0
+	var faulted:=0
+	var closest_fault:=-1
+	var fault_distance:=INF
+	for i in 3:
+		var distance:=minf(pos.distance_to(game.side.CONTROLS[i]),pos.distance_to(game.side.REPAIRS[i]))
+		if distance<closest:nearest=i;closest=distance
+		if game.side.states[i]["fault"]:
+			faulted+=1
+			if distance<fault_distance:closest_fault=i;fault_distance=distance
+	if nearest>=0:
+		var s:Dictionary=game.side.states[nearest]
+		var status:String=game.side.NAMES[nearest].to_upper()+" · "
+		if s["fault"]:
+			status+="PANNE"
+			faulted-=1
+		else:
+			status+="%d €"%int(s["total"])
+			status+="\nVerschleiß %d%% · %s"%[roundi(clampf(float(s["wear"]),0.,1.)*100.),"kühlt ab" if int(s["level"])==0 else "Stufe %d"%int(s["level"])]
+		if faulted>0:status+=" · %d weitere Panne(n)"%faulted
+		return status
+	if closest_fault>=0:return game.side.NAMES[closest_fault]+": PANNE"+(" · +%d"%(faulted-1) if faulted>1 else "")
+	return ""
 
 
 func _prompt_text(p: Node) -> String:

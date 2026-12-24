@@ -279,7 +279,8 @@ func _view(pos: Vector3, at: Vector3) -> void:
 	p.place(pos, atan2(-d.x, -d.z))
 	p.pitch = asin(d.y)
 	p._cam_basis = Basis(Vector3.UP, p.yaw) * Basis(Vector3.RIGHT, p.pitch)
-	p.cam.global_transform=Transform3D(p._cam_basis,pos+Vector3.UP*Player.EYE)
+	p._aim_origin=pos+Vector3.UP*Player.EYE
+	p.cam.global_transform=Transform3D(p._cam_basis,p._aim_origin)
 
 
 ## Mit Last hingehen statt springen, sonst reisst der Griff ab
@@ -542,6 +543,8 @@ func _cash_balance_test()->void:
 	await wait(.2)
 	check("Tag-1-Quoten aller vier Teamgrößen unverändert",[game.crew_quota(1,1),game.crew_quota(1,2),game.crew_quota(1,3),game.crew_quota(1,4)]==[300,400,550,650])
 	check("Solo Tag 2 unverändert, Teamziel additiv erhöht",game.crew_quota(2,1)==700 and game.crew_quota(2,4)==1100)
+	check("Tag 3: Soloziel erhalten und Zusatz je Aushilfe begrenzt",[game.crew_quota(3,1),game.crew_quota(3,2),game.crew_quota(3,3),game.crew_quota(3,4)]==[1200,1225,1250,1275])
+	check("Gemessenes Tag-3-Teamgeld liegt nur 18 Euro über neuer Quote",1293-game.crew_quota(3,4)==18)
 	game.earned=500
 	game.money=500
 	game._end_day()
@@ -893,7 +896,16 @@ func _panel_flow_test()->void:
 	check("Exakt anvisiertes Pult schlägt überlappende bewegte Schaukel",game.me().find_target().get("kind","")=="bars")
 	game.world.spots.pop_back()
 	game.car.omega=old_omega
+	# The stance that failed an actual E06 day, at the edge of the
+	# platform. Look directly at the same switch, then shake the render.
 	var p:Player=game.me()
+	_view(Vector3(-53.25671,.381682,1.092991),at)
+	await wait(.25)
+	check("Bügel auch vom linken Rand der Pultplattform erreichbar",p.find_target().get("kind","")=="bars")
+	var stored:=p.cam.global_transform
+	p.cam.global_transform=Transform3D(stored.basis*Basis(Vector3.RIGHT,.16),stored.origin+Vector3(.1,.05,0))
+	check("Kamerawackler verliert den fest anvisierten Schalter nicht",p.find_target().get("kind","")=="bars")
+	p.cam.global_transform=stored
 	_view(Vector3(-45,.05,9.),Vector3(-45,1.5,12.))
 	await wait(.15)
 	p.target={"kind":"fix","arg":0}
@@ -2214,6 +2226,24 @@ func _uitest() -> void:
 	game.events.base_earned=0
 	game.events.state_unpack(data)
 	check("Startwert des Bonus wird zusammen mit Ereignis synchronisiert",game.events.base_earned==100)
+	var side=game.side
+	var saved=side.state_pack()
+	side.states[0]["fault"]=true
+	side.states[1]["fault"]=true
+	side.states[2]["fault"]=false
+	side.states[2]["wear"]=.63
+	side.states[2]["total"]=57
+	side.states[2]["level"]=0
+	var local:String=hud.side_status(side.CONTROLS[2])
+	check("Spukarbeiter sieht eigenen bezahlten Ertrag und Abkühlung vor fernen Pannen",local.contains("GEISTERBAHN") and local.contains("57 €") and local.contains("63%") and local.contains("kühlt ab") and local.contains("2 weitere"))
+	var wheel:String=hud.side_status(side.CONTROLS[0])
+	check("Nächste Panne statt zufällig erste Anzeige",wheel.contains("RIESENRAD") and wheel.contains("1 weitere") and not wheel.contains("Wilde Hilde"))
+	_view(side.CONTROLS[2]+Vector3(0,.01,1.7),side.CONTROLS[2]+Vector3.UP)
+	game.hud._process(0.)
+	await wait(.2)
+	status_rect=hud._buff.get_global_rect()
+	check("Lokaler Fahrtstatus plus Ereignis bleibt getrennt vom Interaktionshinweis",not status_rect.intersects(hud._prompt.get_global_rect()) and status_rect.position.y>=0)
+	side.state_unpack(saved)
 	game.events.current=-1
 	hud.toggle_pause()
 	await wait(.2)
