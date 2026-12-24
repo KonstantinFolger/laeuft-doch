@@ -143,8 +143,12 @@ Pro vollständigem Tag werden alle acht Ereignisse in wechselnder Reihenfolge
 geplant: Stromausfall, TÜV, Junggesellenabschied, Wildschwein, Sturm,
 Wartungsbonus, Tape-Kiste und Materialermüdung. Strom, TÜV und Tape haben
 zusätzliche Interaktionspunkte. Alles entscheidet der Host. Die Sicherung
-kann man am Betriebshof reparieren. Solo steht die Notsicherung am Drehwurm sofort bereit, im Koop nach 12 Sekunden als Ausweichlösung. Das HUD zeigt die nächste Aushilfe und Luftlinienentfernung zur Hauptsicherung. `-- eventtest` und `-- eventhost` / `-- eventjoin` prüfen die
-Ereignisse und ihre Übertragung.
+kann man am Betriebshof reparieren. Solo steht die Notsicherung am Drehwurm
+sofort bereit, im Koop nach 12 Sekunden als Ausweichlösung. Das HUD empfiehlt
+die voraussichtlich schnellere Sicherung (freie Aushilfe, Entfernung und
+Freigabezeit). Beim TÜV nennt es den nächsten nicht transportierten K. O.
+oder das Dixi-Ziel für den Träger. `-- eventtest` und `-- eventhost` /
+`-- eventjoin` prüfen die Ereignisse und ihre Übertragung.
 
 ### Quatsch unter Freunden
 
@@ -158,9 +162,25 @@ Zustand und kurze Abklingzeit. `-- freundhost` / `-- freundjoin` prüfen
 Abklatschen, Tape, Tragen, Schubkarre, Werfen und Schubsen im LAN.
 
 ### Nachtschicht: Fortschritt
-Die Tagesquote passt sich der Teamgröße an. Ab Tag 3 steigt der bestehende Solo-Fahrgeldzuschlag, weil Einzelspieler Nebenfahrgeschäfte nicht gleichzeitig bedienen können. Teams erhalten ab Tag 5 einen festen Spätschichtzuschlag auf Haupt- und Nebenfahrgeld. Der Host legt die Zielquote vor jeder Schicht fest. Billiggurte (€95) und Schmierfett
-(€140) sind dauerhafte, sichtbare Upgrades bis zur Kündigung. Die Abrechnung
-zeigt Rücklagen, die echten Einnahmen jeder Nebenfahrt einzeln, Bonus, Geldbußen und Auszeichnungen.
+Die Tagesquote passt sich der Teamgröße an. Die meisten Fahrgeschäfte müssen
+bei kleinen Crews nacheinander bedient werden, also steigt ab Tag 3 das
+Fahrgeld für Solo-, Zweier- und Dreiercrews; bei vier Aushilfen erst ab Tag 5.
+Der Host legt die Zielquote vor jeder Schicht fest.
+
+| Tag | Solo | 2 Spieler | 3 Spieler | 4 Spieler |
+|---|---:|---:|---:|---:|
+| 1 | 300 € | 400 € | 550 € | 650 € |
+| 2 | 700 € | 800 € | 1.000 € | 1.100 € |
+| 3 | 1.100 € | 1.225 € | 1.250 € | 1.275 € |
+| 4 | 1.200 € | 1.450 € | 1.650 € | 1.850 € |
+| 5 | 1.350 € | 1.600 € | 1.800 € | 2.000 € |
+
+Anschließend +150 € pro Tag. Alle vier Crewgrößen haben die ersten fünf
+Tage in vollständigen automatisierten Schichten mit echten Eingaben
+gewonnen; nicht jede chaotische Schicht ist garantiert machbar.
+Billiggurte (95 €) und Schmierfett (140 €) sind dauerhafte, sichtbare
+Upgrades bis zur Kündigung. Die Abrechnung zeigt Rücklagen, tatsächliche
+Einnahmen jeder Nebenfahrt, Bonus, Geldbußen, Spielgeld und Auszeichnungen.
 
 ### Nachtschicht: Ton
 Drehwurm, Riesenrad, Wilde Hilde, Geisterbahn, Buden, Hof und Eingang nutzen
@@ -204,7 +224,7 @@ Für die Viererschicht: `-- nachtkooph=20261224,1` und drei lokale Instanzen
 mit `-- nachtkoopj=20261224,1,1`, `...,2` und `...,3`. Der Host protokolliert
 die tatsächlichen Tageseinnahmen, getrennt vom erfolgreichen Testablauf.
 
-Mehrere echte Tage: `-- nachtserie=20261230,2,4` (Solo, Seed, Zeitfaktor, Zahl Tage).
+Mehrere echte Tage: `-- nachtserie=20261230,2,7` (Solo, Seed, Zeitfaktor, Zahl Tage, bis sieben).
 Mehrspieler-Probe: `-- nachtcrew=20261225,1.25,4,0,4,1` für den Host und
 dieselben Parameter mit Rolle 1, 2 und 3 für die Clients. Der letzte Parameter
 1 wählt nur in dieser Dev-Probe eine andere Arbeitsteilung und echte Upgradekäufe;

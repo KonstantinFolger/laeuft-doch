@@ -69,7 +69,9 @@ func _ready() -> void:
 		elif a.begins_with("nachtserie=") or a.begins_with("nachtserieh=") or a.begins_with("nachtseriej="):
 			var params:=a.get_slice("=",1).split(",")
 			var mode:String="host" if a.begins_with("nachtserieh=") else "join" if a.begins_with("nachtseriej=") else "solo"
-			var times:int=clampi(int(params[2]),1,5)
+			# Exercise the already-existing later quota progression in solo;
+			# keep long multi-process runs inside their usual time window.
+			var times:int=clampi(int(params[2]),1,7 if mode=="solo" else 5)
 			var probe=preload("res://scripts/nachtprobe.gd").new()
 			add_child(probe)
 			await probe.run(game,420.*times,int(params[0]),float(params[1]),mode,int(params[3]) if mode=="join" else 0,1 if mode=="solo" else 4,false,times)
@@ -568,6 +570,7 @@ func _late_fare_test()->void:
 	await wait(.25)
 	check("Frühes Fahrgeld und bewiesene Teamtage unverändert",game.fare_factor(1,1)==1.25 and game.fare_factor(2,1)==1.25 and game.fare_factor(4,4)==1.)
 	check("Vorher berechenbarer Solozuschlag ab drittem Tag",game.fare_factor(3,1)==1.75 and game.fare_factor(4,1)==2.2 and game.fare_factor(5,1)>game.fare_factor(4,1))
+	check("Erster gemessener Solo-Tag6: neuer Tarif lässt knapp 63 Euro statt -105",roundi((1351.-30.)*2.75/2.44)+30+89-45-game.crew_quota(6,1)==63 and game.fare_factor(6,1)==2.75 and game.fare_factor(7,1)==3.)
 	check("Viererteam erhält erst an Tag5 festen Fahrgeldzuschlag",game.fare_factor(5,4)==1.45 and game.side_fare_factor(5,4)==1.45 and game.side_fare_factor(4,4)==1. and game.side_fare_factor(5,1)==1.)
 	check("Gemessenes Solo-Tag3-Geld wäre mit neuem Faktor knapp über Ziel",roundi(640.*1.75/1.25)+264-36-game.crew_quota(3,1)==24)
 	check("Gemessene Tag5-Kasse würde bei gleichem Fahrgeldtempo Ziel übersteigen",roundi((1888.-30.)*1.45/1.40)+30+75+75-42-game.crew_quota(5,4)==62)
@@ -576,7 +579,7 @@ func _late_fare_test()->void:
 	check("Gemessene Dreier-Tag3-Kasse liegt mit kleinem Crewzuschlag 79 Euro über Ziel",roundi((945.-30.)*1.25)+30+116+75-36-game.crew_quota(3,3)==79)
 	var earned:Array[float]=[]
 	var a:Actor=game.actors[0]
-	for pair in [[2,1],[3,1],[4,1],[4,4],[5,4],[3,2],[3,3]]:
+	for pair in [[2,1],[3,1],[4,1],[4,4],[5,4],[3,2],[3,3],[6,1]]:
 		game.day=int(pair[0]);game.crew_peak=int(pair[1])
 		game.car.reset()
 		game.car.level=2
@@ -591,6 +594,7 @@ func _late_fare_test()->void:
 	check("Tatsächliche Fahrt zahlt Solozuschlag ab Tag3/Tag4",earned[0]>0. and absf(earned[1]/earned[0]-1.75/1.25)<.01 and absf(earned[2]/earned[0]-2.2/1.25)<.01)
 	check("Gleiche Fahrt im Team an Tag4 unverändert, Tag5 höher",earned[3]>0. and absf(earned[2]/earned[3]-2.2)<.01 and absf(earned[4]/earned[3]-1.45)<.01)
 	check("Tatsächliche Fahrt: Zweier/Dreier ab Tag3 angepasster Tarif",earned[3]>0. and absf(earned[5]/earned[3]-1.55)<.01 and absf(earned[6]/earned[3]-1.25)<.01)
+	check("Solo-Tag6: echte besetzte Fahrt mit 2.75, frühere Faktoren erhalten",earned[3]>0. and absf(earned[7]/earned[3]-2.75)<.01)
 	var side_earned:Array[float]=[]
 	for pair in [[4,4],[5,4],[3,2],[3,3]]:
 		game.day=pair[0];game.crew_peak=pair[1]
@@ -1069,6 +1073,17 @@ func _side_access_test()->void:
 	var recovered:bool=await probe._side_target("side_repair",1)
 	var after:int=int(probe.trouble.get("Weg Hindernis/Timeout",0))+int(probe.trouble.get("Rampenabschnitt blockiert",0))
 	check("Von echter Hilde-Blockade seitlich um Rampenkante statt dagegen gelaufen",recovered and after==before and int(probe.actions.get("Um Rampenkante gelaufen",0))>0)
+	_view(Vector3(48.5,12.05,-48.35),Vector3(41.3,13.2,-50.8))
+	await wait(.25)
+	probe._nav=null
+	var ground:Vector3=game.me().global_position
+	var entrance:=Vector3(41.3,12.,-50.8)
+	var search:AStarGrid2D=probe.grid_for(ground,entrance)
+	check("Grundweg berücksichtigt Rampenhöhe schon vor dem ersten Seitenkontakt",search.is_point_solid(Vector2i(44,-50)))
+	var initial:int=int(probe.trouble.get("Weg Hindernis/Timeout",0))+int(probe.trouble.get("Rampenabschnitt blockiert",0))
+	var actual:bool=await probe._side_target("side_repair",1)
+	var finish_count:int=int(probe.trouble.get("Weg Hindernis/Timeout",0))+int(probe.trouble.get("Rampenabschnitt blockiert",0))
+	check("Vom östlichen Anlauf tatsächlich ohne seitliches Hängen zur Wartung",actual and initial==finish_count)
 	_view(game.world.safe_ground(Vector3(-43.,0,-62.25),.05),Vector3(-43.,3.,-70.))
 	await wait(.2)
 	var ghost:bool=await probe._side_target("side_control",2)

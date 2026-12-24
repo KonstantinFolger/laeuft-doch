@@ -357,3 +357,36 @@ Drei Verbesserungen:
 Umfassende Wiederprüfung der aktuellen Map/Optik (Headless, **keine Behauptung über GPU-Bildqualität**): fünf echte Cart-Straßen, Straßen zu Fuß, vier Fußwege, reale Ausstiege von Cart/Gast vom Bach, Höhen/Untergrundauflagen, Fahrgeschäftkollisionen, bewegliche Gondeln, Werkstatt, alle Figuren/Ragdollformen, 82 runde Leuchten, 13.181 Grasbüschel, sechs PBR-Texturpaare, 16 warme Wege-Lichtquellen, belebte Theken/Hof, separate Spiegel-/Handlayer, Bodycam und High/Low-Geometrie. Alles grün. Größte aktuell versionierte Datei 7,5 MB, keine neue Datei über 100 MB. Schutzshader unangetastet.
 
 Import und **566 grüne Fixprüfungen**: 46 Wirtschaft/Fortschritt/realer Rampenzugang; 185 Map/Park/Grafik/Werkstatt/Oma; 38 Wald/Zonen/Look/Grafikfeedback; 43 Bach/Winde/Cart/Service; 58 echte Straßen-/Fußwege-/Bach-Routenprüfungen; 19 Cart-LAN; 14 Gelände-LAN; 48 UI/Ereignisse inkl. KO-Hinweis; 49 Selftest (erster Lauf), 13 Event-LAN, 9 Rejoin, 22 Zweier-LAN, 22 Viererparty. Alle finalen Logs ohne ERROR/WARNING/Leaks. GPU/Internet/Windows-EXE weiterhin nicht als getestet ausgegeben. Letzte tatsächliche Vierer-Fünftagsprobe mit angepasstem Faktor folgt.
+
+## E16 – alle Spielerzahlen jetzt fünf Tage gewonnen; erster tatsächlicher Solo-Tag6
+Erneute echte Vierer-Mehrtagesschicht mit kleinem Faktor1,45 ab Tag5 (VERSION28), Seed20261225/Plan1 x1.5. **Alle fünf Tage tatsächlich gewonnen**, der fünfte mit nur sechs Euro Rücklage:
+
+| Tag | Fahrt/Bonus | Service | Vortag | Diebstahl | Kauf | Quote | Rest |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 929 | 75 | 0 | 30 | 0 | 650 | +324 |
+| 2 | 1315 | 75 | 324 | 33 | 140 | 1100 | +441 |
+| 3 | 1404 | 75 | 441 | 36 | 95 | 1275 | +514 |
+| 4 | 1422 | 75 | 514 | 39 | 0 | 1850 | +122 |
+| 5 | 1851 | 75 | 122 | 42 | 0 | 2000 | **+6** |
+
+31 Hauptfahrten, 40 Ereignisse, fünf tatsächlich gezahlte Service-Lieferungen, beide Upgrades gekauft, keine offenen KOs oder Bußgelder. Alle vier Prozesse sahen identische SHA256 der fünf tatsächlichen Host-Abrechnungen. Null erneute Hauptplatz-Hof-Blockade, zwei Client-Rampen-Anlaufblockaden, zwei Segmentblockaden bei anderer Rolle, einmal Kettenteil nicht gleich greifbar, kein anhaltender Stillstand. Damit sind **Solo, Zweier, Dreier und Vierer jeweils mindestens einmal fünf echte chronologische Tage gewonnen**, keine weitere Anpassung dieser bestätigten Ziele/Tarife.
+
+Zusätzliche echte Solo-Serie (Dev-Testlimit auf sieben erhöht, Seed20261230 x2) bis zum erstmals wirklich gespielten sechsten Tag, dort reguläre Kündigung:
+
+| Solo-Tag | Fahrt/Bonus | Vortag | Diebstahl | Quote | Rest |
+|---|---:|---:|---:|---:|---:|
+| 1 | 710 | 0 | 30 | 300 | +380 |
+| 2 | 692 | 380 | 33 | 700 | +339 |
+| 3 | 924 | 339 | 36 | 1100 | +127 |
+| 4 | 1122 | 127 | 39 | 1200 | +10 |
+| 5 | 1471 | 10 | 42 | 1350 | +89 |
+| 6 | 1351 | 89 | 45 | 1500 | −105 |
+
+41 Hauptfahrten/48 Ereignisse, null offene KOs/Strafen, keine Upgrades, alle Abrechnungssummen korrekt. 26 volle Prozessschichten in E16. Tatsächlicher erster Tag6 belegt: Die fünf bewiesenen Solo-Tage bleiben unverändert, ab Tag6 braucht die vorhandene Solo-Progression noch etwas Fahrgeld.
+
+Verbesserungen:
+1. Nur für Solo ab Tag6 wird der fest vorgegebene Tarif 2,75 statt 2,44, danach +.25/Tag bis max3,3. Gemessene 1351 € +89 Rücklage −45 Diebstahl =1395 vor1500; konservativer Vergleich bei 30 € unverändertem Bonus ergibt mit 2,75 etwa **+63 €**. Keine Änderung an Tagen1–5, allen Quoten oder irgendeinem Teamtarif. Der echte besetzte Hauptfahrt-Faktor am sechsten Tag ist getestet. VERSION29 für den neuen späten Solo-Regelstand, Tag6-Sieg noch im folgenden chronologischen Lauf nachweisen.
+2. Der eigentliche erhöhte Rampenrand wird bei der Dev-Wegfindung zum Rampenfuß bereits vor der Berührung als andere Höhenlage berücksichtigt. Eine 2D-Gitterzelle auf halber Rampenhöhe ist vom niedrigeren Seitenboden nicht einfach betreten. Tatsächlicher östlicher Anlauf bis zur Wartung und Wiederholung der früheren Blockade nun beide ohne Hängen bestanden; getrennte Grid-Caches für Rampen- und Bodenniveau. Die sichtbare Geometrie, Kollision und normalen Spielerinputs bleiben identisch. Keine vorgetäuschte Wegfreiheit.
+3. Dev-Soloserie unterstützt jetzt bis sieben vollständige Tage, um die längst vorhandene spätere Quotenformel tatsächlich zu prüfen; Nutzer-Spielregeln unverändert. README korrigiert die veralteten Teamtarife, erläutert die tatsächlichen Quoten 1–5, Notstrom-/TÜV-Empfehlungen und dokumentiert die echten Mehrtagestests. Keine neuen Spielsysteme.
+
+Import und **195 grüne Fixprüfungen** (12 tatsächlicher Rampen-/Anlauftest, 68 Wirtschaft/Fortschritt/UI inkl besetzter Solo-Tag6-Fahrt, 49 Selftest erster Lauf, 13 Event-LAN, 9 Rejoin, 22 Zweier-LAN, 22 Viererparty), finale Logs ohne ERROR/WARNING/Leaks, Schutzshader unberührt. Keine echte GPU-/Internet-/Windows-EXE-Prüfung behauptet.

@@ -16,7 +16,7 @@ const Dev := preload("res://scripts/dev.gd")
 
 enum Phase { MENU, WORK, RESULT }
 
-const VERSION := "laeuft-doch-28" # Feine Vierer-Spätschicht-Tarifanpassung.
+const VERSION := "laeuft-doch-29" # Solo ab Tag6 anhand realer Schicht angepasst.
 var rejected_motion_samples:=0
 var rejected_motion_kinds:=PackedInt32Array([0,0,0]) # nonfinite, rotation, outlier
 var last_result:Dictionary={}
@@ -701,7 +701,8 @@ func _clear_puddles() -> void:
 
 static func quota_for(d:int)->int:
 	# Age the goal gradually instead of demanding an extra 600 € from
-	# a six-minute shift overnight. Days 4/5+ still need actual playtesting.
+	# a six-minute shift overnight. Actual five-day wins at every crew
+	# size are recorded in NACHTSCHICHT.md; later team days remain open.
 	var fix:=[300,700,1100,1200,1350]
 	if d<=0:return fix[0]
 	if d<=fix.size():return fix[d-1]
@@ -728,7 +729,11 @@ static func fare_factor(day:int,crew:int)->float:
 	if crew==1:
 		if day<=2:return 1.25
 		if day==3:return 1.75
-		return minf(2.2+.12*float(day-4),2.8)
+		if day<=5:return 2.2+.12*float(day-4)
+		# First real sixth solo shift: 1351 in fares, 89 carryover,
+		# minus 45 stolen = 1395 before the 1500 quota. At that actual
+		# pace 2.75 instead of 2.44 leaves about 63–67 €.
+		return minf(2.75+.25*float(day-6),3.3)
 	# One/two side operators cannot run all three attractions at once.
 	# Actual day-3 totals: duo 909/1225 and trio 1100/1250. Fixed
 	# supplements yield ~66/~79€ extra reserve at the measured pace.

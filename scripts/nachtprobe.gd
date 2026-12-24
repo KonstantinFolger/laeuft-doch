@@ -18,6 +18,7 @@ var last_earn:=0
 var _speed:=1.
 var _nav: AStarGrid2D
 var _nav_region:Rect2i
+var _nav_ground_ramp:=false
 var _blocked:Dictionary={}
 var _run_seed:=0
 var _heartbeat:=0.
@@ -82,7 +83,13 @@ func grid_for(start:Vector3,end:Vector3)->AStarGrid2D:
 	var a:=Vector2i(floori(minf(start.x,end.x))-10,floori(minf(start.z,end.z))-10)
 	var b:=Vector2i(ceili(maxf(start.x,end.x))+10,ceili(maxf(start.z,end.z))+10)
 	var box:=Rect2i(a,b-a+Vector2i.ONE)
-	if _nav!=null and _nav_region.encloses(box):return _nav
+	# A 2D grid cannot connect a ground cell sideways to a raised ramp
+	# cell just because their X/Z centres touch. On the way TO its
+	# entrance, stay on the ground layer unless already on its deck.
+	var ramp_y:=lerpf(12.,13.15,clampf((start.x-41.8)/4.2,0.,1.))
+	var on_ramp:=start.x>=41.8 and start.x<=46.1 and absf(start.z+50.8)<.94 and start.y>=ramp_y-.18
+	var ground_ramp:=end.x>=39.5 and end.x<=42.0 and absf(end.z+50.8)<2.1 and start.y<13.0 and not on_ramp
+	if _nav!=null and _nav_region.encloses(box) and _nav_ground_ramp==ground_ramp:return _nav
 	var grid:=AStarGrid2D.new()
 	grid.region=box
 	grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
@@ -111,6 +118,9 @@ func grid_for(start:Vector3,end:Vector3)->AStarGrid2D:
 				y=lerpf(12.,deck,(float(x)-41.8)/4.2);raised=true
 			q.transform=Transform3D(Basis.IDENTITY,Vector3(x,y+.91,z))
 			var p:=Vector2i(x,z)
+			if ground_ramp and x>=42 and x<=46 and absf(z+50.8)<=1.:
+				grid.set_point_solid(p,true)
+				continue
 			if not space.intersect_shape(q,1).is_empty():
 				grid.set_point_solid(p,true)
 				continue
@@ -126,6 +136,7 @@ func grid_for(start:Vector3,end:Vector3)->AStarGrid2D:
 		elif grid.is_in_boundsv(cell):grid.set_point_solid(cell,true)
 	_nav=grid
 	_nav_region=box
+	_nav_ground_ramp=ground_ramp
 	return grid
 
 func _choose_path(grid:AStarGrid2D,from:Vector2i,to:Vector2i,target:Vector3,reach:float)->PackedVector2Array:
