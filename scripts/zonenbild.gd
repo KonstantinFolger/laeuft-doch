@@ -14,6 +14,7 @@ func build(w: Node) -> void:
 	_booths()
 	_depot()
 	_entry()
+	_service_detail()
 
 func _zone(name: String) -> Node3D:
 	var node:=Node3D.new()
@@ -269,3 +270,50 @@ func _entry() -> void:
 		_wash(z,Vector3(x,.23,26.8),Vector3(x,3.9,27.1),Color("ffbb72") if i<0 else Color("8fe1cd"),7.,3.)
 	_stand_board(z,Vector3(-52.75,1.35,27.18),0.,"KIRMESREGELN","Betreten auf eigene Gefahr.",1.6,Color("80543b"))
 	_stand_board(z,Vector3(-45.15,1.35,27.18),0.,"KEIN UMTAUSCH","Auch nicht für gute Laune.",1.6,Color("80543b"))
+
+# Flache Bodenstücke und Kabel bleiben außerhalb der Transport- und
+# Interaktionskorridore. Die Höhen kommen an jeder Ecke aus dem echten Boden.
+func _ground_patch(parent:Node3D,p:Vector2,size:Vector2,yaw:float,c:Color)->void:
+	var verts:=PackedVector3Array()
+	for corner in [Vector2(-1,-1),Vector2(1,-1),Vector2(-1,1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]:
+		var q:Vector2=p+(corner*size*.5).rotated(yaw)
+		verts.append(Vector3(q.x,world.ground_height(q.x,q.y)+.018,q.y))
+	var mesh:=ArrayMesh.new()
+	var a:=[]
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX]=verts
+	a[Mesh.ARRAY_NORMAL]=PackedVector3Array([Vector3.UP,Vector3.UP,Vector3.UP,Vector3.UP,Vector3.UP,Vector3.UP])
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
+	var mi:=_visual(parent,mesh,Vector3.ZERO,_mat(c,.96))
+	mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func _service_detail()->void:
+	var z:=_zone("Wartungsspuren")
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=40122
+	# Verblasste Markierungen für Teileablage, ohne neue Fahrspuren vorzutäuschen.
+	for pos:Vector2 in [Vector2(70,-78),Vector2(33,-80),Vector2(78,-82),Vector2(70,13),Vector2(77,12)]:
+		if not _clutter_safe(Vector3(pos.x,0,pos.y)):continue
+		for side in [-1,1]:
+			for i in 6:
+				_ground_patch(z,pos+Vector2(side*.88,(i-2.5)*.24),Vector2(.065,.19),rng.randf_range(-.07,.07),Color("ae945c").darkened(rng.randf_range(0,.23)))
+			for i in 5:
+				_ground_patch(z,pos+Vector2((i-2)*.34,side*.77),Vector2(.27,.064),rng.randf_range(-.06,.06),Color("a58b59"))
+		var y:float=world.ground_height(pos.x,pos.y)
+		# Aufgerollte Ersatzleitung, wenige Zentimeter dick und rein optisch.
+		var coil:=TorusMesh.new()
+		coil.inner_radius=.31
+		coil.outer_radius=.37
+		coil.rings=29
+		coil.ring_segments=12
+		for k in 3:
+			_visual(z,coil,Vector3(pos.x,y+.035+k*.048,pos.y),_mat(Color("303938"),.82))
+	# Kleine Kassenbons/alte Eintrittszettel in den ruhigen Rändern.
+	for region:Rect2 in [Rect2(45,-85,35,36),Rect2(48,-6,32,20),Rect2(-75,-20,45,43)]:
+		for i in 90:
+			var p:=region.position+Vector2(rng.randf()*region.size.x,rng.randf()*region.size.y)
+			if not _clutter_safe(Vector3(p.x,0,p.y)):continue
+			# Der Hauptplatz hat eine erhöhte Spiegel-Ebene. Abstand nur 1 cm
+			# darüber statt die Spiegelung zu überschreiben.
+			var size:=Vector2(rng.randf_range(.07,.17),rng.randf_range(.10,.24))
+			_ground_patch(z,p,size,rng.randf()*TAU,[Color("bfb490"),Color("c4a4a0"),Color("b39b62")][i%3])
