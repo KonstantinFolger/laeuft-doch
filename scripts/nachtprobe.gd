@@ -730,6 +730,11 @@ func _side_target(kind:String,i:int)->bool:
 		if got.get("kind","")==kind and got.get("arg",-1)==i:return true
 		count(trouble,"Hilde-Pult nicht anvisierbar")
 		return false
+	if kind=="side_repair" and i==0:
+		if await approach(game.side.REPAIRS[0]+Vector3(0,.05,1.15),.40):
+			aim(point_of(kind,i));await wait(.25)
+			var got:Dictionary=game.me().find_target()
+			if got.get("kind","")==kind and got.get("arg",-1)==i:return true
 	if await target(kind,i):return true
 	await wait(.55)
 	return false

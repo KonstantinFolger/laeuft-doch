@@ -406,8 +406,19 @@ func _hang(delta: float) -> void:
 		_grip_send=.12
 		game.ask("req_repair",["grip",_place,0.,controls and (Input.is_action_pressed("use") or Input.is_action_pressed("run"))])
 	_hop_t -= delta
-	if not controls:
-		return
+	if not controls:return
+	# A second worker can catch the hanging colleague even during a fast ride
+	# by hanging nearby. They still have to secure their own grip with Shift.
+	if Input.is_action_pressed("friend_tape"):
+		_help_send-=delta
+		if _help_send<=0.:
+			_help_send=.14
+			var best:=2.35;var other:=0
+			for who in game.hangs:
+				if who==id:continue
+				var distance:float=(global_position+Vector3.UP).distance_to(game.hang_xf(game.hang_of(who)).origin-Vector3.UP*1.05)
+				if distance<best:best=distance;other=who
+			if other:game.ask("req_repair",["help",other])
 	if Input.is_action_just_pressed("jump"):
 		game.ask("req_leave", [])
 	elif _hop_t <= 0.0:

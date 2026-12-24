@@ -78,7 +78,7 @@ func _near(id:int,k:int,allow_control:=false)->bool:
 	var p:Node=game.players[id]
 	if p.state==Player.RAG:return false
 	if k>=0 and k<Car.SEATS and game.hang_of(id)==k:return true
-	if p.state!=Player.WALK or game.hang_of(id)>=0:return false
+	if p.state!=Player.WALK or game.hang_of(id)>=0 or game.seat_of(id)>=0:return false
 	var d:float=p.global_position.distance_to(_pos(k))
 	if allow_control and k>=SIDE_BASE and k<SIDE_BASE+3:d=minf(d,p.global_position.distance_to(Side.CONTROLS[k-SIDE_BASE]+Vector3.UP*.8))
 	if k==MOTOR and allow_control:d=minf(d,p.global_position.distance_to(Car.PANEL+Vector3.UP*.8))
@@ -165,12 +165,14 @@ func _finish(k:int,id:int)->void:
 	else:
 		game.side.states[k-SIDE_BASE]["repair"]=2
 		if k==100:brake_lock=0.
+		if k==102:game.side.states[2]["reverse"]=false;game.side.states[2]["reverse_t"]=0.
 	game.stat(id,"repariert");game.effect("tight",_pos(k));game.push()
 func _break(k:int,id:int)->void:
 	_clear_sessions(k);game.effect("snap",_pos(k))
 	if k<Car.SEATS:
 		game.car.tear[k]=maxf(game.car.tear[k],.55);game.car.seat[k]=Car.LOOSE;patch[k]=0
 		var bolt:Node=game.props[26]
+		game._let_go_of(bolt.code())
 		var at:Vector3=_pos(k)+Vector3.UP*.15
 		var direction:Vector3=game.car.swings[k].global_basis.x
 		bolt.appear(Transform3D(Basis.IDENTITY,at),direction*6.0+Vector3.UP*2.7)
@@ -326,7 +328,7 @@ func tick(delta:float)->void:
 	if screw_live>0.:
 		screw_live-=delta
 		var bolt:Node=game.prop(screw_code)
-		if bolt and bolt.active:
+		if bolt and bolt.active and game.holders(screw_code).is_empty() and not game.cart_for_cargo(screw_code):
 			var pos:Vector3=bolt.global_position
 			for id in game.players:
 				var p:Node=game.players[id]
@@ -335,8 +337,9 @@ func tick(delta:float)->void:
 			if screw_live>0.:
 				for a in game.actors:
 					if a.state not in [Actor.HIDDEN,Actor.RAG,Actor.RIDE,Actor.SIDE] and _segment_distance(a.centre(),screw_old,pos)<.43:
-						a.limp(bolt.linear_velocity*.42+Vector3.UP,false);game.effect("thud",pos);screw_live=0.;break
+						game._line.erase(a.idx);a.limp(bolt.linear_velocity*.42+Vector3.UP,false);game.effect("thud",pos);screw_live=0.;break
 			screw_old=pos
+		else:screw_live=0.
 	_sync_t+=delta
 	if _dirty and _sync_t>=.18:_dirty=false;_sync_t=0.;game.push()
 

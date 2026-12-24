@@ -962,7 +962,7 @@ func _prompt_text(p: Node) -> String:
 		"hang":
 			return "[E] An Sitz %d hängen!" % (arg + 1)
 		"hanging":
-			return "[Shift] Festhalten · [A/D] Nachbarsitz · [Leertaste] loslassen"
+			return "[Shift] Festhalten · [T] Kumpel sichern · [A/D] wechseln · [Leertaste] loslassen"
 		"fix":
 			return "[E + Maus im Kreis] %s · [T] festhalten%s"%[game.repair.adjective(arg)," · [R] Tape" if game.tape>0 else ""]
 		"repair_patch":return "[E] Pfusch dran"
