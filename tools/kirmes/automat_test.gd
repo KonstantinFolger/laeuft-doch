@@ -68,5 +68,8 @@ func _run()->void:
 	clone=load("res://scripts/spielglueck.gd").new();clone.state_unpack(g.state_pack())
 	check("Replikation von Delle und einmaligem Nieten-FX",clone.slot_dents==1 and clone.slot_fx_seq==g.slot_fx_seq and clone.slot_fx_multiplier==0)
 	clone.free()
+	game.phase=game.Phase.RESULT
+	g._process(1.0)
+	check("FX endet auch nach der Abrechnung",g.slot_fx_time==0. and v.park_lights.all(func(light):return light.light_energy==0.) and not v.coins[0].visible)
 	print("ERGEBNIS: ",checks-failed,"/",checks," AUTOMATENPRÜFUNGEN")
 	game.shutdown(1 if failed>0 else 0)

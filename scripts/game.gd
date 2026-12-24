@@ -16,7 +16,7 @@ const Dev := preload("res://scripts/dev.gd")
 
 enum Phase { MENU, WORK, RESULT }
 
-const VERSION := "laeuft-doch-30" # FX-Argument benennt den Ausatmer, Paketform unverändert.
+const VERSION := "laeuft-doch-31" # Host-Reparaturzustand und Automaten-FX in Snapshots.
 var rejected_motion_samples:=0
 var rejected_motion_kinds:=PackedInt32Array([0,0,0]) # nonfinite, rotation, outlier
 var last_result:Dictionary={}

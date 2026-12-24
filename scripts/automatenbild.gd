@@ -173,7 +173,7 @@ func setup(g:Node,slot:Node3D)->void:
 	for i in 48:
 		var c:=mesh_at(anchor,q,Vector3.ZERO,colors[i%4]);c.hide();c.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;confetti.append(c)
 	for p in [Vector3(-52,0,-1),Vector3(-57,0,20),Vector3(65,0,7),Vector3(57,0,-52),Vector3(-44.5,0,-70),Vector3(7,0,-37),Vector3(-49,0,27),Vector3(79,0,-49),Vector3(-66,0,-59),Vector3(75,0,8)]:
-		var light:=OmniLight3D.new();light.light_color=Color("ffba5d");light.omni_range=16.;light.light_energy=0.;light.shadow_enabled=false;anchor.add_child(light);light.global_position=world.safe_ground(p,3.8);park_lights.append(light)
+		var light:=OmniLight3D.new();light.light_color=Color("ffba5d");light.omni_range=16.;light.light_energy=0.;light.visible=false;light.shadow_enabled=false;anchor.add_child(light);light.global_position=world.safe_ground(p,3.8);park_lights.append(light)
 
 static func angle(symbol:String)->float:
 	return float(maxi(0,SYMBOLS.find(symbol)))*TAU/5.
@@ -223,6 +223,7 @@ func _fx(data:Node,age:float)->void:
 	for i in park_lights.size():
 		var flash:float=float((int(age*5.)+i)%3==0) if jackpot and world.power>.2 else 0.
 		park_lights[i].light_energy=flash*2.8
+		park_lights[i].visible=flash>0.
 		park_lights[i].light_color=Color("ffad62") if (i%2)==0 else Color("f48e9a")
 
 func present(data:Node,delta:float)->void:
