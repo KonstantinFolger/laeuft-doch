@@ -150,3 +150,8 @@ Eigene weiche RGBA-Texturen `assets/textures/rauch/` aus dem deterministischen
 Skript `tools/kirmes/rauchtexturen.py`. Zwei selbst modellierte Griffposen
 (`hand_kippe.glb`, `hand_schachtel.glb`), Blender-Quelle
 `tools/kirmes/rauchhaende.py`. Keine zusätzlichen Fremdassets.
+
+## Kasse Kaputt – Automat
+- Gehäuse, Chromrahmen, Schrammen, Aufkleber und Kaugummi: eigene Blender-Geometrie (`tools/kirmes/automat.py`).
+- Gemalte Walzensymbole: selbst gezeichnete Textur (`tools/kirmes/automat_symbole.py`), keine fremden Bilder.
+- Gewinn, Niete und Chefreaktion: ausschließlich Ausschnitte/Retime der bereits im Spiel vorhandenen `musik_buden.wav`, `horn.wav` und `chef_pa9.wav` (`tools/kirmes/automat_audio.py`), keine neuen fremden Aufnahmen.
