@@ -19,6 +19,8 @@ var bog := 0.0
 var recovery_grace := 0.0
 var _spray_color: StandardMaterial3D
 var _wheelspin := 0.0
+var _net_spin := 0.0
+var _treads: Array[MultiMeshInstance3D]=[]
 var roll := 0.0
 var _box: CollisionShape3D
 var _model: Node3D
@@ -54,6 +56,30 @@ func setup(g: Node, i: int, p: Vector3) -> void:
 	add_child(c)
 	_model = game.world.style_model(MODEL)
 	add_child(_model)
+	# Das Originalrad hat einen runden Reifen im gemeinsamen GLB-Mesh; die
+	# profilierten, instanzierten Laufflächen zeigen die tatsächliche Drehung.
+	var tread_mesh:=BoxMesh.new()
+	tread_mesh.size=Vector3(.228,.027,.059)
+	var rubber:=StandardMaterial3D.new()
+	rubber.albedo_color=Color("292b28")
+	rubber.roughness=.95
+	tread_mesh.material=rubber
+	for side in [-1,1]:
+		for axle in [-1,1]:
+			var wheel:=MultiMeshInstance3D.new()
+			wheel.name="Reifenprofil"
+			var tread:=MultiMesh.new()
+			tread.transform_format=MultiMesh.TRANSFORM_3D
+			tread.mesh=tread_mesh
+			tread.instance_count=20
+			for segment in tread.instance_count:
+				var a:=TAU*segment/tread.instance_count
+				var ring:=Basis(Vector3.RIGHT,a)
+				tread.set_instance_transform(segment,Transform3D(ring.rotated(Vector3.UP,.13 if segment%2==0 else -.13),ring*Vector3(0,.334,0)))
+			wheel.multimesh=tread
+			wheel.position=Vector3(side*.78,.35,axle*1.02)
+			_model.add_child(wheel)
+			_treads.append(wheel)
 	var label: Label3D = game.world.label("DIENSTWAGEN %d" % (i+1),.09,Color("f7daa9"),_model)
 	label.position = Vector3(0,.84,1.56)
 	_lamp = OmniLight3D.new()
@@ -132,6 +158,8 @@ func reset() -> void:
 	bog = 0.0
 	recovery_grace=0.0
 	_wheelspin=0.0
+	_net_spin=0.0
+	for wheel in _treads: wheel.rotation.x=0.0
 	roll = 0.0
 	steer = 0
 	throttle = 0
@@ -204,7 +232,8 @@ func _align_axles(lean: float) -> void:
 	var p := global_position
 	var slope: float = (game.world.ground_height(p.x+f.x,p.z+f.z)-game.world.ground_height(p.x-f.x,p.z-f.z))/2.08
 	var tilt: float = (game.world.ground_height(p.x+r.x,p.z+r.z)-game.world.ground_height(p.x-r.x,p.z-r.z))/1.54
-	var chassis := Basis(Vector3.RIGHT,clampf(atan(slope),-.63,.63))*Basis(Vector3.BACK,clampf(atan(tilt),-.52,.52))
+	var pitch_limit:=.78 if game.world.terrain_surface(p)=="hill_shortcut" else .63
+	var chassis := Basis(Vector3.RIGHT,clampf(atan(slope),-pitch_limit,pitch_limit))*Basis(Vector3.BACK,clampf(atan(tilt),-.52,.52))
 	_box.transform=Transform3D(chassis,chassis.y*.45)
 	_model.basis=chassis*Basis(Vector3.BACK,lean)
 	# Reifen sinken sichtbar ein; die tragende Kollision bleibt auf dem Boden.
@@ -222,6 +251,7 @@ func tick(delta: float) -> void:
 		throttle = 0
 		brake = false
 	var surface: String = game.world.terrain_surface(global_position)
+	floor_max_angle=deg_to_rad(52 if surface=="hill_shortcut" else 48)
 	var forward := -Basis(Vector3.UP,heading).z
 	var h: float = game.world.ground_height(global_position.x,global_position.z)
 	var next := global_position+forward*1.8
@@ -299,6 +329,15 @@ func tick(delta: float) -> void:
 	_lamp.visible = driver !=0
 
 
+# Autoritative Schlupfstärke wird mit der bestehenden Cart-Bewegung gesendet.
+# Keine Änderung der Kollision oder der Zuverlässigkeitsnachrichten.
+func spin_level() -> float:
+	if driver==0 or brake or throttle<=.05 or tipped: return 0.
+	if stuck: return 1.
+	if game.world.terrain_surface(global_position)=="mud": return smoothstep(.1,2.0,bog)
+	return 0.
+
+
 func pack() -> Array:
 	return [driver,passenger,cargo,stuck,tipped,global_position,heading,owner_id,hook_id]
 
@@ -326,6 +365,7 @@ func motion(data: Array) -> void:
 	_net_yaw = float(data[1])
 	_net_roll = float(data[2])
 	speed = float(data[3])
+	_net_spin=clampf(float(data[4]),0.,1.) if data.size()>4 else 0.
 
 
 func _process(delta: float) -> void:
@@ -333,9 +373,11 @@ func _process(delta: float) -> void:
 		var ground: String=game.world.terrain_surface(global_position)
 		var wet:=ground in ["mud","ford","water"]
 		# Replicated stuck/driver/speed determine the remote visual too.
-		var spin:=driver!=0 and (stuck or (ground=="mud" and absf(speed)>1.3))
-		_wheelspin=move_toward(_wheelspin,1. if spin else 0.,delta*5.)
-		_wheel_spray.emitting=driver!=0 and (absf(speed)>3. or spin or (wet and absf(speed)>.8)) and game.world.graphics_quality>0
+		var spin:=spin_level() if game.is_server() else _net_spin
+		_wheelspin=move_toward(_wheelspin,spin,delta*5.)
+		for wheel in _treads:
+			wheel.rotation.x=wrapf(wheel.rotation.x+(-speed/.34-22.*_wheelspin)*delta,-PI,PI)
+		_wheel_spray.emitting=driver!=0 and (absf(speed)>3. or spin>.08 or (wet and absf(speed)>.8)) and game.world.graphics_quality>0
 		_spray_color.albedo_color=Color("514439") if ground=="mud" else (Color("738e89") if wet else Color("645344"))
 		_wheel_spray.initial_velocity_max=lerpf(2.2,4.1,_wheelspin)
 		_wheel_spray.initial_velocity_min=lerpf(.6,1.5,_wheelspin)

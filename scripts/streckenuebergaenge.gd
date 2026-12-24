@@ -61,7 +61,7 @@ func _root(points: PackedVector3Array,radius: float,mat: Material) -> void:
 		var side:=axis.cross(Vector3.UP).normalized()
 		var up:=side.cross(axis).normalized()
 		var t:=float(i)/float(points.size()-1)
-		var r:=radius*pow(sin(t*PI),.45)*(.92+sin(i*2.7)*.09)
+		var r:=radius*pow(maxf(0.,sin(t*PI)),.45)*(.92+sin(i*2.7)*.09)
 		var ring:=PackedVector3Array()
 		for j in 9:
 			var a:=TAU*float(j)/9.

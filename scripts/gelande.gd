@@ -19,10 +19,10 @@ const PATHS := [
 # Abkürzungen sind schmalere Wartungsspuren; die fünf Hauptverbindungen
 # behalten ihre alte Breite, Höhe und Priorität. Endpunkte münden in Straßen.
 const CART_SHORTCUTS := [
-	[Vector2(7,-32),Vector2(12,-40),Vector2(13,-54),Vector2(24,-66),Vector2(32,-69),Vector2(42,-67),Vector2(39.5,-56),Vector2(39,-45)],
+	[Vector2(12,-32),Vector2(16.5,-32),Vector2(18.5,-34),Vector2(19.5,-38),Vector2(20.1,-42),Vector2(22,-46)],
 	[Vector2(7,-32),Vector2(7,-24),Vector2(30,-20),Vector2(42,-15),Vector2(50,-10),Vector2(58,-5),Vector2(63,-1)]
 ]
-const SHORTCUT_LEVELS := [[0,0,6,12,12,12,12,12],[0,0,-.82,-.95,-1.7,-2,-2]]
+const SHORTCUT_LEVELS := [[0,0,.7,3.8,7.3,10.2],[0,0,-.82,-.95,-1.7,-2,-2]]
 const FORD := Vector2(30,-20)
 const LEVELS := [
 	[0,0,0,0,0,0,0],
@@ -75,6 +75,7 @@ var _trail := PackedFloat32Array()
 var _short := PackedFloat32Array()
 var _short_grade := PackedFloat32Array()
 static var _shortcut_samples := PackedFloat32Array()
+static var _main_road_samples := PackedFloat32Array()
 var _noise := FastNoiseLite.new()
 
 
@@ -165,6 +166,18 @@ func raw_height(x: float,z: float,i: int) -> float:
 	h = lerpf(h,2,_terrace(p,Rect2(-69,-84,30,25),3.0))
 	h = lerpf(h,-2,_terrace(p,Rect2(44,-10,38,25),3.0))
 	h = lerpf(h,0,maxf(maxf(plaza,yard),_terrace(p,Rect2(-12.6,-28.6,1.2,1.2),1.6)))
+	# Hier liegt die steile Wartungsspur direkt außerhalb des Hofs.
+	# Der Hof-Fade würde sie sonst bis zur Mitte flachdrücken und eine
+	# unpassierbare Kante erzeugen. Kernprofil separat weich durchziehen,
+	# nur außerhalb der Hauptstraßen und der tatsächlichen Hofplatte.
+	if x>15.5 and z<-31. and z>-49.:
+		var ramp_blend:float=(1.-smoothstep(2.05,4.7,shortcut))*smoothstep(1.25,2.55,road)
+		h=lerpf(h,_short_grade[i]-.055-track_rut*.045,ramp_blend)
+	# Fahrbarer, weich aufgeweichter Boden statt einer Halbmeter-Kante
+	# unter der Stoßstange. Physischer Schlupf entsteht im Dienstcart;
+	# ein Solofahrer kann den Matsch durch dosiertes Gas verlassen.
+	var mud_core:=_terrace(p,Rect2(57,-16,17,9),4.)
+	h=lerpf(h,-2.+meadow*.11+bump*.025-rut*.035,mud_core*.92*(1.-smoothstep(-10.,-7.,z)))
 	# Sanfte Kiesbänke, auch vor und hinter den Brücken.
 	var width := 5.85+meadow*.65+bump*.19
 	var bed := (1.0-smoothstep(1.28,width,valley))*crossing
@@ -192,9 +205,9 @@ static func surface_at(pos: Vector3) -> String:
 	# Die feuchte Furt ist ein eigener Untergrund, keine Strömungsfalle.
 	if _shortcut_samples.size()==WIDTH*DEPTH:
 		var grid := (p-GRID.position)*2.
-		if _shortcut_samples[_index(roundi(grid.x),roundi(grid.y))]<1.95:
+		if _shortcut_samples[_index(roundi(grid.x),roundi(grid.y))]<1.95 and _main_road_samples[_index(roundi(grid.x),roundi(grid.y))]>1.85:
 			if p.distance_to(FORD)<14.5 and p.x>15 and p.y>-25: return "ford"
-			if p.y<-43 and p.x>8 and p.x<43: return "hill_shortcut"
+			if p.y<-34 and p.y>-53 and p.x>17 and p.x<30: return "hill_shortcut"
 	if p.distance_to(HAZARDS[3][0])<12.5:
 		return "mud"
 	if p.distance_to(HAZARDS[4][0])<10.0:
@@ -237,6 +250,7 @@ func build() -> void:
 		road_points.append_array(path)
 		_stamp(CART_SHORTCUTS[k],SHORTCUT_LEVELS[k],_short,_short_grade)
 	_shortcut_samples=_short
+	_main_road_samples=_road
 	var pos := PackedVector3Array()
 	var normal := PackedVector3Array()
 	var uv := PackedVector2Array()
