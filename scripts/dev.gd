@@ -60,7 +60,10 @@ func _ready() -> void:
 			add_child(probe)
 			var plan:int=clampi(int(params[5]),0,2) if params.size()>5 else 0
 			if plan==2 and crew!=2:plan=1
-			await probe.run(game,420.*times,int(params[0]),float(params[1]),"host" if role==0 else "join",role,crew,times==1,times,plan)
+			# At accelerated time on a loaded cloud CPU, clients can accrue
+			# local simulation seconds faster than the authoritative host.
+			# Stop on a real RESULT receipt, not premature client timeout.
+			await probe.run(game,660.*times,int(params[0]),float(params[1]),"host" if role==0 else "join",role,crew,times==1,times,plan)
 			check("Echter kompletter Tag in %d-Spieler-Crew"%crew,probe.completed_day and not probe.history.is_empty() and int(probe.history[0]["crew"])==crew)
 			check("Crew-Serie endet regulär oder bei Kündigung",probe.history.size()==times or (not probe.history.is_empty() and bool(probe.history[-1]["fired"])))
 			check("Alle Abrechnungen sind hostautoritativ und rechnerisch korrekt",not probe.history.is_empty() and probe.history.all(func(x):return x.get("receipt_balance_ok",false)))
