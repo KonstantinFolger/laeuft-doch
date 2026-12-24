@@ -28,6 +28,7 @@ var wanted_crew:=1
 var _cart_trip_done:=false
 var _power_reported:=-1
 var _last_vote_day:=-1
+var _was_loading:=false
 
 func _process(delta:float)->void:
 	if running:
@@ -148,8 +149,8 @@ func approach(target:Vector3,reach:=1.6)->bool:
 	if game.held(p.id)==0:Input.action_press("run")
 	for i in range(1,path.size()):
 		var end:=Vector3(path[i].x,game.world.ground_height(path[i].x,path[i].y),path[i].y)
-		var prev:Vector3=p.global_position
 		var stalled:=0.
+		var best_gap:=INF
 		while active() and Vector2(end.x-p.position.x,end.z-p.position.z).length()>.48:
 			if p.state!=p.WALK:
 				release()
@@ -161,9 +162,12 @@ func approach(target:Vector3,reach:=1.6)->bool:
 				Input.action_release("run")
 			else:Input.action_press("run")
 			await get_tree().physics_frame
-			stalled+=1./60. if prev.distance_to(p.global_position)<.001 else 0.
-			if prev.distance_to(p.global_position)>.08:prev=p.global_position;stalled=0.
-			if stalled>1.3 or elapsed-start_t>70.:
+			var gap:=Vector2(end.x-p.position.x,end.z-p.position.z).length()
+			stalled+=1./60.
+			if gap<best_gap-.075:
+				best_gap=gap
+				stalled=0.
+			if stalled>2.6 or elapsed-start_t>70.:
 				release()
 				count(trouble,"Weg Hindernis/Timeout")
 				_blocked[Vector2i(roundi(end.x),roundi(end.z))]=elapsed+28.
@@ -178,13 +182,21 @@ func approach(target:Vector3,reach:=1.6)->bool:
 
 func target(kind:String,arg:=-1,reach:=1.65)->bool:
 	var spot:=point_of(kind,arg)
-	if not await approach(spot,reach):return false
+	# Take the normal stance in front of the labelled panel, rather than
+	# trying to operate the buttons from underneath/behind the cabinet.
+	if kind in ["bars","lever","estop"]:
+		var stance:=Car.PANEL+Vector3(0,.05,1.7)
+		if not await approach(stance,.72):return false
+	elif not await approach(spot,reach):return false
 	aim(spot)
 	await wait(.28)
 	var p=game.me()
 	var got:Dictionary=p.find_target()
 	var ok:bool=got.get("kind","")==kind and (arg<0 or got.get("arg",-1)==arg)
-	if not ok:count(trouble,"Ziel "+kind+" verfehlt: "+str(got.get("kind","leer")))
+	if not ok:
+		var key:="Ziel "+kind+" verfehlt: "+str(got.get("kind","leer"))
+		count(trouble,key)
+		if int(trouble[key])<=3:print("  ZIEL VERFEHLT ",kind," P ",p.position," Kamera ",p.cam.global_position," Spot ",spot," erkannt ",got)
 	return ok
 
 func tap(key:String,hold:=.10)->void:
@@ -296,6 +308,8 @@ func hide_ko()->bool:
 
 func handle_event()->bool:
 	if game.events.current not in [0,1,6]:return false
+	if game.events.current==1 and game.lying==0:return false
+	if game.events.current==6 and game.me().global_position.distance_to(game.events.ACTIONS[2])>28.:return false
 	var e:int=3 if game.events.current==0 and game.names.size()==1 else [0,1,6].find(game.events.current)
 	var spot:=point_of("event_action",e)
 	var estimate:float=game.me().global_position.distance_to(spot)/4.3+3.
@@ -321,7 +335,7 @@ func _wait_for(c:Callable,seconds:float)->bool:
 
 func take_cart(cart:Node)->bool:
 	if cart==null or cart.driver!=0 or cart.tipped or cart.stuck:return false
-	if not await approach(cart.global_position,1.55):return false
+	if not await approach(cart.global_position,2.15):return false
 	aim(cart.global_position+Vector3.UP*.85)
 	await wait(.23)
 	if game.me().find_target().get("kind","")!="cart_enter":
@@ -378,6 +392,33 @@ func drive_path(cart:Node,path:PackedVector2Array,end_index:=-1)->bool:
 	if ok:count(actions,"Cart-Strecke geschafft")
 	return ok
 
+func _walk_lane(path:PackedVector2Array,goal:Vector3)->bool:
+	if path.is_empty() or not active():return false
+	var pos:Vector3=game.me().global_position
+	var first:=0
+	var last:=0
+	var near_start:=INF
+	var near_end:=INF
+	for i in path.size():
+		var a:=path[i].distance_to(Vector2(pos.x,pos.z))
+		var b:=path[i].distance_to(Vector2(goal.x,goal.z))
+		if a<near_start:near_start=a;first=i
+		if b<near_end:near_end=b;last=i
+	if path[0].distance_to(path[path.size()-1])<2. and Vector2(pos.x,pos.z).distance_to(path[0])<4.:
+		first=0 if last<path.size()/2 else path.size()-1
+	var initial:=Vector3(path[first].x,0,path[first].y)
+	if not await approach(game.world.safe_ground(initial),1.25):return false
+	var step:=1 if last>=first else -1
+	var index:=first
+	while active() and index!=last:
+		var next:=clampi(index+step*4,mini(first,last),maxi(first,last))
+		var q:=path[next]
+		if not await _walk_segment(game.world.safe_ground(Vector3(q.x,0,q.y)),1.2):
+			if not await approach(game.world.safe_ground(Vector3(q.x,0,q.y)),1.2):return false
+		index=next
+	count(actions,"Beschildertem Weg gefolgt")
+	return active()
+
 func _cart_to_depot()->Node:
 	var nearest:Node
 	var distance:=22.
@@ -385,7 +426,10 @@ func _cart_to_depot()->Node:
 		var d:float=c.global_position.distance_to(game.me().global_position)
 		if d<distance and c.driver==0 and not c.tipped and not c.stuck:distance=d;nearest=c
 	if nearest==null:return null
-	if not await take_cart(nearest):return null
+	if not await take_cart(nearest):
+		# Retry from the open main walkway instead of the same blocked cell.
+		await approach(game.world.safe_ground(Vector3(-46.5,0,6.6)),1.2)
+		if not await take_cart(nearest):return null
 	var route:PackedVector2Array=game.world.gelaende.routes[0]
 	if not await drive_path(nearest,route):
 		count(trouble,"Dienstcart erreicht Hof nicht")
@@ -482,7 +526,20 @@ func _side_shift(i:int)->void:
 	if role==1 and not _cart_trip_done:
 		_cart_trip_done=true
 		var cart=await _cart_to_depot()
+		if cart==null and active():
+			await _walk_lane(game.world.gelaende.routes[0],Vector3(7,0,-32))
 		if active():await _service_delivery(cart)
+		return
+	if role==2 and not _cart_trip_done:
+		_cart_trip_done=true
+		if await _walk_lane(game.world.gelaende.routes[0],Vector3(7,0,-32)):
+			var trail:PackedVector2Array=game.world.gelaende._smooth(game.world.gelaende.PATHS[2])
+			await _walk_lane(trail,Vector3(62,-2,-5))
+		return
+	if role==3 and not _cart_trip_done:
+		_cart_trip_done=true
+		if await _walk_lane(game.world.gelaende.routes[0],Vector3(7,0,-32)):
+			await _walk_lane(game.world.gelaende.routes[1],Vector3(41.8,12,-50.8))
 		return
 	if s["fault"]:
 		if i==2 and s["repair"]==0:
@@ -515,6 +572,9 @@ func _side_shift(i:int)->void:
 		if await _side_target("side_control",i):await tap("use")
 		return
 	await wait(1.1)
+
+static func ready_to_start(n:int,waiting:int,loading:float,left:float)->bool:
+	return n>=8 or (n>=5 and loading>24.) or (n>=3 and waiting==0 and loading>18.) or (n>0 and left<42.)
 
 func run(g:Node,d:=600.,run_seed:=20261224,speed:=1.,run_mode:="solo",run_role:=0,crew:=1,stop_after_day:=false)->void:
 	game=g
@@ -550,9 +610,9 @@ func run(g:Node,d:=600.,run_seed:=20261224,speed:=1.,run_mode:="solo",run_role:=
 		if game.phase==game.Phase.RESULT:
 			completed_day=true
 			history.append({"day":game.day,"earn":game.earned,"money":game.money,"quota":game.quota,"fired":game.money<0,"events":game.events.triggered,"stolen":game.stolen_today,"fines":game.event_fines_today,"ko":game.lying,
-				"service":game.service_paid,"side":game.side.states.map(func(x):return x["total"]),"crew":game.names.size(),"gamble_loss":game.gamble.net_loss,"coin":game.gamble.coin_net})
+				"service":game.service_paid,"side":game.side.states.map(func(x):return x["total"]),"crew":game.crew_peak if mode=="host" else game.names.size(),"crew_at_result":game.names.size(),"gamble_loss":game.gamble.net_loss,"coin":game.gamble.coin_net})
 			print("  ABRECHNUNG ",history[-1])
-			await wait(4. if mode=="host" else .8)
+			await wait(4. if mode=="host" else 2.5)
 			if stop_after_day:break
 			await wait(2.)
 			game.ask("req_next",[])
@@ -578,14 +638,25 @@ func run(g:Node,d:=600.,run_seed:=20261224,speed:=1.,run_mode:="solo",run_role:=
 			await wait(1.)
 			continue
 		if game.car.level==0 and game.car.still():
-			if game.car.bars:await bars(false)
+			if game.car.bars:
+				if not await bars(false):await wait(.35);continue
+				_was_loading=false
+			if not _was_loading:
+				_was_loading=true
+				load_start=elapsed
 			var n:=0
+			var waiting:=0
 			for i in game.seats:
 				if i<0 and game.guest(i)!=null and not game.guest(i).paid and not game.guest(i).ko:n+=1
-			if n>=6 or (n>0 and elapsed-load_start>28.):
+			for guest in game.actors:
+				if guest.state in [Actor.QUEUE,Actor.BOARD]:waiting+=1
+			# Don't close the bars on one guest while a whole queue is boarding.
+			# A human waits for a reasonable load; taking one is only a last-minute choice.
+			if ready_to_start(n,waiting,elapsed-load_start,game.time_left):
 				if await bars(true):
 					if await turn_level(3):
 						rides+=1
+						_was_loading=false
 						ride_start=elapsed
 						print("  FAHRT %d, Tag %d, %.0fs, %d Gäste, Kasse %d"%[rides,game.day,elapsed,n,game.money])
 				continue
@@ -594,6 +665,7 @@ func run(g:Node,d:=600.,run_seed:=20261224,speed:=1.,run_mode:="solo",run_role:=
 			if game.events.current in [1,6] and await handle_event():continue
 			await wait(1.0)
 		elif game.car.level>0:
+			_was_loading=false
 			if ride_start<0:ride_start=elapsed
 			if elapsed-ride_start>=34. or game.car.heat>.78:
 				if await turn_level(0):

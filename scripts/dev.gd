@@ -80,6 +80,8 @@ func _ready() -> void:
 			await budget.run(game)
 			budget.queue_free()
 			finished+=1
+		elif a == "chaostest":
+			await _chaos_test()
 		elif a == "gaestefluss2":
 			await _guest_flow_test()
 		elif a == "nebenzugang":
@@ -493,6 +495,61 @@ func _buy_view(item:String)->void:
 			var side:Vector3=sp["node"].global_basis.z
 			_view(game.world.safe_ground(pos+side*1.25,.04),pos)
 			return
+
+
+func _chaos_test()->void:
+	game.quiet=true
+	game.start_solo("Kirmeschaos")
+	await wait(.2)
+	var p:Player=game.me()
+	var at:=Vector3(-50,.05,12.)
+	_view(at,at+Vector3.UP)
+	var a:Actor=game.actors[0]
+	a.arrive(at+Vector3(.3,0,0))
+	a.state=Actor.ANGRY
+	game._angry(a,.02)
+	check("Wütender Gast darf weiterhin umschubsen",p.state==Player.RAG and game.guest_shove_cd.has(1))
+	_view(at,at+Vector3.UP)
+	var b:Actor=game.actors[1]
+	b.arrive(at+Vector3(.25,0,0))
+	b.state=Actor.ANGRY
+	game._angry(b,.02)
+	check("Unmittelbarer zweiter Gast verursacht keinen Knockdown-Stau",p.state==Player.WALK and b.state==Actor.LEAVE)
+	game._guests_tick(11.)
+	var c:Actor=game.actors[2]
+	c.arrive(at+Vector3(.25,0,0))
+	c.state=Actor.ANGRY
+	game._angry(c,.02)
+	check("Nach kurzer Erholung sind Gastschubser wieder möglich",p.state==Player.RAG)
+	check("TÜV ohne offene Gäste wird als optional erklärt",game.events.hint(1).contains("Keine") and game.events.hint(1).contains("25"))
+	var probe=preload("res://scripts/nachtprobe.gd")
+	check("Spielprobe wartet bei voller Schlange auf mehrere Gäste",not probe.ready_to_start(1,14,30.,180.) and probe.ready_to_start(8,12,22.,180.))
+	check("Spielprobe kann in letzter Minute auch kleine Fahrt machen",probe.ready_to_start(1,14,5.,30.))
+	game.quiet=false
+	game.day=1
+	game.crew_peak=1
+	var waiting:Actor=game.actors[3]
+	waiting.arrive(Vector3(-45.6,.05,1.))
+	waiting.wait=game.PATIENCE*float(waiting.persona()["patience"])*1.1
+	game._line.append(waiting.idx)
+	game._spawn_t=100.
+	game._guests_tick(.02)
+	check("Erster Solotag gibt Wartenden etwas mehr Geduld",waiting.state==Actor.QUEUE)
+	game.day=2
+	game._guests_tick(.02)
+	check("Spätere Tage behalten normale Gast-Pannen",waiting.state==Actor.ANGRY)
+	game.quiet=true
+	var cart=game.carts[0]
+	check("Dienstcart steht in Fahrtrichtung zur ersten Ausfahrt",(-Basis(Vector3.UP,cart.heading).z).dot(Vector3.FORWARD)>.8)
+	_view(game.world.safe_ground(cart.global_position+Vector3(0,0,-1.69),.05),cart.global_position+Vector3.UP*.85)
+	await wait(.2)
+	var pilot=preload("res://scripts/nachtprobe.gd").new()
+	add_child(pilot)
+	pilot.game=game;pilot.running=true;pilot.duration=20.
+	check("Cart vom tatsächlich erreichbaren Fahrzeugrand besteigbar",await pilot.take_cart(cart))
+	pilot.running=false
+	pilot.queue_free()
+	finished+=1
 
 
 func _path_hits(start:Vector3,finish:Vector3)->int:
@@ -1851,6 +1908,19 @@ func _uitest() -> void:
 	var prompt: Rect2 = hud._prompt.get_global_rect()
 	check("Kasse links oben, freie Bildmitte",cash.position.x < size.x*.25 and cash.position.y< size.y*.25)
 	check("Benutzen-Hinweis unten",prompt.position.y > size.y*.7)
+	game.events.current=1
+	game.lying=0
+	game.hud._process(0.)
+	await wait(.2)
+	var status_rect:Rect2=hud._buff.get_global_rect()
+	var guide_rect:Rect2=hud._guide.get_global_rect()
+	var vote_rect:Rect2=hud._vote_panel.get_global_rect()
+	var queue_rect:Rect2=hud._list.get_global_rect()
+	check("Interaktionshinweise und rechter Status sind getrennt",not prompt.intersects(status_rect))
+	check("Einweisung und Interaktionshinweise sind getrennt",not prompt.intersects(guide_rect))
+	check("Münzwurf überdeckt die Warteschlange nicht",not vote_rect.intersects(queue_rect))
+	check("Status bleibt auf dem Bildschirm",status_rect.end.y<=size.y and status_rect.position.y>=0)
+	game.events.current=-1
 	hud.toggle_pause()
 	await wait(.2)
 	check("Pause mit eigenem Bodycam-Schalter",hud._pause.visible and hud._pause_cam.is_visible_in_tree())

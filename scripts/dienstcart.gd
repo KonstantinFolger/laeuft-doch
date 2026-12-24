@@ -122,7 +122,7 @@ func reset() -> void:
 	cargo = 0
 	stuck = false
 	tipped = false
-	heading = PI
+	heading = 0. if idx==0 else PI  # Main cart faces the outbound road.
 	speed = 0.0
 	wobble = 0.0
 	bog = 0.0

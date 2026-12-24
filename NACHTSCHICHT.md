@@ -104,3 +104,13 @@ Drei größte Schwachstellen:
 
 Netzwerkversion 17. Erst die nächste volle Runde zeigt, wie stark sich die echte Quote durch diese Fixes verbessert.
 E01 Fix-Abnahme: 143 Prüfungen grün (19 gezielte Flow-/Pult-/Zugangs-/Layout-Prüfungen, 47 Selbsttest, 36 Fahr-/Map, 6 echter Beitritt zur Abrechnung/Weiterstart/Abmeldung, 21 Viererparty, 14 Politur). Dazu die fünf vollständig durchgelaufenen Tages-Spielinstanzen oben. Glitzer- und Pfützenshader unverändert.
+
+## E02 – Fahrgast-Takt, Bedienung und weniger Sturz-Warteschleifen
+Erneuter voller Tag mit derselben Seed, fünf echte Spielinstanzen (Solo und LAN-Crew mit vier Personen). Solo: 236 € verdient, 206 € vor 300er Quote, -94 € nach Quote. Crew: 601 € verdient, 571 € vor 650er Quote, -79 € nach Quote; erstmals alle drei Nebenfahrten aktiv (Riesenrad 154 €, Hilde 157 €, Geisterbahn 25 €). Alle Clients sahen dieselbe Kasse und Abrechnung. Noch fehlt Geld; der vorherige Runde-E01-Wert von 408 € brutto im Koop ist deutlich verbessert, keine bestandene Quote behauptet.
+
+Drei größte Schwachstellen:
+1. Trotz voller Schlange fuhr die Spielprobe durch einen alten Beladezeitstempel ab Fahrt 3 mit nur ein bis zwei Gästen. Probe wartet jetzt auf eine vernünftige Besetzung, zählt nur unbezahlte Gäste und steht für die Bedienung vor dem Pult. Anzeige zeigt jetzt zugleich bereitstehende und wartende Gäste. Erst nächste volle Runde quantifiziert die Wirkung.
+2. Solospieler stürzte unterwegs zwölfmal, Host neunmal. Erster Solotag gibt Wartenden 25 % länger Geduld; wütende Gäste dürfen weiterhin umschubsen, aber nicht mehrere direkt hintereinander denselben Spieler zu Boden halten (10 s solo, 8 s Team pro Person). TÜV-Hinweis zeigt optionale Bestechung ohne offene Gäste; Sicherungs-/Tape-Hinweis nennt den Ort. Getrennte HUD-Spalten halten Bedienhinweis, Status, Warteschlange und Münzwurf bei 1280×720 auseinander.
+3. Der Testfahrer stand am real erreichbaren Cart-Rand 1,69 m vom Mittelpunkt, der Test wollte trotz zulässigen Einsteigens aus 3,8 m noch näher heran. Das Cart steht nun in Ausfahrtrichtung; Probe steigt vom erreichbaren Rand ein, folgt den beschilderten Straßen mit sinnvollerer Wegwahl und plant bei fehlendem Fortschritt neu. Wirkliches Einsteigen vom Rand separat geprüft. Der Wheel-Weg nutzt vorhandenen Fußweg statt mehrfacher versuchter Flussquerung.
+
+Kein veränderter Netzpaketaufbau, VERSION bleibt 17. Abnahme: 130 Prüfungen grün (62 Fokus Chaos/Gäste/UI/Politur/Cart, 47 Selbsttest, 21 echte Viererparty), zusätzlich fünf vollständige Tagesdurchläufe oben. Selbsttest inklusive Dixi beim ersten Versuch grün. Vereinzelte Ressourcenwarnungen beim Schließen bestehen noch. Schutzshader unverändert.

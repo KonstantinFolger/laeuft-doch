@@ -69,6 +69,7 @@ var seats: Array = []            # Ding-Nummer je Sitz
 var hangs := {}                  # Peer -> Sitz, an dem er haengt
 var friend_tape:Dictionary={}
 var friend_cooldown:Dictionary={}
+var guest_shove_cd:Dictionary={}
 var carry_grace:Dictionary={}
 var holds := {}                  # Peer -> Ding-Nummer
 var cargo := 0                   # Ding in der Schubkarre
@@ -332,6 +333,7 @@ func _on_peer_left(id: int) -> void:
 	hangs.erase(id)
 	friend_tape.erase(id)
 	friend_cooldown.erase(id)
+	guest_shove_cd.erase(id)
 	carry_grace.erase(id)
 	smoke.puff.erase(id)
 	smoke.calm.erase(id)
@@ -593,6 +595,7 @@ func _clear_yard() -> void:
 	holds = {}
 	friend_tape.clear()
 	friend_cooldown.clear()
+	guest_shove_cd.clear()
 	carry_grace.clear()
 	cargo = 0
 	bucket_full = false
@@ -1568,6 +1571,9 @@ func _guest_macke(a:Actor,delta:float)->void:
 
 
 func _guests_tick(delta: float) -> void:
+	for id in guest_shove_cd.keys():
+		guest_shove_cd[id]=float(guest_shove_cd[id])-delta
+		if guest_shove_cd[id]<=0.:guest_shove_cd.erase(id)
 	lying = 0
 	for a in actors:
 		if a.ko and a.state == Actor.RAG and cargo != a.code() and cart_for_cargo(a.code())==null and holders(a.code()).is_empty():
@@ -1595,7 +1601,7 @@ func _guests_tick(delta: float) -> void:
 				if a.walk_to(_slot(n), 2.6*float(a.persona()["walk"]), delta):
 					a.face(car.hub, delta)
 				a.wait += delta
-				if a.wait > PATIENCE*float(a.persona()["patience"]) and not quiet:
+				if a.wait > PATIENCE*float(a.persona()["patience"])*(1.25 if day==1 and crew_peak==1 else 1.) and not quiet:
 					a.state = Actor.ANGRY
 					a.t = 0.0
 					_line.erase(a.idx)
@@ -1647,9 +1653,13 @@ func _angry(a: Actor, delta: float) -> void:
 	if a.walk_to(best.global_position, 4.3*float(a.persona()["walk"]), delta, 1.0):
 		var d := best.global_position - a.global_position
 		d.y = 0.0
-		tell(best.id, "fling", [d.normalized() * (5.0*float(a.persona()["shove"])) + Vector3.UP * 3.0, false])
-		effect("slap", best.global_position + Vector3.UP * 1.2)
-		if a.fig.kind=="oma":rpc("guest_line",a.idx,"DAS WAR DIE HANDTASCHE!")
+		if not guest_shove_cd.has(best.id):
+			guest_shove_cd[best.id]=10. if crew_peak==1 else 8.
+			tell(best.id,"fling",[d.normalized()*(5.0*float(a.persona()["shove"]))+Vector3.UP*3.0,false])
+			effect("slap",best.global_position+Vector3.UP*1.2)
+			if a.fig.kind=="oma":rpc("guest_line",a.idx,"DAS WAR DIE HANDTASCHE!")
+		else:
+			rpc("guest_line",a.idx,"ICH WARTE NICHT NOCHMAL!")
 		a.state = Actor.LEAVE
 		a.t=0.
 

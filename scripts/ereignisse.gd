@@ -124,6 +124,7 @@ func active_action(index:int)->bool:
 	return (index==0 and current==0) or (index==1 and current==1) or (index==2 and current==6) or (index==3 and current==0 and game.names.size()==1)
 
 func hint(index:int)->String:
+	if index==1 and game.lying==0:return "Keine offen liegenden Gäste. [E] Trotzdem bestechen · 25 €"
 	return ["[E] Hauptsicherung wieder einschalten","[E] Prüfer bestechen · 25 €","[E] Zwei Streifen Tape retten","[E] Notsicherung am Drehwurm einschalten"][index]
 
 func state_pack()->Array:

@@ -136,7 +136,7 @@ func _build_cam_ui() -> void:
 	_tl.position = Vector2(36,28)
 	_tr = _label(_cam_ui, 18, _mono)
 	_tr.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_tr.offset_left = -520
+	_tr.offset_left = -400
 	_tr.offset_right = -34
 	_tr.offset_top = 26
 	_tr.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -145,17 +145,19 @@ func _build_cam_ui() -> void:
 	_cd.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_list = _label(_cam_ui, 16, _mono)
 	_list.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_list.offset_left = -520
+	_list.offset_left = -400
 	_list.offset_right = -34
 	_list.offset_top = 82
 	_list.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_list.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_buff = _label(_cam_ui, 16, _mono, Color(1.0, 0.86, 0.5))
 	_buff.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_buff.offset_left = -520
+	_buff.offset_left = -330
 	_buff.offset_right = -34
 	_buff.offset_top = -112
 	_buff.offset_bottom = -26
 	_buff.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_buff.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_buff.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	_bl = _label(_cam_ui, 16, _mono, Color(0.78, 0.83, 0.78))
 	_bl.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
@@ -193,8 +195,8 @@ func _build_cam_ui() -> void:
 	_cam_ui.add_child(_dot)
 	_prompt = _label(_cam_ui, 20, _mono)
 	_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_prompt.offset_left = -430
-	_prompt.offset_right = 430
+	_prompt.offset_left = -290
+	_prompt.offset_right = 290
 	_prompt.offset_top = -112
 	_prompt.offset_bottom = -68
 	_prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -760,7 +762,10 @@ func _process(delta: float) -> void:
 		if guest:
 			if guest.paid:paid_riders+=1
 			elif not guest.ko:waiting_riders+=1
-	_list.text="DREHWURM · %d Gäste bereit"%waiting_riders
+	var waiting_queue:=0
+	for guest in game.actors:
+		if guest.state in [guest.QUEUE,guest.BOARD]:waiting_queue+=1
+	_list.text="DREHWURM · %d bereit · %d warten"%[waiting_riders,waiting_queue]
 	if paid_riders>0:_list.text+=" · %d bezahlt"%paid_riders
 	if game.lying>0:_list.text+="\n%d BEWUSSTLOSE SICHTBAR · je %d € Strafe"%[game.lying,game.KO_FINE]
 	_bl.text = "Panzertape: %d%s" % [game.tape, "\nEimer: voll" if game.held(p.id) == game.props[0].code() and game.bucket_full else ""]
@@ -772,9 +777,15 @@ func _process(delta: float) -> void:
 				break
 	if game.events and game.events.current>=0:
 		_buff.text+="\n"+game.events.NAMES[game.events.current]+" · %ds"%ceili(game.events.remaining)
+		if game.events.current==0:_buff.text+="\nSicherung: "+("links am Drehwurm" if game.names.size()==1 else "Betriebshof")
+		elif game.events.current==1 and game.lying==0:_buff.text+="\nKeine Gäste-Strafe · Rauchen verboten"
+		elif game.events.current==6:_buff.text+="\nTape am Hof · optional"
 	if game.friend_tape.has(p.id):_buff.text+="\nFESTGETAPET · [T] Lösen"
 	if game.smoke.is_calm(p.id):_buff.text+="\nRUHIGE HÄNDE · %ds"%ceili(game.smoke.calm[p.id])
 	if not game.smoke.fires.is_empty():_buff.text+="\nBRAND · WASSER!"
+	# The status column grows upwards; the centred use prompt and the left-hand
+	# tutorial have their own lanes even at 1280×720.
+	_buff.offset_top=-maxf(112.,_buff.get_minimum_size().y+27.)
 	_dark.color.a = move_toward(_dark.color.a, 0.72 if p.ko_t > 0.0 else 0.0, delta * 2.0)
 	var hanging: bool = p.state == p.HANG
 	_bar.visible = p.progress > 0.01 or hanging
