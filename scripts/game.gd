@@ -42,6 +42,9 @@ const SERVICE_NAMES := ["Geisterbahn","Wilde Hilde","Riesenrad"]
 const SERVICE_POS := [Vector3(-42,2,-63),Vector3(64,12,-49),Vector3(62,-2,0)]
 const SERVICE_DEPOT := Vector3(5.2,.55,-40.0)
 const SERVICE_PAY := 75
+const SERVICE_EXTRA_PAY := 50
+const SERVICE_REST := 35.0
+const SERVICE_LIMIT := 4
 const SHOP := {
 	"tape": {"name": "PANZERTAPE", "cost": 40, "info": "4 Streifen. Flickt Sitze sofort, hält eine Minute. Klebt auch den Hebel fest."},
 	"turbo": {"name": "TURBOMOTOR", "cost": 250, "info": "Stufe 6 und 7. Der TÜV weiß von nichts."},
@@ -67,6 +70,8 @@ var job := -1
 var jobs_done := 0
 var service_paid := 0
 var _service_signs: Array[Label3D] = []
+var service_next_at := -1.0 # Tageszeit des nächsten Auftrags, nicht lokaler Timer.
+var _service_depot_sign: Label3D
 var props: Array[Prop] = []      # 0 Eimer, 1 Schubkarre, ab 2 abgerissene Sitze
 var seats: Array = []            # Ding-Nummer je Sitz
 var hangs := {}                  # Peer -> Sitz, an dem er haengt
@@ -484,7 +489,7 @@ func push() -> void:
 		return
 	var d := {"phase": phase, "names": names, "seats": seats, "hangs": hangs, "holds": holds, "cargo": cargo, "bucket": bucket_full, "dixi": dixi,
 		"up": up, "tape": tape, "day": day, "money": money, "earned":earned, "quota": quota, "time": time_left, "lying": lying,
-		"level": car.level, "jam": car.jam, "bars": car.bars, "lt": car.lever_tape, "seat": car.seat, "carts": carts.map(func(c: Dienstcart) -> Array: return c.pack()), "job":job, "jobs_done":jobs_done, "service_paid":service_paid,"side":side.state_pack(),"events":events.state_pack(),"friend_tape":friend_tape,"gamble":gamble.state_pack(),"smoke":smoke.state_pack(),"repair":repair.state_pack()}
+		"level": car.level, "jam": car.jam, "bars": car.bars, "lt": car.lever_tape, "seat": car.seat, "carts": carts.map(func(c: Dienstcart) -> Array: return c.pack()), "job":job, "jobs_done":jobs_done, "service_paid":service_paid,"service_next_at":service_next_at,"side":side.state_pack(),"events":events.state_pack(),"friend_tape":friend_tape,"gamble":gamble.state_pack(),"smoke":smoke.state_pack(),"repair":repair.state_pack()}
 	for id in _live_host_peers():
 		rpc_id(id,"_state",d)
 	_apply(day)
@@ -519,6 +524,7 @@ func _state(d: Dictionary) -> void:
 	job = int(d.get("job",-1))
 	jobs_done = int(d.get("jobs_done",0))
 	service_paid = int(d.get("service_paid",0))
+	service_next_at = float(d.get("service_next_at",-1.))
 	side.state_unpack(d.get("side",[]))
 	events.state_unpack(d.get("events",[]))
 	friend_tape=d.get("friend_tape",{})
@@ -692,6 +698,7 @@ func _clear_yard() -> void:
 	job=-1
 	jobs_done=0
 	service_paid=0
+	service_next_at=-1.
 	_update_service_signs()
 	for cart in carts:
 		cart.reset()
@@ -1222,7 +1229,7 @@ func req_grab(code: int) -> void:
 	if p:
 		if not p.active or hs.size() > 0:
 			return
-		if repair.has_stock(code) or p.kind=="schraube":
+		if repair.has_stock(code) or p.kind in ["schraube","service"]:
 			if not players.has(id) or players[id].state!=Player.WALK or hang_of(id)>=0 or seat_of(id)>=0 or (players[id].global_position+Vector3.UP*.8).distance_to(p.global_position)>3.25:return
 	else:
 		if hs.size() >= 2:
@@ -1343,6 +1350,7 @@ func req_cart_push(index: int) -> void:
 		cart.stuck=false
 		cart.wobble=0
 		cart.bog=0
+		if "recovery_grace" in cart:cart.set("recovery_grace",2.2)
 		cart.position=world.safe_ground(cart.global_position,.04)
 		effect("clack",cart.global_position)
 		shout("Kartendienst: wieder auf vier Rädern.")
@@ -1437,32 +1445,70 @@ func _build_service_spots() -> void:
 		l.position=Vector3(0,1.51,.165)
 		_service_signs.append(l)
 		world.add_spot("deliver",i,marker,Vector3(0,.95,.1),.85,3.3)
+	# The dispatch board is visible with or without a free HUD lane.
+	var board:=Node3D.new()
+	add_child(board)
+	board.position=Vector3(5.2,0,-41.0)
+	var panel:=BoxMesh.new()
+	panel.size=Vector3(2.1,1.05,.10)
+	world.prim(panel,"wood",board,Vector3(0,1.50,0))
+	for x in [-.84,.84]:
+		var post:=BoxMesh.new()
+		post.size=Vector3(.09,2.1,.09)
+		world.prim(post,"wood",board,Vector3(x,1.05,-.05))
+	_service_depot_sign=world.label("",.13,Color("ffe0a6"),board)
+	_service_depot_sign.position=Vector3(0,1.5,.07)
+	_service_depot_sign.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 	_update_service_signs()
 
 
 func _update_service_signs() -> void:
 	for i in _service_signs.size():
 		_service_signs[i].text="HIER ABLADEN" if job==i else "SERVICE"
+	if _service_depot_sign:
+		if job>=0:_service_depot_sign.text="BETRIEBSHOF · ABHOLUNG\n%s → %s\n%d € · zu Fuß oder Cart"%[service_load(),SERVICE_NAMES[job],service_pay()]
+		elif service_next_at>=0.:_service_depot_sign.text="BETRIEBSHOF\nNÄCHSTE KISTE BALD"
+		else:_service_depot_sign.text="BETRIEBSHOF\nKEIN AUFTRAG"
+
+
+func service_pay() -> int:
+	return SERVICE_PAY if jobs_done<2 else SERVICE_EXTRA_PAY
+
+
+func service_load() -> String:
+	return ["Ersatzteile","Ersatzteile","Ticketrollen","Schmiermittel"][clampi(jobs_done,0,3)]
 
 
 func _start_service() -> void:
-	if not is_server() or jobs_done>=2:
+	if not is_server() or jobs_done>=SERVICE_LIMIT or job>=0:
 		return
 	job=(maxi(day,1)-1+jobs_done)%SERVICE_NAMES.size()
+	service_next_at=-1.
 	service_crate().appear(Transform3D(Basis.IDENTITY,SERVICE_DEPOT))
 	_update_service_signs()
 
 
+func _service_tick() -> void:
+	# Two original contracts remain unchanged; later optional work refreshes
+	# after a breather. No deadline, no missing-supply punishment for solo.
+	if service_next_at>=0. and time_left<=service_next_at and job<0:
+		_start_service()
+		shout("Betriebshof: neue Kiste abholen.")
+		push()
+
+
 func service_text(id:=0) -> String:
-	if job<0:return ""
+	if job<0:
+		return "Hof · nächste Kiste in %d s"%ceili(maxf(0.,time_left-service_next_at)) if service_next_at>=0. else ""
+	var reward:=service_pay()
 	var destination:String=SERVICE_NAMES[job]
 	var crate:=service_crate()
-	if not is_instance_valid(crate) or not crate.active:return "SERVICE: %s · %d €"%[destination,SERVICE_PAY]
+	if not is_instance_valid(crate) or not crate.active:return "SERVICE: %s · %d €"%[destination,reward]
 	var code:int=crate.code()
 	var who:=holders(code)
 	var cart:=cart_for_cargo(code)
 	if id in who or (cart!=null and id in [cart.driver,cart.passenger]):
-		return "KISTE → %s · %d €"%[destination,SERVICE_PAY]
+		return "KISTE → %s · %d €"%[destination,reward]
 	if not who.is_empty():
 		return "%s liefert → %s"%[str(names.get(who[0],"Crew")).left(12),destination]
 	if cart and cart.driver!=0:
@@ -1470,9 +1516,9 @@ func service_text(id:=0) -> String:
 	if cart:return "Kiste auf Cart → %s"%destination
 	var crate_pos:Vector3=crate.global_position if is_server() else crate._net_pos
 	if crate_pos.distance_to(SERVICE_DEPOT)<3.:
-		return "Kiste vom Betriebshof → %s · %d €"%[destination,SERVICE_PAY]
+		return "%s vom Betriebshof → %s · %d €"%["Kiste" if jobs_done<2 else service_load(),destination,reward]
 	if players.has(id):return "Kiste liegt %d m entfernt → %s"%[roundi(players[id].global_position.distance_to(crate_pos)),destination]
-	return "SERVICE: %s · %d €"%[destination,SERVICE_PAY]
+	return "SERVICE: %s · %d €"%[destination,reward]
 
 
 @rpc("any_peer","call_remote","reliable")
@@ -1482,17 +1528,21 @@ func req_service(target: int) -> void:
 		return
 	if held(id)!=service_crate().code() or not service_crate().active or players[id].global_position.distance_to(SERVICE_POS[target])>3.7:
 		return
+	var reward:=service_pay()
+	var load_name:=service_load()
 	_let_go_of(service_crate().code())
 	service_crate().put_away()
-	money+=SERVICE_PAY
-	service_paid+=SERVICE_PAY
+	money+=reward
+	service_paid+=reward
 	jobs_done+=1
 	stat(id,"service")
 	job=-1
 	effect("coin",SERVICE_POS[target]+Vector3.UP)
-	shout("Ersatzteile geliefert. %d € extra." % SERVICE_PAY)
+	shout("%s geliefert. %d € extra." % [load_name,reward])
 	if jobs_done<2:
 		_start_service()
+	elif jobs_done<SERVICE_LIMIT and not quiet and time_left>100.:
+		service_next_at=time_left-SERVICE_REST
 	_update_service_signs()
 	push()
 
@@ -1888,6 +1938,7 @@ func _physics_process(delta: float) -> void:
 	repair.tick(delta)
 	car.tick(delta)
 	side.tick(delta)
+	_service_tick()
 	events.tick(delta)
 	gamble.tick(delta)
 	smoke.tick(delta)
@@ -1965,7 +2016,9 @@ func req_side_control(index:int,direction:int)->void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func req_side_repair(index:int)->void:
-	if is_server() and not _busy() and index>=0 and index<3:repair.begin(_sender(),100+index)
+	if is_server() and not _busy() and index>=0 and index<3:
+		if side.states[index]["fault"]:repair.begin(_sender(),100+index)
+		else:side.patrol(_sender(),index)
 
 
 @rpc("any_peer","call_remote","reliable")

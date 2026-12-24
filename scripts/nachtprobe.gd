@@ -30,6 +30,7 @@ var plan:=0
 var _chaos_start_done:=false
 var _chaos_gamble_done:=false
 var _cart_trip_done:=false
+var _last_followup_job:=-1
 var _power_reported:=-1
 var _last_vote_day:=-1
 var _was_loading:=false
@@ -905,6 +906,20 @@ func _side_shift(i:int)->void:
 				if plan>0:await travel_to_side(i)
 				elif game.me().global_position.distance_to(game.SERVICE_POS[0])>20.:await _walk_lane(game.world.gelaende.routes[2],game.SERVICE_POS[0])
 		return
+	# A courier returning near the Hof during another task can pick up the
+	# next real crate. Keep one attempt per contract, don't sacrifice an
+	# entire ride to blindly chase a cross-map delivery.
+	if role==1 and _cart_trip_done and game.job>=0 and game.jobs_done>0 and game.jobs_done!=_last_followup_job and game.time_left>95.:
+		var crate:Node=game.service_crate()
+		if crate.active and game.holders(crate.code()).is_empty() and not game.cart_for_cargo(crate.code()) and game.me().position.distance_to(crate.global_position)<16.:
+			_last_followup_job=game.jobs_done
+			var depot_cart:Node=null
+			for c in game.carts:
+				if not c.driver and not c.tipped and c.cargo==0 and c.position.distance_to(crate.global_position)<14.:
+					depot_cart=c
+					break
+			if await _service_delivery(depot_cart):count(actions,"Hof-Folgeauftrag geliefert")
+			return
 	if plan>0 and role>1 and not _cart_trip_done:
 		_cart_trip_done=true
 		if await _walk_lane(game.world.gelaende.routes[0],Vector3(7,0,-32)):
@@ -956,6 +971,12 @@ func _side_shift(i:int)->void:
 				if await repair_turn(101):count(actions,"Kette gespannt")
 			elif await repair_brake():count(actions,"Bremse gelöst")
 			await wait(.3)
+		return
+	if s["check_ready"] and game.time_left>12.:
+		if await _side_target("side_repair",i):
+			await tap("use")
+			if await _wait_for(func()->bool:return not game.side.states[i]["check_ready"],2.):
+				count(actions,"Kontrollgang erledigt")
 		return
 	if int(s["level"])==0:
 		if await _side_target("side_control",i):
@@ -1056,6 +1077,7 @@ func run(g:Node,d:=600.,run_seed:=20261224,speed:=1.,run_mode:="solo",run_role:=
 			_nav=null
 			_blocked.clear()
 			_cart_trip_done=false
+			_last_followup_job=-1
 			_chaos_start_done=false
 			_chaos_gamble_done=false
 			_was_loading=false

@@ -378,7 +378,7 @@ func _build_yard() -> void:
 			lamp.omni_range=5.0
 			d.add_child(lamp)
 			lamp.position=Vector3(0,2.35,.72)
-			var sign:=world.label("NOT-DIXI · 2 PLÄTZE",.13,Color("ffe0a6"),d)
+			var sign:Label3D=world.label("NOT-DIXI · 2 PLÄTZE",.13,Color("ffe0a6"),d)
 			sign.position=Vector3(0,2.52,.40)
 			sign.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 
