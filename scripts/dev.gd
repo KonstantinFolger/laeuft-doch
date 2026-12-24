@@ -264,6 +264,8 @@ func _ready() -> void:
 			await _river_test()
 		elif a == "routentest":
 			await _routes()
+		elif a == "kurzwegtest":
+			await _shortcuts_test()
 		elif a == "maptest":
 			await _maptest()
 		elif a == "carttest":
@@ -4145,6 +4147,16 @@ func _travel(path: PackedVector2Array, driving: bool, haul := false) -> bool:
 		guest.gone()
 	await get_tree().physics_frame
 	return ok
+
+
+func _shortcuts_test() -> void:
+	game.quiet=true
+	game.start_solo("Abkürzungen")
+	await wait(.45)
+	var terrain=game.world.gelaende
+	for i in terrain.shortcuts.size():
+		check("Solo-Cart Abkürzung %d"%i, await _travel(terrain.shortcuts[i],true))
+	finished+=1
 
 
 func _routes() -> void:

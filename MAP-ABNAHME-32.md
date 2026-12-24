@@ -28,6 +28,9 @@ grün. Netzversion 32; Cart- und Service-Koop, Tal-Koop, allgemeiner Koop sowie
 Logistik-Koop (einschließlich Gastzustand, Belegungsanzeige und Türanimation)
 in getrennten lokalen Prozessen grün.
 
+Im zusammengeführten Spiel sind alle fünf bisherigen Cart-Straßen und beide neuen
+Abkürzungen physisch gefahren; `kurzwegtest` ist 2/2 grün.
+
 Physische Fahrtproben auf Terrainstand 5fa3768: Hügelspur 13,08 s (gleicher
 Start und Ziel, normale Straße 16,82 s; ca. 22 % schneller), nasse Furt 22,15 s,
 östliche Rundstrecke befahrbar. Vollgas kann festfahren; mit W-Gasstößen aus
