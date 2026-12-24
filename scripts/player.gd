@@ -968,6 +968,17 @@ func _camera(delta: float) -> void:
 				_carried_preview.position=_carried_preview.position.lerp(at,blend)
 				_carried_preview.rotation=_carried_preview.rotation.lerp(Vector3(-.06,-.12,0.) if drawing else Vector3(.10,-.12,-.08),blend)
 
+	if state==WALK and working and target.get("kind","")=="cart_push":
+		# Beide freien Hände drücken gegen den Wagen, kein Schraubenschlüssel.
+		_wrench.visible=false
+		_grip_l.visible=true
+		_grip_r.visible=true
+		var pump:=sin(progress*TAU*3.)*.085
+		_grip_l.position=Vector3(-.25,-.13,-.62+pump)
+		_grip_r.position=Vector3(.25,-.13,-.62+pump)
+		_grip_l.rotation=Vector3(-.65,-PI/2,-.18)
+		_grip_r.rotation=Vector3(-.65,PI/2,.18)
+
 	if state==HANG:
 		# One hand keeps the grip during work, both hands hold otherwise.
 		_grip_l.visible=true
