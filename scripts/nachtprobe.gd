@@ -244,7 +244,20 @@ func target(kind:String,arg:=-1,reach:=1.65)->bool:
 	var p=game.me()
 	var got:Dictionary=p.find_target()
 	var ok:bool=got.get("kind","")==kind and (arg<0 or got.get("arg",-1)==arg)
+	if not ok and active() and p.state==p.WALK:
+		# A player reads the prompt and re-aims after being bumped away. Log
+		# the first missed crosshair separately instead of blindly clicking.
+		count(actions,"Nachgezielt: "+kind)
+		if kind in ["bars","lever","estop"] and p.cam.global_position.distance_to(spot)>2.8:
+			await approach(Car.PANEL+Vector3(0,.05,1.5),.45)
+		if active() and p.state==p.WALK:
+			aim(spot)
+			await wait(.25)
+			got=p.find_target()
+			ok=got.get("kind","")==kind and (arg<0 or got.get("arg",-1)==arg)
 	if not ok:
+		if kind=="event_action" and not game.events.active_action(arg):
+			return false
 		var key:="Ziel "+kind+" verfehlt: "+str(got.get("kind","leer"))
 		count(trouble,key)
 		if int(trouble[key])<=3:print("  ZIEL VERFEHLT ",kind," P ",p.position," Kamera ",p.cam.global_position," Spot ",spot," erkannt ",got)
@@ -284,7 +297,7 @@ func touch_guest(a:Node)->bool:
 		count(trouble,"Gast nicht greifbar")
 		return false
 	await tap("use")
-	return game.held(game.me().id)==a.code()
+	return await _wait_for(func()->bool:return active() and game.held(game.me().id)==a.code(),2.)
 
 func repair_loose()->bool:
 	if not game.car.still():return false
@@ -335,10 +348,6 @@ func cool()->bool:
 
 func hide_ko()->bool:
 	if game.lying<1 or game.held(game.me().id)!=0:return false
-	var index:=-1
-	for i in Car.DIXI.size():
-		if game.dixi[i]<Car.DIXI_ROOM:index=i;break
-	if index<0:return false
 	var near:Node
 	var closest:=18.
 	for a in game.actors:
@@ -346,19 +355,27 @@ func hide_ko()->bool:
 		var distance:float=game.me().global_position.distance_to(a.centre())
 		if distance<closest:closest=distance;near=a
 	if near==null:return false
+	var index:=-1
+	var best:=INF
+	for i in Car.DIXI.size():
+		if game.dixi[i]>=Car.DIXI_ROOM:continue
+		var distance:float=near.centre().distance_to(point_of("dixi",i))
+		if distance<best:index=i;best=distance
+	if index<0:return false
 	if not await touch_guest(near):return false
-	var spot:=point_of("dixi",index)
+	var previous:int=game.dixi[index]
 	if await target("dixi",index,1.42):
 		await tap("use")
-		if game.held(game.me().id)==0:
+		if await _wait_for(func()->bool:return near.state==Actor.HIDDEN and game.dixi[index]>previous and game.held(game.me().id)==0,2.5):
 			count(actions,"Gast versteckt")
 			return true
 	count(trouble,"Dixi beim Schleppen verfehlt")
-	if game.held(game.me().id)!=0:await tap("use")
+	if game.held(game.me().id)!=0:await put_down()
 	return false
 
 func handle_event()->bool:
-	if game.events.current not in [0,1,6]:return false
+	var original:int=game.events.current
+	if original not in [0,1,6]:return false
 	if game.events.current==1 and game.lying==0:return false
 	if game.events.current==6 and game.me().global_position.distance_to(game.events.ACTIONS[2])>28.:return false
 	var e:int=[0,1,6].find(game.events.current)
@@ -373,9 +390,12 @@ func handle_event()->bool:
 		return false
 	if await target("event_action",e,1.6):
 		await tap("use")
-		if game.events.current==-1:
+		if await _wait_for(func()->bool:return game.events.current!=original,1.5):
 			count(actions,"Zwischenfall gelöst")
 			return true
+	if game.events.current!=original:
+		count(actions,"Zwischenfall bereits vorbei")
+		return true
 	count(trouble,"Ereignis nicht rechtzeitig gelöst")
 	return false
 
@@ -543,7 +563,7 @@ func put_down()->bool:
 		if p.find_target().get("kind","")=="carry":
 			await tap("use")
 			await wait(.25)
-			if game.held(p.id)==0:count(actions,"Kiste abgestellt");return true
+			if game.held(p.id)==0:count(actions,"Last abgestellt");return true
 	count(trouble,"Gegenstand nicht abstellbar")
 	return false
 

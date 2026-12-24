@@ -158,7 +158,7 @@ Zustand und kurze Abklingzeit. `-- freundhost` / `-- freundjoin` prüfen
 Abklatschen, Tape, Tragen, Schubkarre, Werfen und Schubsen im LAN.
 
 ### Nachtschicht: Fortschritt
-Die Tagesquote passt sich der Teamgröße an. Ab Tag 4 erhalten Einzelspieler einen höheren Solo-Fahrgeldzuschlag, weil sie Nebenfahrgeschäfte nicht gleichzeitig bedienen können. Billiggurte (€95) und Schmierfett
+Die Tagesquote passt sich der Teamgröße an. Ab Tag 3 steigt der bestehende Solo-Fahrgeldzuschlag, weil Einzelspieler Nebenfahrgeschäfte nicht gleichzeitig bedienen können. Teams erhalten ab Tag 5 einen festen Spätschichtzuschlag auf Haupt- und Nebenfahrgeld. Der Host legt die Zielquote vor jeder Schicht fest. Billiggurte (€95) und Schmierfett
 (€140) sind dauerhafte, sichtbare Upgrades bis zur Kündigung. Die Abrechnung
 zeigt Rücklagen, die echten Einnahmen jeder Nebenfahrt einzeln, Bonus, Geldbußen und Auszeichnungen.
 

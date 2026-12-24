@@ -945,7 +945,9 @@ func _prompt_text(p: Node) -> String:
 		"prop":
 			return "[E] " + {"bucket": "Eimer nehmen", "barrow": "Schubkarre schieben", "seat": "Sitz mitnehmen", "service": "Ersatzteilkiste nehmen", "side_part":"Defektes Teil nehmen","cigpack":"Kippenschachtel nehmen","kippe":"Kippe nehmen"}[game.prop(p.target["code"]).kind]
 		"dixi":
-			return "[E] Ins Dixi damit"
+			var count:int=game.dixi[arg]
+			if count>=c.DIXI_ROOM:return "VOLL · Nächstes Dixi nehmen."
+			return "[E] Ins Dixi damit · %d/%d"%[count,c.DIXI_ROOM]
 		"load":
 			return "[E] In die Schubkarre"
 		"barrel":

@@ -563,11 +563,14 @@ func _late_fare_test()->void:
 	game.quiet=true
 	game.start_solo("Spätschicht")
 	await wait(.25)
-	check("Fahrgeld Tag 1 bis 3 bleibt exakt erhalten",game.fare_factor(1,1)==1.25 and game.fare_factor(3,1)==1.25 and game.fare_factor(2,4)==1.)
-	check("Zusatzverdienst nur für späte Solo-Schichten",game.fare_factor(4,1)==2.2 and game.fare_factor(5,1)>game.fare_factor(4,1) and game.fare_factor(4,4)==1.)
+	check("Frühes Fahrgeld und bewiesene Teamtage unverändert",game.fare_factor(1,1)==1.25 and game.fare_factor(2,1)==1.25 and game.fare_factor(4,4)==1.)
+	check("Vorher berechenbarer Solozuschlag ab drittem Tag",game.fare_factor(3,1)==1.75 and game.fare_factor(4,1)==2.2 and game.fare_factor(5,1)>game.fare_factor(4,1))
+	check("Teams erhalten erst an Tag5 festen Fahrgeldzuschlag",game.fare_factor(5,4)==1.25 and game.side_fare_factor(5,4)==1.25 and game.side_fare_factor(4,4)==1. and game.side_fare_factor(5,1)==1.)
+	check("Gemessenes Solo-Tag3-Geld wäre mit neuem Faktor knapp über Ziel",roundi(640.*1.75/1.25)+264-36-game.crew_quota(3,1)==24)
+	check("Gemessene Tag5-Kasse würde bei gleichem Fahrgeldtempo Ziel übersteigen",roundi(1433.*1.25)+299+75-42-game.crew_quota(5,4)>100)
 	var earned:Array[float]=[]
 	var a:Actor=game.actors[0]
-	for pair in [[3,1],[4,1],[4,4]]:
+	for pair in [[2,1],[3,1],[4,1],[4,4],[5,4]]:
 		game.day=int(pair[0]);game.crew_peak=int(pair[1])
 		game.car.reset()
 		game.car.level=2
@@ -579,8 +582,17 @@ func _late_fare_test()->void:
 		a.pot=0.;a.ridden=0.;a.ko=false
 		game.car.tick(.5)
 		earned.append(a.pot)
-	check("Tatsächliche Fahrt zahlt ab Tag4 Solozuschlag, nicht nur UI",earned[0]>0. and absf(earned[1]/earned[0]-2.2/1.25)<.01)
-	check("Gleiche Fahrt im Team unverändert",earned[2]>0. and absf(earned[1]/earned[2]-2.2)<.01)
+	check("Tatsächliche Fahrt zahlt Solozuschlag ab Tag3/Tag4",earned[0]>0. and absf(earned[1]/earned[0]-1.75/1.25)<.01 and absf(earned[2]/earned[0]-2.2/1.25)<.01)
+	check("Gleiche Fahrt im Team an Tag4 unverändert, Tag5 höher",earned[3]>0. and absf(earned[2]/earned[3]-2.2)<.01 and absf(earned[4]/earned[3]-1.25)<.01)
+	var side_earned:Array[float]=[]
+	for day in [4,5]:
+		game.day=day;game.crew_peak=4
+		game.side.reset()
+		game.side._board_guest(0);game.side._board_guest(0)
+		game.side.states[0]["level"]=1
+		game.side.tick(.5)
+		side_earned.append(float(game.side.states[0]["cycle"]))
+	check("Tatsächliche Nebenfahrt sammelt später gleichen Teamzuschlag",side_earned[0]>0. and absf(side_earned[1]/side_earned[0]-1.25)<.01)
 	finished+=1
 
 
@@ -3096,6 +3108,15 @@ func _selftest() -> void:
 	check("Ziel Dixi: %s" % me.target.get("kind", "-"), me.target.get("kind", "") == "dixi")
 	await tap("use")
 	check("Im Dixi verschwunden", game.dixi[0] == 1 and b.state == Actor.HIDDEN and game.held(1) == 0)
+	# Same existing HUD interaction, including a full Dixi. No hidden
+	# fifth slot or repeated request changes the real capacity.
+	var saved_target:Dictionary=me.target.duplicate()
+	me.target={"kind":"dixi","arg":0}
+	check("Dixi-Hinweis zeigt tatsächlichen freien zweiten Platz",game.hud._prompt_text(me).contains("1/2"))
+	game.dixi[0]=2
+	check("Volles Dixi fordert sofort zur anderen Kabine auf",game.hud._prompt_text(me).contains("VOLL") and game.hud._prompt_text(me).contains("Nächstes"))
+	game.dixi[0]=1
+	me.target=saved_target
 	# Sitz wieder einhaengen
 	await until(func() -> bool: return car.still(), 5)
 	await wait(1.5)

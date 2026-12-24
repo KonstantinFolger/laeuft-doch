@@ -16,7 +16,7 @@ const Dev := preload("res://scripts/dev.gd")
 
 enum Phase { MENU, WORK, RESULT }
 
-const VERSION := "laeuft-doch-24" # Feste spätere Quoten und Solo-Spätschicht-Zuschlag.
+const VERSION := "laeuft-doch-25" # Feste Solo-/späte Team-Fahrgeldzuschläge.
 var rejected_motion_samples:=0
 var rejected_motion_kinds:=PackedInt32Array([0,0,0]) # nonfinite, rotation, outlier
 var last_result:Dictionary={}
@@ -721,12 +721,22 @@ static func crew_quota(day:int,crew:int)->int:
 
 
 static func fare_factor(day:int,crew:int)->float:
-	# A lone operator cannot simultaneously run all three side rides. The
-	# existing solo bonus grows for the later shifts, without touching
-	# early fares, team fares, shop prices or the side-ride mechanics.
-	if crew!=1:return 1.
-	if day<=3:return 1.25
-	return minf(2.2+.12*float(day-4),2.8)
+	# Fixed late-shift price factors, not dynamic assistance based on money.
+	# Actual solo day three at 640 € earned and 264 € carryover fell 232 €
+	# short; the lone operator receives the existing solo supplement earlier.
+	if crew==1:
+		if day<=2:return 1.25
+		if day==3:return 1.75
+		return minf(2.2+.12*float(day-4),2.8)
+	# The upgraded four-player fifth day reached 1,765 € before a 2,000 €
+	# goal. Increase late ticket revenue instead of lowering a proven goal.
+	return 1. if day<=4 else minf(1.25+.10*float(day-5),2.)
+
+
+static func side_fare_factor(day:int,crew:int)->float:
+	# Solo supplement is for the main ride, not a second payment on the
+	# rare extra side trip. Teams receive the same late ticket uplift.
+	return 1. if crew==1 else fare_factor(day,crew)
 
 func stat(id:int,key:String,amount:=1)->void:
 	if not is_server() or not names.has(id):return
@@ -784,7 +794,9 @@ func new_day() -> void:
 	_apply(-1)
 	effect("pa",Vector3.ZERO,0)
 	if day==1 and not pa_intro_done:pa_intro_t=7.6
-	if day>=4 and crew_peak==1 and not quiet:shout("CHEF: Solo-Spätschicht. Höheres Fahrgeld, gleiche Haftung.")
+	if not quiet:
+		if day>=3 and crew_peak==1:shout("CHEF: Solo-Spätschicht. Höheres Fahrgeld, gleiche Haftung.")
+		elif day>=5:shout("CHEF: Spät am Abend sind die Karten teurer. Der Rost bleibt gratis.")
 
 
 @rpc("any_peer", "call_remote", "reliable")

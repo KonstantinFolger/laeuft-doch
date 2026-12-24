@@ -369,7 +369,7 @@ func tick(delta:float)->void:
 		if s["riders"].size()<2:_board_guest(i)
 		if not s["riders"].is_empty():
 			s["time"]+=delta
-			s["cycle"]+=delta*float(s["riders"].size())*.42*level
+			s["cycle"]+=delta*float(s["riders"].size())*.42*level*game.side_fare_factor(game.day,game.crew_peak)
 			_pose_riders(i)
 			if not game.quiet:
 				for idx in s["riders"]:

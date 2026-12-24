@@ -235,3 +235,25 @@ Verbesserungen:
 3. README aktualisiert: veraltete Netzwerkversion17 entfernt, aktueller Host-Routing-/Notstrom-/Servicehinweis, echte Dev-Serien mit Rollenzuordnung und Kaufstrategie erklärt, bestehende Sounddateien/Robotersprecher korrekt beschrieben. Frühere Screenshots bleiben als frühere Etappenkontrollen bezeichnet. Keine neue Musik/Töne erzeugt.
 
 Abnahme: 150 reguläre grüne ausgeführte Checks (33 Kasse/Fare/Fortschritt/Strategie, 10 Hang/Rampe nach tatsächlichem Fix, 10 höhere/niedrige Servicewege, 6 echter Hilde-LAN, 47 Selftest, 22 Viererparty, 22 Zweier-LAN) plus sechs frühere Plan-Fokuschecks =156. Erster Hangtest rot, echte Neuplanung erst danach implementiert und identisch grün erneut geprüft. Import und finale Tests ohne ERROR/WARNING/Leak; neue Hostzentrierung aus E09 auch in dieser tatsächlichen Vierer-Mehrtagesserie ohne Abmeldefehler. Schutzshader unangetastet. Internet-/echte GPU-/Windows-Hardwareprüfung weiterhin offen.
+
+## E11 – vierter Teamtag tatsächlich geschafft, fifth-day Daten, spätere Fahrgelder und Dixi-Hilfe
+Reale Wiederholung Solo Seed20261230 bis Tag5 vorgesehen, regulär bei Tag3 gekündigt. Tag1 750€ −30€ Diebstahl =420 € nach Quote300, Tag2 577€ +420 −33 −700 =264 €, Tag3 640€ +264 −36 =868 € vor neuer 1100er Quote, −232 €. Zwei Gäste erfolgreich versteckt, keine offenen KOs. Das schwächere Spiel wurde diesmal durch Knockdowns, Reparaturen, Schleppen und schlechtere Fahrgeldeinnahmen gebremst; Tag4 wieder nicht erreicht, Solo-Spätzuschlag ab Tag4 allein half nicht. Kein willkürlich behaupteter Sieg.
+
+Echte Vierer-Plan1-Serie bei 1,5-fachem Spielzeittakt (normale Physik-Schrittweite erhalten), erneut echte Käufe und Rollenzuordnung. Alle vier erreichten fünf vollständige Tagesabrechnungen:
+
+| Tag | Fahrt/Bonus | Service | Vortag | Diebstahl | Kauf | Vor Quote | Quote | Rest |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 935 | 75 | 0 | 30 | 0 | 980 | 650 | +330 |
+| 2 | 1328 | 75 | 330 | 33 | 140 | 1560 | 1100 | +460 |
+| 3 | 1511 | 75 | 460 | 36 | 95 | 1915 | 1275 | +640 |
+| 4 | 1473 | 75 | 640 | 39 | 0 | 2149 | 1850 | +299 |
+| 5 | 1433 | 75 | 299 | 42 | 0 | 1765 | 2000 | −235 |
+
+**Tag4 mit neuem 1850er Ziel tatsächlich geschafft** (+299). Fünftes neues Ziel erstmals tatsächlich erreicht und verfehlt (−235), trotz Fett/Gurte, fünf Service-Lieferungen, 30 Hauptfahrten und 40 Zwischenfällen. Tag5-Nebenertrag 241/201/320 €, keine offenen KOs. 23 vollständige Prozessschichten, echtes Gameplay, keine künstliche Kasse. Keine Pultmisses durch Netzwerk; einzelne Fehltreffer nach Stürzen/temporäre Hindernisse, eine nicht gleich erreichte Sicherung, einmal fehlendes Kettenteil, keine dauerhaften Spielblockaden.
+
+Verbesserungen:
+1. Die vorhandene Solo-Fahrgeldsonderregel steigt bereits an Tag3 auf Faktor 1,75 statt 1,25; Tage1–2 und alle Teamfahrpreise bis4 unverändert, Solo-Ziel 1100 unverändert. Auf den gemessenen 640 € Fahrgeldern wären das ca. 896 € +264 Rücklage −36 Diebstahl =1124 €, knapp +24. Tag4 und spätere gesetzte Solozuschläge bleiben. Noch kein Solo-Tag4-/Tag5-Sieg mit neuem Faktor, tatsächliche Wiederholung nötig.
+2. Das bereits bestätigte Vierer-Ziel1850 an Tag4 bleibt; Tag5-Ziel2000 bleibt ebenfalls. Statt weiterer Quotenabsenkung gibt es ab Tag5 einen festen Spätschicht-Fahrgeldfaktor für Teams: 1,25 (später +.10/Tag, begrenzt auf2). Dieselbe vorhandene Ticketberechnung bei Haupt-/Nebenfahrten, keine neuen Systeme, keine Änderung bis Tag4, Solo-Nebenfahrgeld wie vorher. Beim gemessenen Tag5-Tempo wären ca. 25% mehr Fahrgelder (Bonus selbst unverändert) zu erwarten, also ungefähr 114–123 € nach Quote. Der neue Wert ist **noch nicht tatsächlich gewonnen**, nur nach echten Messdaten kalkuliert. Host legt Faktoren und Ziel fest, keine künstliche Midgame-Hilfe, kurzer Chef-Text bei Zuschlag. Tatsächlicher besetzter Hauptfahrt-Faktor und echte Nebenfahrt-Cycle-Faktorprüfung grün. VERSION25 wegen Balance-Regelstand, kein neues Netzwerkpaket.
+3. Dixi-Prompt zeigt direkt tatsächliche Belegung; bei 2/2 „VOLL · Nächstes Dixi nehmen.“ Kapazität/Host-Logik unverändert. Dev-Spielprobe wählt das nächstgelegene freie Dixi, wartet auf echte Greifbestätigung und zählt versteckten Gast erst bei Host-Belegung, verschwundenem Gast und freier Hand. Bei gescheitertem Transport normale Abgabe. Wie ein Spieler folgt die Probe dem sichtbaren Zielprompt, versucht nach Fehltreffer erneut, nach tatsächlicher Range-Überschreitung durch Stoß näher ans Pult; erste Nachzielversuche separat sichtbar im Protokoll statt einfach ignoriert. Vor dem Schalter abgelaufenes Ereignis wird nicht als unerreichbarer Schalter gezählt. Keine geheime Vergrößerung der Interaktionszonen.
+
+Import und **188 grüne Checks** (68 Fokus für Kasse/Fahrgelder/Fortschritt/UI/Event, 27 Nebenfahrt/Spuk-Fahrtests, 49 Selftest inklusive echter Dixi-Belegung/Füllmeldung, 22 Viererparty, 22 Zweier-LAN). Finale Logs ohne ERROR/WARNING/Leak, Schutzshader unangetastet. Alle fünf Tage der Crew tatsächlich auf VERSION24 gespielt, neue VERSION25 mit Faktoren in den folgenden echten Schichten prüfen. Internet, tatsächliche GPU und Windows-EXE weiterhin nicht als getestet ausgegeben.
