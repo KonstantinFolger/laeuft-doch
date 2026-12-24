@@ -70,6 +70,9 @@ Die Stufe **Hoch** entspricht dem angestrebten Look der Fotoprobe. **Niedrig** s
 
 EXE bauen: `godot --headless --path . --export-release Windows build/LaeuftDoch.exe` (Export-Vorlagen nötig, Ordner `build` vorher anlegen).
 
+Der [Abnahmestand](ABNAHME.md) enthält bestätigte Schichtserien,
+Exportpaket- und LAN-Prüfungen sowie die noch offenen Hardwaretests.
+
 ## Koop
 
 - **Nur WLAN:** Der Host eröffnet das Spiel, die anderen geben seine IP ein (UDP-Port 24817).

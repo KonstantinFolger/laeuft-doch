@@ -416,3 +416,49 @@ Verbesserungen/Abnahme:
 3. Größere abschließende Netzregression: echter Dreier-Reconnect mit verbleibendem Client und laufender Schicht, Drei-Prozess-Movement-/vorhandene Sprachpaket-Fixture über den Host, erneute reale Sitzpositionsmessung je 100 Samples auf Rad/Hilde/Spuk (je 0,000m Positionsabweichung, Drehwinkel unter .001 rad) und tatsächlicher Gäste-Auswurf (120 Samples zum letzten Host-Snapshot, vorübergehender Flugpeak 1,361m, letzte 20 Samples am Boden max .00495m). Keine neue Ragdoll-Regel und keine Behauptung identischer Flugphysik oder echtem Mikrofonbetrieb.
 
 **157 grüne ausgeführte Prüfungen** (49 Selftest erster Lauf, 22 Zweier-LAN, 9 Result-Rejoin, 8 Dreier-Reconnect, 12 Drei-Prozess-Bewegung/Sprachfixture, 7 Sitzsync, 7 RAG-Auswurf, 22 Viererparty, 3 echte Solo-Serie, 6 alternative Quatsch-Zweierserie, 12 tatsächliche Quatsch-Deckung). Finale Logs ohne ERROR/WARNING/Leaks, alle drei Schutzshader byteidentisch mit Basis fe78530 und `World._follow_camera` ausführbarer Funktionsinhalt exakt unverändert. Kein GPU-Bild-, echter Internet-, Windows-EXE- oder Mikrofontest behauptet. Weitere Abnahme mit anderem Crew-Seed und Ressourcenpaket folgt.
+
+## E18 – letzter anderer Vierer-Seed, finale Paketabnahme und dokumentierter Abschluss
+Finale echte Vierer-Variabilitätsprobe auf VERSION29 mit anderem Seed20261226/Plan1 x1.5, vier Prozesse; die ersten drei Tage gewonnen, Tag4 reguläre Kündigung:
+
+| Tag | Fahrt/Bonus | Service | Vortag | Diebstahl | Kauf/Bestechung | TÜV / offene-KO-Strafe | Quote | Rest |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 982 | 75 | 0 | 20 | 0 | 0 / 0 | 650 | +387 |
+| 2 | 1379 | 75 | 387 | 33 | 140 | 0 / 80 | 1100 | +488 |
+| 3 | 1272 | 75 | 488 | 36 | 95 | 120 / 160 | 1275 | +149 |
+| 4 | 1468 | 75 | 149 | 39 | 25 | 0 / 120 | 1850 | −342 |
+
+24 Hauptfahrten/32 Ereignisse, echte Fett-/Gurte-Käufe und vier tatsächlich
+bezahlte Serviceaufträge, neun offen liegende KOs über die vier Schichten;
+kumulierte Strafen und Bestechung waren konkrete Spielkonsequenzen.
+Alle vier Prozesse identische SHA256 der vollständigen Host-Abrechnungen.
+Keine neue Hauptplatz-Hof- oder frühere Hilde-Rampenmittelstück-Blockade,
+vereinzelt stockende Segmente beim dritten Client. Keine dauerhafte
+Sackgasse. Keine erneute Balanceänderung: jede Spielerzahl hat fünf Tage
+bereits tatsächlich gewonnen; dieser schlechter gespielte alternative
+Seed zeigt die gewünschte Möglichkeit zu scheitern, nicht einen neuen
+Netz-/Abrechnungsfehler.
+
+Noch ein echter Solo-Tag1, anderer Seed20270103 x2: 750€ Fahrgeld/Bonus,
+−30 Diebstahl, −300 Quote = **+420€**, sechs Fahrten/acht Ereignisse, keine
+offenen KOs, korrekte Abrechnung. 17 vollständige Prozessschichten in E18.
+
+Abschließende Paketabnahme: sauberer Godot-4.8-Import, Windows-Preset
+`--export-pack Windows` tatsächlich erfolgreich. Die .pck-Datei ist
+52.919.924 Byte groß, SHA256
+`a322688e570dfe8e0de2ff300e3676a8658580e5890e62874d7c5ed892dcec9f`.
+Produziert aus dem getesteten Spielcode `b9efd7e` (danach nur
+Dokumentationsänderungen). Aus einem leeren Verzeichnis mit
+`--main-pack` tatsächlich Maptest + Selftest **62/62** bestanden und
+zwei getrennte LAN-Prozesse ebenfalls aus dem Ressourcenpaket **22/22**
+grün. Keine Projektquelldateien im Startverzeichnis, keine ERROR/WARNING/
+Leaks in den finalen Logs. **99** grüne E18-Prüfungen einschließlich der
+15 echten Schichtabschlusschecks; keine falsche Aussage über die
+verlorene Viererschicht. Kein Windows-EXE-Export oder Windows-Start
+behauptet: Exportvorlage/Wine lokal fehlten, keine Umgehung der
+Netzwerksperre. Das PCK ist kein eigenständiges EXE.
+
+Abschließende kurze [Abnahme](ABNAHME.md) enthält neu/erprobt/offen,
+Startschritte, die bestätigten Quotenserien und bekannte Prüfgrenzen. Die
+drei Schutzshader und `World._follow_camera` blieben gegenüber fe78530
+exakt unverändert, größtes versioniertes Asset 7.497.116 Byte. Kein
+Push zu GitHub. Kein weiteres Spielsystem angefangen.
