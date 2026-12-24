@@ -62,6 +62,7 @@ func _ready() -> void:
 			await probe.run(game,420.*times,int(params[0]),float(params[1]),"host" if role==0 else "join",role,crew,times==1,times,plan)
 			check("Echter kompletter Tag in %d-Spieler-Crew"%crew,probe.completed_day and not probe.history.is_empty() and int(probe.history[0]["crew"])==crew)
 			check("Crew-Serie endet regulär oder bei Kündigung",probe.history.size()==times or (not probe.history.is_empty() and bool(probe.history[-1]["fired"])))
+			check("Alle Abrechnungen sind hostautoritativ und rechnerisch korrekt",not probe.history.is_empty() and probe.history.all(func(x):return x.get("receipt_balance_ok",false)))
 			probe.queue_free()
 			finished+=1
 		elif a.begins_with("nachtserie=") or a.begins_with("nachtserieh=") or a.begins_with("nachtseriej="):
@@ -73,6 +74,7 @@ func _ready() -> void:
 			await probe.run(game,420.*times,int(params[0]),float(params[1]),mode,int(params[3]) if mode=="join" else 0,1 if mode=="solo" else 4,false,times)
 			check("Mehrtagesserie: mindestens eine vollständige Schicht",probe.completed_day)
 			check("Mehrtagesserie endet nur bei Sollzahl oder echter Kündigung",probe.history.size()==times or (not probe.history.is_empty() and bool(probe.history[-1]["fired"])))
+			check("Alle Abrechnungen sind hostautoritativ und rechnerisch korrekt",not probe.history.is_empty() and probe.history.all(func(x):return x.get("receipt_balance_ok",false)))
 			print("SERIE: ",probe.history.size(),"/",times," vollständige Schichten; Tage ",probe.history.map(func(x):return x["day"]))
 			probe.queue_free()
 			finished+=1
@@ -565,9 +567,9 @@ func _late_fare_test()->void:
 	await wait(.25)
 	check("Frühes Fahrgeld und bewiesene Teamtage unverändert",game.fare_factor(1,1)==1.25 and game.fare_factor(2,1)==1.25 and game.fare_factor(4,4)==1.)
 	check("Vorher berechenbarer Solozuschlag ab drittem Tag",game.fare_factor(3,1)==1.75 and game.fare_factor(4,1)==2.2 and game.fare_factor(5,1)>game.fare_factor(4,1))
-	check("Teams erhalten erst an Tag5 festen Fahrgeldzuschlag",game.fare_factor(5,4)==1.25 and game.side_fare_factor(5,4)==1.25 and game.side_fare_factor(4,4)==1. and game.side_fare_factor(5,1)==1.)
+	check("Teams erhalten erst an Tag5 festen Fahrgeldzuschlag",game.fare_factor(5,4)==1.40 and game.side_fare_factor(5,4)==1.40 and game.side_fare_factor(4,4)==1. and game.side_fare_factor(5,1)==1.)
 	check("Gemessenes Solo-Tag3-Geld wäre mit neuem Faktor knapp über Ziel",roundi(640.*1.75/1.25)+264-36-game.crew_quota(3,1)==24)
-	check("Gemessene Tag5-Kasse würde bei gleichem Fahrgeldtempo Ziel übersteigen",roundi(1433.*1.25)+299+75-42-game.crew_quota(5,4)>100)
+	check("Gemessene Tag5-Kasse würde bei gleichem Fahrgeldtempo Ziel übersteigen",roundi((1630.-30.)*1.40/1.25)+30+207+75-42-game.crew_quota(5,4)==62)
 	var earned:Array[float]=[]
 	var a:Actor=game.actors[0]
 	for pair in [[2,1],[3,1],[4,1],[4,4],[5,4]]:
@@ -583,7 +585,7 @@ func _late_fare_test()->void:
 		game.car.tick(.5)
 		earned.append(a.pot)
 	check("Tatsächliche Fahrt zahlt Solozuschlag ab Tag3/Tag4",earned[0]>0. and absf(earned[1]/earned[0]-1.75/1.25)<.01 and absf(earned[2]/earned[0]-2.2/1.25)<.01)
-	check("Gleiche Fahrt im Team an Tag4 unverändert, Tag5 höher",earned[3]>0. and absf(earned[2]/earned[3]-2.2)<.01 and absf(earned[4]/earned[3]-1.25)<.01)
+	check("Gleiche Fahrt im Team an Tag4 unverändert, Tag5 höher",earned[3]>0. and absf(earned[2]/earned[3]-2.2)<.01 and absf(earned[4]/earned[3]-1.40)<.01)
 	var side_earned:Array[float]=[]
 	for day in [4,5]:
 		game.day=day;game.crew_peak=4
@@ -592,7 +594,7 @@ func _late_fare_test()->void:
 		game.side.states[0]["level"]=1
 		game.side.tick(.5)
 		side_earned.append(float(game.side.states[0]["cycle"]))
-	check("Tatsächliche Nebenfahrt sammelt später gleichen Teamzuschlag",side_earned[0]>0. and absf(side_earned[1]/side_earned[0]-1.25)<.01)
+	check("Tatsächliche Nebenfahrt sammelt später gleichen Teamzuschlag",side_earned[0]>0. and absf(side_earned[1]/side_earned[0]-1.40)<.01)
 	finished+=1
 
 
@@ -1403,9 +1405,11 @@ func _rejoin_join()->void:
 	check("Später Client sieht vollständige Abrechnung und keinen Menütext",game.phase==game.Phase.RESULT and game.hud._result!=null and not game.hud._menu.visible)
 	check("Gemeinsame Kasse im Ergebnis korrekt",game.money==200 and not game.fired)
 	check("Tageseinnahmen auch bei spät beigetretenem Client korrekt",game.earned==500)
+	check("Client speichert originale Host-Abrechnung inkl. Quote",game.last_result.get("day",0)==1 and game.last_result.get("money",0)==200 and game.last_result.get("lines",[]).has(["Quote für den Chef",-300]))
 	game.ask("req_next",[])
 	await until(func()->bool:return game.day==2 and game.phase==game.Phase.WORK,15)
 	check("Client folgt in den nächsten Tag mit echter Kamera",game.day==2 and game.me()!=null and game.me().cam.current and game.hud._cam_ui.visible)
+	check("Vorige Abrechnung wird am Client beim Tageswechsel verworfen",game.last_result.is_empty())
 	await wait(.5)
 	game.to_menu()
 	finished+=1
@@ -2647,6 +2651,34 @@ func _uitest() -> void:
 	var prompt: Rect2 = hud._prompt.get_global_rect()
 	check("Kasse links oben, freie Bildmitte",cash.position.x < size.x*.25 and cash.position.y< size.y*.25)
 	check("Benutzen-Hinweis unten",prompt.position.y > size.y*.7)
+	# UI snapshots of actual runtime conditions; restore synchronously.
+	var p=game.me()
+	var saved_target:Dictionary=p.target.duplicate()
+	var saved_state:int=p.state
+	var saved_level:int=game.car.level
+	var saved_jam:bool=game.car.jam
+	var saved_heat:float=game.car.heat
+	var saved_stop:float=game.car.stop_t
+	var saved_power:float=game.world.power
+	p.target={"kind":"lever"}
+	game.world.power=0.
+	check("Hebel zeigt fehlenden Strom statt nutzlosem E",hud._prompt_text(p).contains("KEIN STROM") and not hud._prompt_text(p).contains("[E]"))
+	game.world.power=1.;game.car.jam=true
+	check("Verklemmter Hebel nennt echte Lösung",hud._prompt_text(p).contains("Wasser"))
+	game.car.jam=false;game.car.level=0;game.car.heat=.82
+	check("Heißer stehender Motor erklärt Neustart-Sperre",hud._prompt_text(p).contains("ZU HEISS"))
+	game.car.heat=0.;game.car.stop_t=1.6
+	check("Notaus-Hinweis zählt bis zur Freigabe",hud._prompt_text(p).contains("2s bis Neustart"))
+	game.car.stop_t=0.
+	check("Freier Hebel zeigt normalen Eingabehinweis",hud._prompt_text(p).contains("[E] schneller"))
+	game.car.level=saved_level;game.car.jam=saved_jam;game.car.heat=saved_heat;game.car.stop_t=saved_stop;game.world.power=saved_power
+	p.target=saved_target
+	p.state=p.RAG
+	p.ko_t=0.
+	check("Umgefallener Spieler erhält statt leerem HUD Aufstehhinweis",hud._prompt_text(p).contains("UMGEFALLEN"))
+	p.current_t=1.
+	check("Im Bach kein falscher Aufstehhinweis",hud._prompt_text(p).contains("Ufer"))
+	p.current_t=0.;p.state=saved_state
 	game.events.current=1
 	game.lying=0
 	game.hud._process(0.)
@@ -2718,6 +2750,7 @@ func _servicetest() -> void:
 	await wait(.25)
 	var blocked:Dictionary=p.find_target()
 	check("Mit Servicekiste vor Sicherung klare Hände-voll-Rückmeldung",blocked.get("kind","")=="carry" and blocked.get("hands_full_control",false) and game.hud._prompt_text(p).contains("Hände voll"))
+	check("Solo mit voller Hand sieht Sicherung und Handfrei-Hinweis",game.hud.fuse_status(1).contains("Notsicherung") and game.hud.fuse_status(1).contains("Hände frei"))
 	game.events.finish(true)
 	await wait(.12)
 	check("Inaktive Sicherung erzeugt keinen unsichtbaren Hände-voll-Hinweis",not game.me().find_target().get("hands_full_control",false))

@@ -257,3 +257,35 @@ Verbesserungen:
 3. Dixi-Prompt zeigt direkt tatsächliche Belegung; bei 2/2 „VOLL · Nächstes Dixi nehmen.“ Kapazität/Host-Logik unverändert. Dev-Spielprobe wählt das nächstgelegene freie Dixi, wartet auf echte Greifbestätigung und zählt versteckten Gast erst bei Host-Belegung, verschwundenem Gast und freier Hand. Bei gescheitertem Transport normale Abgabe. Wie ein Spieler folgt die Probe dem sichtbaren Zielprompt, versucht nach Fehltreffer erneut, nach tatsächlicher Range-Überschreitung durch Stoß näher ans Pult; erste Nachzielversuche separat sichtbar im Protokoll statt einfach ignoriert. Vor dem Schalter abgelaufenes Ereignis wird nicht als unerreichbarer Schalter gezählt. Keine geheime Vergrößerung der Interaktionszonen.
 
 Import und **188 grüne Checks** (68 Fokus für Kasse/Fahrgelder/Fortschritt/UI/Event, 27 Nebenfahrt/Spuk-Fahrtests, 49 Selftest inklusive echter Dixi-Belegung/Füllmeldung, 22 Viererparty, 22 Zweier-LAN). Finale Logs ohne ERROR/WARNING/Leak, Schutzshader unangetastet. Alle fünf Tage der Crew tatsächlich auf VERSION24 gespielt, neue VERSION25 mit Faktoren in den folgenden echten Schichten prüfen. Internet, tatsächliche GPU und Windows-EXE weiterhin nicht als getestet ausgegeben.
+
+## E12 – Solo fünf Tage gewonnen, zweite knappe Team-Spätschicht, klare Bedienhinweise und echte gemeinsame Abrechnung
+Dieselbe echte Solo-Serie (Seed 20261230, x2, normale Physik-Schrittweite) jetzt erstmals **alle fünf Schichten gewonnen**, ohne Upgrades oder geschenktes Geld. Die neue Solo-Faktorstaffel ab Tag3 hat sich im echten Lauf bewährt.
+
+| Solo-Tag | Fahrt/Bonus | Rücklage | Diebstahl | Offene-KO-Strafe | Quote | Rest |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 | 686 | 0 | 30 | 0 | 300 | +356 |
+| 2 | 742 | 356 | 33 | 0 | 700 | +365 |
+| 3 | 1045 | 365 | 36 | 0 | 1100 | +274 |
+| 4 | 1235 | 274 | 39 | 40 | 1200 | +230 |
+| 5 | 1292 | 230 | 42 | 0 | 1350 | +130 |
+
+30 Hauptfahrten und 40 Zwischenfälle, eine offene KO-Strafe in Tag4, keine in Tag5. Weder frühere Solo-Ziele noch deren Ticketfaktoren werden erneut verändert.
+
+Erneute echte Vierer-Plan1-Serie, Seed20261225 x1.5, vier Prozesse, alle fünf Abrechnungen, 31 Hauptfahrten, 40 Ereignisse, fünf tatsächlich gezahlte Service-Lieferungen, tatsächlich Fett/Gurte gekauft, kein offener KO:
+
+| Team-Tag | Fahrt/Bonus | Service | Vortag | Diebstahl | Kauf | Quote | Rest |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 988 | 75 | 0 | 20 | 0 | 650 | +393 |
+| 2 | 1379 | 75 | 393 | 33 | 140 | 1100 | +574 |
+| 3 | 1429 | 75 | 574 | 24 | 95 | 1275 | +684 |
+| 4 | 1337 | 75 | 684 | 39 | 0 | 1850 | +207 |
+| 5 | 1630 | 75 | 207 | 42 | 0 | 2000 | −130 |
+
+Tag5 wieder tatsächlich verloren (1870 € vor Quote), trotz Verbesserung um 105 € gegenüber der letzten Serie. 25 vollständige Prozessschichten, beide Serien regulär statt künstlich beendet. Schwächen: wiederholte echte Stürze/unterbrochene Reparaturen, vier Solo-Hebelversuche ohne Zielstufe, einzelne Weg-/Rampen- oder kurzzeitige Kettenteilprobleme, und bei jeder Client-Telemetrie Host-Counter für Diebstahl/Käufe fälschlich null, obwohl die Resultat-UI die richtigen Host-Zeilen erhielt.
+
+Verbesserungen:
+1. Nur für Teams ab Tag5 den vorhandenen festen Ticketfaktor von 1,25 auf 1,40 anheben, spätere Staffel +.10/Tag max2 bleibt. Bei der diesmal gemessenen Leistung, mit bis zu 30 € unverändertem Bonus, ergibt das rechnerisch ca. +62–66 € nach dem bestehenden 2000er Ziel. Haupt- und Nebenfahrten nutzen denselben Faktor. Keine Änderung an Solo, Team-Tag1–4, Shoppreisen oder Quoten. Tatsächlicher besetzter Hauptfahrt- und realer Nebenfahrt-Faktorcheck grün, neuer fünfter Teamsieg **noch nicht bezeugt**.
+2. Bestehende Interaktion erklärt nun statt leerer oder unerfüllbarer Vorschläge direkt: Umgefallen/aufstehen, im Bach zum Ufer, Mittragen/mit Leertaste befreien, stromloser Hebel, klemmender/zu heißer Motor, Notaus-Neustartzeit. Normale Bedienung und Sturzphysik unverändert; Winden-Hinweise nur in tatsächlich dafür zulässigem Zustand. Die Sicherung benennt nur eine arbeitsfähige, freie Aushilfe (statt etwa eines Kistenträgers oder Cart-Fahrers), alleine bei voller Hand, im Cart oder am Boden entsprechender Hinweis. Bestehende Reichweiten und Sicherungsregeln unverändert.
+3. Der Client speichert die bereits übertragenen echten Host-Abrechnungszeilen lokal und verwirft sie beim Schichtwechsel. Dev-Tagesprobe wartet auf diese Abrechnung, prüft die tatsächliche Summe und protokolliert ihren SHA256; kein fälschliches null für Diebstahl/Käufe/Bußgeld am Tagesende, kein nachgerechneter Client-Gewinn. VERSION26 für diesen Koop-/Balance-Stand. Im tatsächlichen Zweier-LAN-Tag nach dem Fix beide identische SHA256 der vollständigen Host-Abrechnung (`6b47af33…7ab39e4`), 591 € Fahrgeld/Bonus +75 Service −30 Diebstahl −400 Quote = +236 €; beide sahen den tatsächlichen Diebstahl30 statt0. Beitritt während Ergebnis mit Receipt und Löschen beim Tagwechsel tatsächlich grün.
+
+Import und **192 grüne Fix-Prüfungen**: 71 Fokus (Wirtschaft/Fortschritt/UI/Service), 49 Selftest (erster Lauf), 9 Ergebnis-Rejoin, 13 Ereignis-LAN, 22 Zweier-LAN, 22 Viererparty und 6 echte Zweiertag-Abrechnungsprüfungen, zusätzlich SHA256-Gleichheit zwischen den Prozessen. Keine ERROR/WARNING/Leaks in den finalen Logs. Schutzshader unangetastet. 27 vollständige Prozessschichten einschließlich der nach dem Fix gespielten Zweierschicht. Kein Grafik-/Internet-/Windows-EXE-Test behauptet. Nächste Runde prüft auch späteren Zwei-/Dreierbetrieb und tatsächlichen spielerischen Quatsch per Eingabe.

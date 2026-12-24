@@ -813,8 +813,28 @@ func run(g:Node,d:=600.,run_seed:=20261224,speed:=1.,run_mode:="solo",run_role:=
 	while elapsed<duration:
 		if game.phase==game.Phase.RESULT:
 			completed_day=true
-			history.append({"day":game.day,"earn":game.earned,"money":game.money,"quota":game.quota,"fired":game.money<0,"events":game.events.triggered,"stolen":game.stolen_today,"fines":game.event_fines_today,"ko":game.lying,
-				"service":game.service_paid,"side":game.side.states.map(func(x):return x["total"]),"crew":game.crew_peak if mode=="host" else game.names.size(),"crew_at_result":game.names.size(),"gamble_loss":game.gamble.net_loss,"coin":game.gamble.coin_net,"upgrades":game.up.duplicate(),"spent":game.spent})
+			# _state can arrive just before the reliable result RPC. Wait for
+			# the actual receipt instead of logging host-only counters as 0.
+			if not await _wait_for(func()->bool:return int(game.last_result.get("day",-1))==game.day,3.):
+				count(trouble,"Autoritative Abrechnung fehlt")
+				break
+			var receipt:Dictionary=game.last_result
+			var sum:=0
+			var lost:=0
+			var fines:=0
+			var spent:=0
+			for row in receipt["lines"]:
+				if row[1]==null:continue
+				var amount:=int(row[1])
+				sum+=amount
+				var label:=str(row[0])
+				if label.begins_with("Geklautes Geld"):lost=-amount
+				elif label.begins_with("TÜV ("):fines=-amount
+				elif label.begins_with("Einkäufe"):spent=-amount
+			var balanced:bool=sum==int(receipt["money"]) and game.money==int(receipt["money"]) and game.fired==(not bool(receipt["good"]))
+			if not balanced:count(trouble,"Abrechnung rechnerisch falsch")
+			history.append({"day":game.day,"earn":game.earned,"money":int(receipt["money"]),"quota":game.quota,"fired":not bool(receipt["good"]),"events":game.events.triggered,"stolen":lost,"fines":fines,"ko":game.lying,
+				"service":game.service_paid,"side":game.side.states.map(func(x):return x["total"]),"crew":game.crew_peak if mode=="host" else game.names.size(),"crew_at_result":game.names.size(),"gamble_loss":game.gamble.net_loss,"coin":game.gamble.coin_net,"upgrades":game.up.duplicate(),"spent":spent,"receipt_hash":JSON.stringify(receipt).sha256_text(),"receipt_balance_ok":balanced})
 			print("  ABRECHNUNG ",history[-1])
 			await wait(4. if mode=="host" else 2.5)
 			if stop_after_day or (max_days>0 and (history.size()>=max_days or game.fired)):break

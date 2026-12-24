@@ -812,6 +812,8 @@ func _process(delta: float) -> void:
 	_bar.visible = p.progress > 0.01 or hanging
 	_bar.value = p.progress if p.progress > 0.01 else p.grip
 	_prompt.text = _prompt_text(p)
+	# Winde only handles input while standing or in a cart.
+	if p.state not in [p.WALK,p.CART]:return
 	for cart in game.carts:
 		if cart.owner_id==p.id:
 			var dest: String="Cart" if cart.hook_id<0 else game.world.ufer.anchor_types[cart.hook_id-1]
@@ -830,10 +832,17 @@ func fuse_status(id:int)->String:
 	var distance:=INF
 	for pid in game.players:
 		var p:Node=game.players[pid]
-		if p.state==p.RAG or game.seat_of(pid)>=0 or game.hang_of(pid)>=0:continue
+		# A player holding a crate or sitting in a cart cannot immediately
+		# operate the fuse. Don't tell a distant crew to wait for them.
+		if p.state!=p.WALK or game.seat_of(pid)>=0 or game.hang_of(pid)>=0 or game.held(pid)!=0 or game.cart_for(pid)!=null:continue
 		var d:float=p.global_position.distance_to(location)
 		if d<distance:nearest=pid;distance=d
-	if nearest==0:return "Sicherung: "+("links am Drehwurm" if solo else "Betriebshof")
+	if nearest==0:
+		if not solo:return "Sicherung Hof · Niemand frei"
+		var me:Node=game.players.get(id)
+		if me and me.state==me.RAG:return "Notsicherung links · Erst aufstehen"
+		if me and me.state!=me.WALK:return "Notsicherung links · Erst aussteigen"
+		return "Notsicherung links · Hände frei!"
 	if solo:return "Notsicherung links · %d m"%roundi(distance)
 	var name:String="Du" if nearest==id else str(game.names.get(nearest,"Crew")).left(12)
 	return "Sicherung Hof · %s %d m"%[name,roundi(distance)]
@@ -870,9 +879,12 @@ func side_status(pos:Vector3)->String:
 
 func _prompt_text(p: Node) -> String:
 	if p.state == p.RAG:
+		if p.friend_carry_t>0. and not game.holders(p.id).is_empty():
+			return "MITGENOMMEN · [Leertaste] Befreien"
 		if p.ko_t > 0.0:
 			return "K. O. %d s%s" % [ceili(p.ko_t), "" if game.names.size() < 2 else "\nRuf um Hilfe [V]. Wer kommt, darf dich ohrfeigen."]
-		return ""
+		if p.current_t>0.:return "IM BACH · Treibst zum Ufer."
+		return "UMGEFALLEN · Stehst gleich wieder auf."
 	var arg: int = p.target.get("arg", 0)
 	var c = game.car
 	var kind: String = p.target.get("kind", "")
@@ -907,8 +919,12 @@ func _prompt_text(p: Node) -> String:
 		"side_repair":
 			return game.side.repair_hint(arg)
 		"lever":
-			if c.jam:
-				return "KLEMMT!"
+			# Match the existing host conditions. Don't advertise a command
+			# which is currently rejected without a change at the panel.
+			if game.world.power<.2:return "KEIN STROM · Sicherung einschalten!"
+			if c.jam:return "KLEMMT · Motor mit Wasser kühlen!"
+			if c.level==0 and c.heat>.75:return "MOTOR ZU HEISS · Wasser!"
+			if c.stop_t>0.:return "NOTAUS · %ds bis Neustart%s"%[ceili(c.stop_t)," · [R] langsamer" if c.level>0 else ""]
 			return "[E] schneller   [R] langsamer%s" % ("   [Linksklick] Hebel festkleben" if c.level > 0 and not c.lever_tape and game.tape > 0 else "")
 		"estop":
 			return "[E] NOTAUS   (Fahrgeld weg, ohne Bügel fliegen alle)"

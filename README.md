@@ -211,3 +211,5 @@ dieselben Parameter mit Rolle 1, 2 und 3 für die Clients. Der letzte Parameter
 0 oder weglassen nutzt die bisherige Bot-Strategie. Die normale Spielsteuerung
 und das Host-Regelwerk sind identisch. Keine Positions- oder Geldinjektion im
 gespielten Tageslauf. Wer gefeuert wird, beendet die Serie ehrlich vor Sollzahl.
+Die Spielprobe prüft bei jedem Tagesende die Summe der echten Host-Abrechnung
+und gibt deren SHA256 aus: alle LAN-Instanzen müssen dieselbe Abrechnung sehen.

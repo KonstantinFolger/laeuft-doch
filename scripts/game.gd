@@ -16,7 +16,7 @@ const Dev := preload("res://scripts/dev.gd")
 
 enum Phase { MENU, WORK, RESULT }
 
-const VERSION := "laeuft-doch-25" # Feste Solo-/späte Team-Fahrgeldzuschläge.
+const VERSION := "laeuft-doch-26" # Autoritative Abrechnung auch am Client gespeichert.
 var rejected_motion_samples:=0
 var rejected_motion_kinds:=PackedInt32Array([0,0,0]) # nonfinite, rotation, outlier
 var last_result:Dictionary={}
@@ -499,6 +499,7 @@ func _state(d: Dictionary) -> void:
 	up = d["up"]
 	tape = d["tape"]
 	day = d["day"]
+	if phase==Phase.WORK and was!=day:last_result.clear()
 	money = d["money"]
 	earned = int(d.get("earned",0))
 	quota = d["quota"]
@@ -728,9 +729,10 @@ static func fare_factor(day:int,crew:int)->float:
 		if day<=2:return 1.25
 		if day==3:return 1.75
 		return minf(2.2+.12*float(day-4),2.8)
-	# The upgraded four-player fifth day reached 1,765 € before a 2,000 €
-	# goal. Increase late ticket revenue instead of lowering a proven goal.
-	return 1. if day<=4 else minf(1.25+.10*float(day-5),2.)
+	# Two upgraded four-player fifth shifts ended at 1,765 € and, after
+	# the 1.25 supplement, 1,870 € before the 2,000 € goal. On the second
+	# measured pace 1.40 leaves about 62–66 €, even keeping bonus static.
+	return 1. if day<=4 else minf(1.40+.10*float(day-5),2.)
 
 
 static func side_fare_factor(day:int,crew:int)->float:
@@ -861,6 +863,9 @@ func _end_day() -> void:
 
 @rpc("authority", "call_local", "reliable")
 func result(head: String, lines: Array, total: int, good: bool, d: int) -> void:
+	# The same host receipt used by the UI and late join is available
+	# locally. No client recomputes prizes, fines, purchases or payouts.
+	last_result={"head":head,"lines":lines.duplicate(true),"money":total,"good":good,"day":d}
 	fired=not good
 	sfx.ui("stamp", 0.0)
 	hud.show_result(head, lines, total, good, d)
