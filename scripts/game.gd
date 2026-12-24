@@ -16,7 +16,7 @@ const Dev := preload("res://scripts/dev.gd")
 
 enum Phase { MENU, WORK, RESULT }
 
-const VERSION := "laeuft-doch-27" # Kleine Crews: fester Spätschicht-Fahrgeldzuschlag.
+const VERSION := "laeuft-doch-28" # Feine Vierer-Spätschicht-Tarifanpassung.
 var rejected_motion_samples:=0
 var rejected_motion_kinds:=PackedInt32Array([0,0,0]) # nonfinite, rotation, outlier
 var last_result:Dictionary={}
@@ -734,9 +734,10 @@ static func fare_factor(day:int,crew:int)->float:
 	# supplements yield ~66/~79€ extra reserve at the measured pace.
 	if crew==2 and day>=3:return minf(1.55+.30*float(day-3),2.6)
 	if crew==3 and day>=3:return minf(1.25+.25*float(day-3),2.3)
-	# Four-person day 1–4 already won; the fifth supplement was updated
-	# using the two actual fifth-day runs. Keep other confirmed values.
-	return 1. if day<=4 else minf(1.40+.10*float(day-5),2.)
+	# Four-person day 1–4 already won. Three full fifth shifts ended
+	# −235, −130 and now −4 € at the 2,000 € quote. A small additional
+	# 0.05 factor would leave ~62 € on the latest measured performance.
+	return 1. if day<=4 else minf(1.45+.10*float(day-5),2.)
 
 
 static func side_fare_factor(day:int,crew:int)->float:

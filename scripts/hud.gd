@@ -796,7 +796,8 @@ func _process(delta: float) -> void:
 			_buff.text+="\n"+fuse_status(p.id)
 			if game.names.size()>1:
 				_buff.text+="\n"+("Notstrom am Drehwurm bereit" if game.events.emergency_ready() else "Notstrom links in %d s"%ceili(game.events.emergency_wait()))
-		elif game.events.current==1 and game.lying==0:_buff.text+="\nKeine Gäste-Strafe · Rauchen verboten"
+		elif game.events.current==1:
+			_buff.text+="\n"+("Keine Gäste-Strafe · Rauchen verboten" if game.lying==0 else ko_hint(p.id))
 		elif game.events.current==5:
 			var gain:=clampi(game.earned-game.events.base_earned,0,30)
 			_buff.text+="\nBonus: %d / 30 € bezahlt"%gain
@@ -847,6 +848,32 @@ func fuse_status(id:int)->String:
 	var name:String="Du" if int(choice["id"])==id else str(game.names.get(choice["id"],"Crew")).left(12)
 	if local and solo:return "Notsicherung links · %d m"%roundi(choice["distance"])
 	return ("%s · %s %d m"%["Notstrom links" if local else "Sicherung Hof",name,roundi(choice["distance"])])
+
+# The existing TÜV warning shouldn't leave a crew searching the entire
+# park for a body from another ride. No marker, new penalty or host state.
+func ko_hint(id:int)->String:
+	var p:Node=game.players.get(id)
+	if not p:return "Gäste verstecken · Dixi!"
+	var closest:=INF
+	var at:=Vector3.ZERO
+	var moving:=0
+	for a in game.actors:
+		if not a.ko or a.state==a.HIDDEN:continue
+		if game.held(id)==a.code():return "Du schleppst · Ins nächste Dixi!"
+		if not game.holders(a.code()).is_empty() or game.cargo==a.code() or game.cart_for_cargo(a.code())!=null:
+			moving+=1
+			continue
+		var d:float=p.global_position.distance_to(a.centre())
+		if d<closest:closest=d;at=a.centre()
+	if closest==INF:return "Crew transportiert Gäste · Dixi!" if moving>0 else "Bewusstlose suchen · Dixi!"
+	var zone:="Drehwurm"
+	var zone_d:float=game.car.PANEL.distance_to(at)
+	for i in 3:
+		var d:float=game.side.CONTROLS[i].distance_to(at)
+		if d<zone_d:zone=game.side.NAMES[i];zone_d=d
+	if zone_d>38.:zone="Gelände"
+	return "Nächster K. O. · %s %d m · Dixi"%[zone,roundi(closest)]
+
 
 # Faults elsewhere are summarized, not allowed to conceal the ride the
 # player is actually working on. Wear and paid fares already come from host.

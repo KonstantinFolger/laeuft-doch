@@ -655,6 +655,14 @@ func _side_target(kind:String,i:int)->bool:
 	if i==1:
 		# Enter the elevated platform through its real ramp, not across the railing.
 		if game.me().global_position.y<13.0:
+			var here:Vector3=game.me().global_position
+			# A player standing BELOW the middle of the ramp cannot step
+			# sideways onto its raised deck. Follow the actual open end;
+			# the 1m terrain grid otherwise rounds onto the upper ramp.
+			if here.x>42.0 and here.x<46.1 and absf(here.z+50.8)>1.02 and absf(here.z+50.8)<2.4 and here.y<12.50:
+				var west:=Vector3(40.65,12.,here.z)
+				if not await _walk_segment(west,.4) and not await approach(west,.55):return false
+				count(actions,"Um Rampenkante gelaufen")
 			if not await approach(Vector3(41.3,12,-50.8),.75):return false
 			# Cross the crest before walking along the platform; the first
 			# close horizontal position can still be lower down the sloped ramp.

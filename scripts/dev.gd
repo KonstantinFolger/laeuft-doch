@@ -568,9 +568,9 @@ func _late_fare_test()->void:
 	await wait(.25)
 	check("Frühes Fahrgeld und bewiesene Teamtage unverändert",game.fare_factor(1,1)==1.25 and game.fare_factor(2,1)==1.25 and game.fare_factor(4,4)==1.)
 	check("Vorher berechenbarer Solozuschlag ab drittem Tag",game.fare_factor(3,1)==1.75 and game.fare_factor(4,1)==2.2 and game.fare_factor(5,1)>game.fare_factor(4,1))
-	check("Viererteam erhält erst an Tag5 festen Fahrgeldzuschlag",game.fare_factor(5,4)==1.40 and game.side_fare_factor(5,4)==1.40 and game.side_fare_factor(4,4)==1. and game.side_fare_factor(5,1)==1.)
+	check("Viererteam erhält erst an Tag5 festen Fahrgeldzuschlag",game.fare_factor(5,4)==1.45 and game.side_fare_factor(5,4)==1.45 and game.side_fare_factor(4,4)==1. and game.side_fare_factor(5,1)==1.)
 	check("Gemessenes Solo-Tag3-Geld wäre mit neuem Faktor knapp über Ziel",roundi(640.*1.75/1.25)+264-36-game.crew_quota(3,1)==24)
-	check("Gemessene Tag5-Kasse würde bei gleichem Fahrgeldtempo Ziel übersteigen",roundi((1630.-30.)*1.40/1.25)+30+207+75-42-game.crew_quota(5,4)==62)
+	check("Gemessene Tag5-Kasse würde bei gleichem Fahrgeldtempo Ziel übersteigen",roundi((1888.-30.)*1.45/1.40)+30+75+75-42-game.crew_quota(5,4)==62)
 	check("Zwei-/Dreiercrew vor Tag3 weiterhin regulärer Tarif",game.fare_factor(2,2)==1. and game.fare_factor(2,3)==1.)
 	check("Gemessene Zweier-Tag3-Kasse liegt mit kleinem Crewzuschlag 66 Euro über Ziel",roundi((725.-30.)*1.55)+30+145+75-36-game.crew_quota(3,2)==66)
 	check("Gemessene Dreier-Tag3-Kasse liegt mit kleinem Crewzuschlag 79 Euro über Ziel",roundi((945.-30.)*1.25)+30+116+75-36-game.crew_quota(3,3)==79)
@@ -589,7 +589,7 @@ func _late_fare_test()->void:
 		game.car.tick(.5)
 		earned.append(a.pot)
 	check("Tatsächliche Fahrt zahlt Solozuschlag ab Tag3/Tag4",earned[0]>0. and absf(earned[1]/earned[0]-1.75/1.25)<.01 and absf(earned[2]/earned[0]-2.2/1.25)<.01)
-	check("Gleiche Fahrt im Team an Tag4 unverändert, Tag5 höher",earned[3]>0. and absf(earned[2]/earned[3]-2.2)<.01 and absf(earned[4]/earned[3]-1.40)<.01)
+	check("Gleiche Fahrt im Team an Tag4 unverändert, Tag5 höher",earned[3]>0. and absf(earned[2]/earned[3]-2.2)<.01 and absf(earned[4]/earned[3]-1.45)<.01)
 	check("Tatsächliche Fahrt: Zweier/Dreier ab Tag3 angepasster Tarif",earned[3]>0. and absf(earned[5]/earned[3]-1.55)<.01 and absf(earned[6]/earned[3]-1.25)<.01)
 	var side_earned:Array[float]=[]
 	for pair in [[4,4],[5,4],[3,2],[3,3]]:
@@ -599,7 +599,7 @@ func _late_fare_test()->void:
 		game.side.states[0]["level"]=1
 		game.side.tick(.5)
 		side_earned.append(float(game.side.states[0]["cycle"]))
-	check("Tatsächliche Nebenfahrt sammelt später gleichen Teamzuschlag",side_earned[0]>0. and absf(side_earned[1]/side_earned[0]-1.40)<.01)
+	check("Tatsächliche Nebenfahrt sammelt später gleichen Teamzuschlag",side_earned[0]>0. and absf(side_earned[1]/side_earned[0]-1.45)<.01)
 	check("Tatsächliche Nebenfahrt: gleicher Zweier-/Dreier-Tarif",side_earned[0]>0. and absf(side_earned[2]/side_earned[0]-1.55)<.01 and absf(side_earned[3]/side_earned[0]-1.25)<.01)
 	finished+=1
 
@@ -1061,6 +1061,14 @@ func _side_access_test()->void:
 		var reached:bool=await probe._side_target("side_repair",1)
 		print("  HILDE RAMPE Seite ",edge," erreicht ",reached," Pos ",game.me().position," Fehler ",probe.trouble)
 		check("Hilde-Rampe vom seitlichen Ansatz %.2f bis Wartungsstation begehbar"%edge,reached and game.me().global_position.y>12.9)
+	# Actual repeated E12–E15 blocking position under the north side.
+	_view(Vector3(43.90,12.05,-49.50),Vector3(41.3,13.2,-50.8))
+	await wait(.25)
+	probe._nav=null
+	var before:int=int(probe.trouble.get("Weg Hindernis/Timeout",0))+int(probe.trouble.get("Rampenabschnitt blockiert",0))
+	var recovered:bool=await probe._side_target("side_repair",1)
+	var after:int=int(probe.trouble.get("Weg Hindernis/Timeout",0))+int(probe.trouble.get("Rampenabschnitt blockiert",0))
+	check("Von echter Hilde-Blockade seitlich um Rampenkante statt dagegen gelaufen",recovered and after==before and int(probe.actions.get("Um Rampenkante gelaufen",0))>0)
 	_view(game.world.safe_ground(Vector3(-43.,0,-62.25),.05),Vector3(-43.,3.,-70.))
 	await wait(.2)
 	var ghost:bool=await probe._side_target("side_control",2)
@@ -2756,6 +2764,19 @@ func _uitest() -> void:
 	check("Einweisung und Interaktionshinweise sind getrennt",not prompt.intersects(guide_rect))
 	check("Münzwurf überdeckt die Warteschlange nicht",not vote_rect.intersects(queue_rect))
 	check("Status bleibt auf dem Bildschirm",status_rect.end.y<=size.y and status_rect.position.y>=0)
+	# Exercise the real guest/ragdoll position, not a fictional HUD count.
+	var ko_guest:Actor=game.actors[0]
+	ko_guest.arrive(game.world.safe_ground(Carousel.PANEL+Vector3(3.2,0,2.1),.05))
+	ko_guest.limp(Vector3.ZERO,false)
+	ko_guest.ko=true
+	game.lying=1
+	var ko_tip:String=hud.ko_hint(p.id)
+	check("TÜV-Hinweis findet tatsächlichen freien K.O. am Drehwurm",ko_tip.contains("Drehwurm") and ko_tip.contains(" m") and ko_tip.contains("Dixi"))
+	game.holds[p.id]=ko_guest.code()
+	check("Träger erhält statt neuer Suche tatsächliches Dixie-Ziel",hud.ko_hint(p.id).contains("Du schleppst"))
+	game.holds.erase(p.id)
+	ko_guest.gone()
+	game.lying=0
 	game.events.base_earned=100
 	game.earned=114
 	game.events.current=5
