@@ -3364,6 +3364,12 @@ func _carttest() -> void:
 	game.ask("req_cart_leave",[])
 	await wait(.2)
 	game.ask("req_cart_push",[1])
+	await wait(.18)
+	check("Cart: einmal antippen reicht nicht",cart.stuck)
+	for j in 28:
+		game.ask("req_cart_push",[1])
+		await wait(.11)
+		if not cart.stuck:break
 	check("Aus Schlamm geschoben",not cart.stuck)
 	me.place(cart.exit_pos(1),0)
 	game.ask("req_cart_enter",[1])
@@ -3398,6 +3404,16 @@ func _cartnethost() -> void:
 	game.ask("req_cart_leave",[])
 	await wait(.6)
 	check("CART HOST: frei nach Ausstieg",cart.passenger==0)
+	cart.stuck=true
+	cart.bog=2.2
+	game.push()
+	game.me().place(cart.exit_pos(1),0)
+	await wait(.65)
+	for j in 17:
+		game.ask("req_cart_push",[1])
+		await wait(.12)
+		if not cart.stuck:break
+	check("CART HOST: Freischieben zu zweit schneller als allein",not cart.stuck)
 	await until(func()->bool:return game.held(id)==game.service_crate().code(),15)
 	check("SERVICE HOST: Hinweis zeigt tatsächlichen Client-Träger",game.service_text(1).contains("CartGast liefert"))
 	await until(func() -> bool: return game.service_paid==game.SERVICE_PAY,15)
@@ -3434,6 +3450,15 @@ func _cartnetjoin() -> void:
 	game.ask("req_cart_leave",[])
 	await wait(.5)
 	check("CART GAST: Ausstieg",game.cart_for(game.me().id)==null)
+	await until(func()->bool:return cart.stuck,7.)
+	check("CART GAST: Festfahren repliziert",cart.stuck)
+	game.me().place(cart.exit_pos(game.me().id),0)
+	await wait(.25)
+	for j in 28:
+		game.ask("req_cart_push",[1])
+		await wait(.12)
+		if not cart.stuck:break
+	check("CART GAST: gemeinsames Freischieben repliziert",not cart.stuck)
 	await until(func() -> bool: return game.job==0 and game.service_crate().active,10)
 	check("SERVICE GAST: Auftrag repliziert",game.job==0 and game.service_crate().active)
 	game.me().place(game.SERVICE_DEPOT+Vector3(0,0,-1),0)

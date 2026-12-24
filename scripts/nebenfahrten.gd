@@ -154,7 +154,7 @@ func _near(id:int,i:int,repair:bool)->bool:
 	if i<0 or i>=3 or not game.players.has(id):return false
 	var p:Player=game.players[id]
 	var location:Vector3=REPAIRS[i] if repair else CONTROLS[i]
-	return p.state==Player.WALK and p.global_position.distance_to(location+Vector3.UP*.5)<3.15 and game.cart_for(id)==null
+	return p.state==Player.WALK and p.global_position.distance_to(location+Vector3.UP*.5)<3.15 and game.cart_for(id)==null and game.seat_of(id)<0 and game.hang_of(id)<0
 
 func control(id:int,i:int,d:int)->void:
 	if not game.is_server() or not _near(id,i,false):return

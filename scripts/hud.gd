@@ -924,13 +924,13 @@ func _prompt_text(p: Node) -> String:
 		"cart_enter":
 			return "[E] Einsteigen"
 		"cart_push":
-			return "[E] Wagen aufrichten / freischieben"
+			return "[E halten] Wagen freischieben · %d %%" % int(game.carts[arg].push_progress*100)
 		"cart_load":
 			return "[E] Auf die Ladefläche"
 		"cart_unload":
 			return "[E] Ladung abladen"
 		"deliver":
-			return "[E] Ersatzteile liefern · %d €" % game.SERVICE_PAY
+			return "[E] %s liefern · %d €" % [game.service_load(),game.service_pay()]
 		"event_action":
 			return game.events.hint(arg)
 		"gamble_slot":

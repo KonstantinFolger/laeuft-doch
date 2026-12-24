@@ -17,6 +17,7 @@ var command_t := 0.0
 var wobble := 0.0
 var bog := 0.0
 var recovery_grace := 0.0
+var push_progress := 0.0
 var _spray_color: StandardMaterial3D
 var _wheelspin := 0.0
 var _net_spin := 0.0
@@ -157,6 +158,7 @@ func reset() -> void:
 	wobble = 0.0
 	bog = 0.0
 	recovery_grace=0.0
+	push_progress=0.0
 	_wheelspin=0.0
 	_net_spin=0.0
 	for wheel in _treads: wheel.rotation.x=0.0
@@ -324,7 +326,8 @@ func tick(delta: float) -> void:
 	var rocking:=0.
 	if surface=="roots" or surface=="bridge": rocking=.05*sin(global_position.x*2.6+global_position.z*3.5)*minf(1.6,absf(speed)*.25)
 	if surface=="mud": rocking+=.045*sin(global_position.z*7.0)*smoothstep(.15,1.9,bog)
-	roll = lerpf(roll,signf(steer)*minf(.30,absf(steer)*absf(speed)*.043)+rocking if not tipped else 1.18, minf(delta*6.0,1.0))
+	var push_rock:=sin(push_progress*TAU*3.)*.085 if push_progress>0. else 0.
+	roll = lerpf(roll,signf(steer)*minf(.30,absf(steer)*absf(speed)*.043)+rocking+push_rock if not tipped else 1.18-push_progress*.32+push_rock, minf(delta*6.0,1.0))
 	_align_axles(roll)
 	_lamp.visible = driver !=0
 
@@ -366,6 +369,7 @@ func motion(data: Array) -> void:
 	_net_roll = float(data[2])
 	speed = float(data[3])
 	_net_spin=clampf(float(data[4]),0.,1.) if data.size()>4 else 0.
+	push_progress=clampf(float(data[5]),0.,1.) if data.size()>5 else 0.
 
 
 func _process(delta: float) -> void:

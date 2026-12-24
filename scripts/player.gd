@@ -38,6 +38,7 @@ var _repair_angle_set:=false
 var _repair_turn:=0.
 var _grip_send:=0.
 var _help_send:=0.
+var _cart_push_send:=0.
 var grip := 1.0        # Kraft beim Haengen
 var pace_now := 0.0    # Laufgeschwindigkeit, auch bei Mitspielern
 var doll: Ragdoll
@@ -721,6 +722,16 @@ func _interact(delta: float) -> void:
 		if machine>=0 and (kind!="lever" or Input.is_action_just_pressed("shove")):
 			game.ask("req_repair",["hit",machine]);return
 	match kind:
+		"cart_push":
+			if Input.is_action_pressed("use") and code==0:
+				working=true
+				_cart_push_send-=delta
+				if _cart_push_send<=0.:
+					_cart_push_send=.12
+					game.ask("req_cart_push",[arg])
+				progress=game.carts[arg].push_progress
+			else:_cart_push_send=0.
+			return
 		"fix":
 			if alt:game.ask("req_tape",[arg])
 			elif Input.is_action_pressed("friend_tape"):
@@ -779,8 +790,6 @@ func _interact(delta: float) -> void:
 	match kind:
 		"cart_enter":
 			game.ask("req_cart_enter",[arg])
-		"cart_push":
-			game.ask("req_cart_push",[arg])
 		"cart_load":
 			game.ask("req_cart_load",[arg])
 		"cart_unload":

@@ -16,7 +16,7 @@ const Dev := preload("res://scripts/dev.gd")
 
 enum Phase { MENU, WORK, RESULT }
 
-const VERSION := "laeuft-doch-31" # Host-Reparaturzustand und Automaten-FX in Snapshots.
+const VERSION := "laeuft-doch-32" # Neue Geländeformen, Hof-Aufträge und Cart-Bewegungszustand.
 var rejected_motion_samples:=0
 var rejected_motion_kinds:=PackedInt32Array([0,0,0]) # nonfinite, rotation, outlier
 var last_result:Dictionary={}
@@ -67,6 +67,7 @@ var players := {}
 var names := {}
 var actors: Array[Actor] = []
 var carts: Array[Dienstcart] = []
+var _cart_push_claims: Dictionary = {}
 var job := -1
 var jobs_done := 0
 var service_paid := 0
@@ -679,6 +680,7 @@ func _slot(n: int) -> Vector3:
 
 # ------------------------------------------------------------------ Tagesablauf (nur Server)
 func _clear_yard() -> void:
+	_cart_push_claims.clear()
 	pa_intro_t=0.
 	river.active.clear()
 	seats.fill(0)
@@ -1344,18 +1346,46 @@ func cart_exit_at(pos: Vector3,yaw: float,kick: Vector3) -> void:
 			me().rag(kick,false)
 
 
-@rpc("any_peer","call_remote","reliable")
+func _can_push_cart(id:int,index:int)->bool:
+	return _cart_near(id,index) and not cart_for(id) and not cart_for_cargo(id) and held(id)==0 and seat_of(id)<0 and hang_of(id)<0 and players[id].state==Player.WALK
+
+
+@rpc("any_peer","call_remote","unreliable_ordered")
 func req_cart_push(index: int) -> void:
 	var id := _sender()
-	if not is_server() or _busy() or not _cart_near(id,index) or cart_for(id) or players[id].state==Player.RAG:
+	if not is_server() or _busy() or not _can_push_cart(id,index):
 		return
 	var cart := carts[index]
 	if cart.tipped or cart.stuck:
+		_cart_push_claims[id]=[index,.38]
+
+
+func _cart_recovery_tick(delta:float)->void:
+	var counts:Dictionary={}
+	for id in _cart_push_claims.keys():
+		var claim:Array=_cart_push_claims[id]
+		var i:int=claim[0]
+		claim[1]-=delta
+		if claim[1]<=0. or not _can_push_cart(id,i) or not (carts[i].tipped or carts[i].stuck):
+			_cart_push_claims.erase(id)
+		else:
+			counts[i]=int(counts.get(i,0))+1
+	for cart in carts:
+		var n:int=counts.get(cart.idx,0)
+		if not (cart.tipped or cart.stuck):
+			cart.push_progress=0.
+			continue
+		if n==0:
+			cart.push_progress=move_toward(cart.push_progress,0.,delta*.6)
+			continue
+		cart.push_progress=minf(1.,cart.push_progress+delta*(1.+.65*mini(n-1,2))/(3. if cart.tipped else 2.2))
+		if cart.push_progress<1.:continue
 		cart.tipped=false
 		cart.stuck=false
-		cart.wobble=0
-		cart.bog=0
-		if "recovery_grace" in cart:cart.set("recovery_grace",2.2)
+		cart.wobble=0.
+		cart.bog=0.
+		cart.push_progress=0.
+		cart.recovery_grace=2.2
 		cart.position=world.safe_ground(cart.global_position,.04)
 		effect("clack",cart.global_position)
 		shout("Kartendienst: wieder auf vier Rädern.")
@@ -1973,6 +2003,7 @@ func _physics_process(delta: float) -> void:
 	for cart in carts:
 		if cart.owner_id:
 			cart.reel(delta)
+	_cart_recovery_tick(delta)
 	for cart in carts:
 		cart.tick(delta)
 	_guests_tick(delta)
@@ -2001,7 +2032,7 @@ func _send_world() -> void:
 		if p.active:
 			p.pack(a)
 	var side_motion:PackedFloat32Array=side.motion_pack()
-	var cart_motion:Array=carts.map(func(c:Dienstcart)->Array:return [c.global_position,c.heading,c.roll,c.speed,c.call("spin_level") if c.has_method("spin_level") else 0.])
+	var cart_motion:Array=carts.map(func(c:Dienstcart)->Array:return [c.global_position,c.heading,c.roll,c.speed,c.spin_level(),c.push_progress])
 	for id in live:
 		rpc_id(id,"_world",a)
 		rpc_id(id,"_side_motion",side_motion)
