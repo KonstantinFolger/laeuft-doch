@@ -1,6 +1,7 @@
 extends Node3D
 ## Rummelplatz: laedt die Blender-Modelle, Materialien, Lampen, Kollision und Schrauben.
 
+const Fernland := preload("res://scripts/fernland.gd")
 const Gelaende := preload("res://scripts/gelande.gd")
 const Track := preload("res://scripts/track.gd")
 const LAYER_STATIC := 1
@@ -10,6 +11,7 @@ const BOLT_NEU := preload("res://assets/models/kirmes/bolt_neu.glb")
 const TORFLUEGEL := preload("res://assets/models/kirmes/torfluegel.glb")
 
 var ufer := preload("res://scripts/ufer.gd").new()
+var fernland: Fernland
 var gelaende: Node3D
 var data: Dictionary
 var track: Track
@@ -266,7 +268,7 @@ func _static_models() -> void:
 	far_plane.size = Vector2(640,640)
 	var fern := MeshInstance3D.new()
 	fern.mesh = far_plane
-	fern.position = Vector3(7,-4.2,-34)
+	fern.position = Vector3(7,-4.25,-34)
 	fern.layers = 16
 	var dunkel := StandardMaterial3D.new()
 	dunkel.albedo_color = Color("17282b")
@@ -274,6 +276,9 @@ func _static_models() -> void:
 	fern.material_override = dunkel
 	fern.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(fern)
+	fernland=Fernland.new()
+	add_child(fernland)
+	fernland.build(gelaende.get_node("Tal_0_0").material_override)
 	_build_forest(r)
 
 
@@ -374,11 +379,12 @@ func _build_forest(r: Array) -> void:
 		var h := rng.randf_range(4.0,9.5) + layer
 		var width := h*rng.randf_range(.83,1.10)
 		var b := Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(width,h,width))
-		var xf:=Transform3D(b,Vector3(x,ground_height(x,z)-.025,z))
+		var xf:=Transform3D(b,Vector3(x,fernland.height_at(x,z)-.025,z))
 		multi.set_instance_transform(i,xf)
 		var bound:AABB=xf*multi.mesh.get_aabb()
 		cpu_bounds=bound if i==0 else cpu_bounds.merge(bound)
 	var wald := MultiMeshInstance3D.new()
+	wald.name="Aussenwald"
 	wald.multimesh = multi
 	wald.set_meta("cpu_bounds",cpu_bounds)
 	wald.layers = LAYER_STATIC
