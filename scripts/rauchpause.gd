@@ -25,7 +25,7 @@ var wisps:Array[CPUParticles3D]=[]
 var lights:Array[OmniLight3D]=[]
 var sounds:Array[AudioStreamPlayer3D]=[]
 var _time:=0.
-var _visual_mat:StandardMaterial3D
+const ART:=preload("res://scripts/rauchbild.gd")
 
 func setup(g:Node)->void:
 	game=g
@@ -102,45 +102,7 @@ func _build_trash()->void:
 	world._shape(world._solid,collider,Transform3D(Basis.IDENTITY,at+Vector3.UP*.31))
 
 func _particles(fire:bool)->CPUParticles3D:
-	var p:=CPUParticles3D.new()
-	p.amount=28 if fire else 20
-	p.lifetime=.76 if fire else 1.65
-	p.emission_shape=CPUParticles3D.EMISSION_SHAPE_SPHERE
-	p.emission_sphere_radius=.20
-	p.direction=Vector3.UP
-	p.spread=24. if fire else 32.
-	p.initial_velocity_min=.68 if fire else .44
-	p.initial_velocity_max=1.6 if fire else .91
-	p.gravity=Vector3(0,.22 if fire else .05,0)
-	p.scale_amount_min=.5
-	p.scale_amount_max=1.6 if fire else 2.8
-	var mesh:=SphereMesh.new()
-	mesh.radius=.10 if fire else .14
-	mesh.height=2.*mesh.radius
-	mesh.radial_segments=7
-	mesh.rings=4
-	var mat:=StandardMaterial3D.new()
-	mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.vertex_color_use_as_albedo=true
-	mat.albedo_color=Color.WHITE
-	if fire:
-		mat.emission_enabled=true
-		mat.emission=Color("ff6f20")
-		mat.emission_energy_multiplier=.45
-	mesh.material=mat
-	p.mesh=mesh
-	var ramp:=Gradient.new()
-	ramp.offsets=PackedFloat32Array([0.,.42,1.])
-	ramp.colors=PackedColorArray([Color(1.,.86,.24,.92),Color(1.,.29,.04,.68),Color(.48,.07,.02,0.)] if fire else [Color(.24,.23,.22,.52),Color(.36,.34,.31,.32),Color(.52,.49,.43,0.)])
-	p.color_ramp=ramp
-	var growth:=Curve.new()
-	growth.add_point(Vector2(0.,.62))
-	growth.add_point(Vector2(.5,1.0))
-	growth.add_point(Vector2(1.,1.62))
-	p.scale_amount_curve=growth
-	p.emitting=false
-	return p
+	return ART.particles(fire)
 
 func pack_prop()->Node:
 	return game.props[PACK_IDX]
@@ -178,7 +140,7 @@ func take(id:int)->void:
 	spent_cigs.erase(cig.code())
 	cig.appear(Transform3D(Basis.IDENTITY,p.global_position+Vector3.UP*.85))
 	game.holds[id]=cig.code()
-	game.say_to(id,"Fiktive Kirmesluft. [R] Anzünden · [C] wegschnippen.")
+	game.say_to(id,"Kirmesluft. Schmeckt nach Autoscooter. [R] Anzünden · [C] wegschnippen.")
 	game.effect("clack",p.global_position+Vector3.UP)
 	game.push()
 
@@ -324,7 +286,7 @@ func tick(delta:float)->void:
 		puff[id]=float(puff[id])-delta
 		if puff[id]<=0.:
 			puff.erase(id)
-			if game.players.has(id):game.effect("rauchwolk",game.players[id].global_position+Vector3.UP*1.5)
+			if game.players.has(id):game.effect("rauchwolk",game.players[id].global_position+Vector3.UP*1.5,id)
 			changed=true
 	for id in calm.keys():
 		calm[id]=float(calm[id])-delta
@@ -372,19 +334,42 @@ func _show()->void:
 		lights[i].visible=on
 		sounds[i].volume_db=-12. if on else -80.
 
-func puff_visual(at:Vector3)->void:
-	var p:=_particles(false)
+func puff_visual(at:Vector3,peer:=0)->CPUParticles3D:
+	# The existing FX argument identifies the source; older hosts send zero.
+	var source:Node=game.players.get(peer)
+	if source==null:
+		var best:=.85
+		for player in game.players.values():
+			var distance:float=(player.global_position+Vector3.UP*1.5).distance_to(at)
+			if distance<best:source=player;best=distance
+	var direction:=Vector3.FORWARD
+	if source:
+		if source.is_me and source.cam:
+			direction=-source.cam.global_basis.z
+			at=source.cam.to_global(Vector3(0,-.14,-.045))
+		else:
+			direction=-(Basis(Vector3.UP,source.facing())*Basis(Vector3.RIGHT,source.pitch)).z
+			at=source._fig.smoke_mouth()
+	var p:=ART.particles(false,true)
+	p.name="Atemwolke"
 	p.one_shot=true
-	p.explosiveness=.98
-	p.amount=18 if world.graphics_quality>=2 else 8
-	p.lifetime=1.2
-	p.emission_sphere_radius=.07
-	p.initial_velocity_min=.35
-	p.initial_velocity_max=.65
+	p.explosiveness=.70
+	p.amount=[6,10,16,20][world.graphics_quality]
+	p.lifetime=1.45
+	p.emission_sphere_radius=.018
+	p.direction=direction.normalized()
+	p.spread=12.
+	p.initial_velocity_min=.68
+	p.initial_velocity_max=1.18
+	p.gravity=Vector3(0,.13,0)
+	p.scale_amount_min=.55
+	p.scale_amount_max=1.10
+	(p.mesh as QuadMesh).size=Vector2(.25,.25)
 	add_child(p)
-	p.global_position=at
+	p.global_position=at+direction.normalized()*.40
 	p.emitting=true
-	get_tree().create_timer(1.6).timeout.connect(p.queue_free)
+	get_tree().create_timer(1.7).timeout.connect(p.queue_free)
+	return p
 
 func _process(delta:float)->void:
 	if game==null:return

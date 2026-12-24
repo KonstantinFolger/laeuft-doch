@@ -16,7 +16,7 @@ const Dev := preload("res://scripts/dev.gd")
 
 enum Phase { MENU, WORK, RESULT }
 
-const VERSION := "laeuft-doch-29" # Solo ab Tag6 anhand realer Schicht angepasst.
+const VERSION := "laeuft-doch-30" # FX-Argument benennt den Ausatmer, Paketform unverändert.
 var rejected_motion_samples:=0
 var rejected_motion_kinds:=PackedInt32Array([0,0,0]) # nonfinite, rotation, outlier
 var last_result:Dictionary={}
@@ -2124,7 +2124,7 @@ func fx(kind: String, pos: Vector3, k: int) -> void:
 	if _closing:return
 	match kind:
 		"rauchwolk":
-			smoke.puff_visual(pos)
+			smoke.puff_visual(pos,k)
 			sfx.at("rauch_atem",pos,-5.,1.,18.)
 		"pa":
 			parkton.announce(k)

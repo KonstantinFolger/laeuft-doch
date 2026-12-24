@@ -144,3 +144,9 @@ Godot-Geometrie (`scripts/spielglueck.gd`), eigener vorhandener Figurenrig.
 Eigene Schachtel, Kippen, Müllbehälter und stilisierte Spielbrand-/Atem-
 Partikel aus Godot-Geometrie. Eigene Geräuschwellenformen aus
 `tools/nachtton.py`, keine fremden Marken oder Soundaufnahmen.
+
+### Rauch-Optik
+Eigene weiche RGBA-Texturen `assets/textures/rauch/` aus dem deterministischen
+Skript `tools/kirmes/rauchtexturen.py`. Zwei selbst modellierte Griffposen
+(`hand_kippe.glb`, `hand_schachtel.glb`), Blender-Quelle
+`tools/kirmes/rauchhaende.py`. Keine zusätzlichen Fremdassets.

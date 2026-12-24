@@ -46,6 +46,8 @@ var _carried_tip:MeshInstance3D
 var _carried_code := 0
 var _masked_meshes := {}
 const HAND_STIL := preload("res://assets/models/kirmes/hand_schluessel.glb")
+const CIG_HAND := preload("res://assets/models/kirmes/hand_kippe.glb")
+const PACK_HAND := preload("res://assets/models/kirmes/hand_schachtel.glb")
 const GRIFF_STIL := preload("res://assets/models/kirmes/hand_griff.glb")
 var _name_tag: Label3D
 var _speaker: AudioStreamPlayer3D
@@ -779,6 +781,10 @@ func _process(delta: float) -> void:
 	else:
 		_remote(delta)
 		_fig.voice_amount=_talk_peak*clampf(_talk_t/.12,0.,1.)
+	var held_prop=game.prop(game.held(id))
+	_fig.smoke_holding=state==WALK and held_prop!=null and held_prop.kind in ["kippe","cigpack"]
+	var drawing:bool=_fig.smoke_holding and held_prop.kind=="kippe" and game.smoke.puff.has(id)
+	_fig.smoke_draw=lerpf(_fig.smoke_draw,1. if drawing else 0.,1.-exp(-delta*15.))
 	_fig.scream=on_ride and game.car.omega>1.2 and ko_t<=0.
 	if _friend_bands:_friend_bands.visible=game.friend_tape.has(id) and state==WALK
 	highfive_t=maxf(0.,highfive_t-delta)
@@ -859,10 +865,13 @@ func _camera(delta: float) -> void:
 		var prop=game.prop(game.held(id))
 		if prop and prop.kind in ["kippe","cigpack"]:
 			_grip_l.visible=false
+			_grip_r.visible=false # the dedicated hand is part of the one preview
 			var drawing:bool=prop.kind=="kippe" and game.smoke.puff.has(id)
-			var at:=Vector3(.10,-.13,-.30) if drawing else Vector3(.27,-.28,-.48)
-			_grip_r.position=at+Vector3(.055,-.04,.06)
-			if _carried_preview:_carried_preview.position=_carried_preview.position.lerp(at,minf(1.,delta*12.))
+			var at:=Vector3(.065,-.085,-.23) if drawing else Vector3(.21,-.175,-.49)
+			if _carried_preview:
+				var blend:=1.-exp(-delta*13.)
+				_carried_preview.position=_carried_preview.position.lerp(at,blend)
+				_carried_preview.rotation=_carried_preview.rotation.lerp(Vector3(-.06,-.12,0.) if drawing else Vector3(.10,-.12,-.08),blend)
 
 
 func net_state(pos: Vector3, qt: Quaternion, p: float, speed: float, flags: int) -> void:
@@ -900,6 +909,7 @@ func _preview_carried(code: int) -> void:
 				mi.layers = _masked_meshes[mi]
 		_masked_meshes.clear()
 		if is_instance_valid(_carried_preview):
+			_carried_preview.hide()
 			_carried_preview.queue_free()
 		_carried_preview = null
 		_carried_water = null
@@ -911,15 +921,22 @@ func _preview_carried(code: int) -> void:
 				# Eigene Kollision, Lage und Übertragung bleiben völlig unverändert.
 				_carried_preview = Node3D.new()
 				cam.add_child(_carried_preview)
+				var visual_source:Node=p.smoke_model if p.smoke_model else p
 				for child in p.get_children():
+					if p.smoke_model and child!=p.smoke_model:continue
 					if child is Node3D and not child is CollisionShape3D:
 						var copy := child.duplicate() as Node3D
 						_carried_preview.add_child(copy)
 						if child == p.water:
 							_carried_water = copy as MeshInstance3D
-						if child == p.tip:
-							_carried_tip = copy as MeshInstance3D
-				for mi: GeometryInstance3D in p.find_children("*","GeometryInstance3D",true,false):
+						if child==p.smoke_model:
+							copy.transform=Transform3D.IDENTITY
+							_carried_tip=copy.get_node_or_null("Glut") as MeshInstance3D
+				if p.smoke_model:
+					var hand:Node3D=game.world.style_model(CIG_HAND if p.kind=="kippe" else PACK_HAND)
+					hand.name="Raucherhand"
+					_carried_preview.add_child(hand)
+				for mi: GeometryInstance3D in visual_source.find_children("*","GeometryInstance3D",true,false):
 					_masked_meshes[mi] = mi.layers
 					mi.layers = LAYER_MIRROR
 				for mi: GeometryInstance3D in _carried_preview.find_children("*","GeometryInstance3D",true,false):
@@ -931,8 +948,8 @@ func _preview_carried(code: int) -> void:
 					_carried_preview.position = Vector3(0,-.65,-1.03)
 					_carried_preview.scale = Vector3.ONE*.78
 				elif p.kind in ["kippe","cigpack"]:
-					_carried_preview.position=Vector3(.27,-.28,-.48)
-					_carried_preview.scale=Vector3.ONE*1.25
+					_carried_preview.position=Vector3(.21,-.175,-.49)
+					_carried_preview.scale=Vector3.ONE
 				else:
 					_carried_preview.position = Vector3(0,-.38,-.88)
 					_carried_preview.scale = Vector3.ONE*.80

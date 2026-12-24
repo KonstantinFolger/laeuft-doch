@@ -1501,11 +1501,17 @@ func _smoke_test()->void:
 	await wait(.25)
 	var sm=game.smoke
 	var pack:Node=sm.pack_prop()
-	check("Fiktive Packung und vier physische Kippen angelegt",pack.active and sm.packs_left==12 and game.props.size()==23)
+	check("Kirmesluft und vier physische Kippen angelegt",pack.active and sm.packs_left==12 and game.props.size()==23)
 	_view(pack.global_position+Vector3(0,0,1.0),pack.global_position)
 	await wait(.18)
 	check("Packung ist im Fadenkreuz greifbar",game.me().find_target().get("code",0)==pack.code())
 	game.ask("req_grab",[pack.code()])
+	await wait(.18)
+	var ego:Player=game.me()
+	var packing:Node3D=ego._carried_preview
+	var shell:MeshInstance3D=pack.smoke_model.get_child(0)
+	check("Halbierte Schachtel als eigenes Modell, Kollision unverändert",shell.mesh.get_aabb().size.is_equal_approx(Vector3(.065,.0925,.0375)) and pack.find_children("*","CollisionShape3D",true,false)[0].shape.size.is_equal_approx(Vector3(.13,.185,.075)))
+	check("Eine separate Hand umfasst die Schachtel",packing!=null and packing.get_node_or_null("Raucherhand")!=null and not ego._grip_l.visible and not ego._grip_r.visible)
 	game.ask("req_smoke",["take",0])
 	var code:int=game.held(1)
 	var cig:Node=game.prop(code)
@@ -1514,12 +1520,26 @@ func _smoke_test()->void:
 	game.ask("req_smoke",["use",0])
 	await wait(.18)
 	check("Host-Glut auch an der Ego-Kippe sichtbar",sm.lit.has(code) and cig.tip.visible and game.me()._carried_tip!=null and game.me()._carried_tip.visible)
+	var idle:Vector3=ego._carried_preview.position
+	var dim:float=cig.tip.material_override.emission_energy_multiplier
+	check("Eine Kippe im Ego-Layer, die Welt-Originale nur im Spiegel",_smoke_layers(cig,ego))
+	check("Schmaler Spitzenrauch folgt der echten Ego-Glut",cig.smoke_wisp.emitting and cig.smoke_wisp.global_position.distance_to(ego._carried_tip.global_position)<.01 and cig.smoke_wisp.mesh is QuadMesh)
 	game.ask("req_smoke",["use",0])
 	check("Zug und kurze ruhige Hände",sm.puff.has(1) and sm.is_calm(1))
-	await wait(1.2)
+	await wait(.38)
+	check("Eine Hand geht beim Zug nach oben und zum Mund",ego._carried_preview.position.y>idle.y+.055 and ego._carried_preview.position.z>idle.z+.20 and not ego._grip_r.visible)
+	check("Glut leuchtet in beiden Ansichten beim Zug heller",cig.tip.material_override.emission_energy_multiplier>dim*2. and ego._carried_tip.material_override.emission_energy_multiplier>dim*2.)
+	check("Spiegelfigur führt die Kippe ebenfalls zum Mund",_smoke_grip(cig,ego,true))
+	await wait(.90)
+	var cloud:CPUParticles3D=sm.get_node_or_null("Atemwolke")
+	check("Ausatmen beginnt vier Zehntel Meter vor dem Mund und zieht vorwärts",cloud!=null and absf(ego.cam.to_local(cloud.global_position).z+.445)<.10 and cloud.direction.dot(-ego.cam.global_basis.z)>.94 and not cloud.local_coords)
+	check("Atemwolke hat weiches Kamera- und Hindernis-Fading",cloud!=null and cloud.mesh is QuadMesh and cloud.mesh.material.proximity_fade_enabled and cloud.mesh.material.distance_fade_min_distance>.1 and cloud.mesh.material.distance_fade_max_distance>.4)
+	check("Rauch und Feuer verwenden echte weiche transparente Texturen",_smoke_textures(sm))
 	check("Ausatmen endet, ruhige Hände halten kurz",not sm.puff.has(1) and sm.is_calm(1))
 	game.ask("req_drop",[Vector3(1,1,0)])
 	check("Kippe wirklich werfbar",game.held(1)==0 and cig.active and cig.linear_velocity.length()>.5)
+	await wait(.1)
+	check("Nach dem Wurf nur ein Weltmodell, Ego-Kopie weg",ego._carried_preview==null and cig.tip.layers==2 and cig.smoke_model.transform.is_equal_approx(Transform3D.IDENTITY))
 	var p:Player=game.me()
 	p.target={"kind":"fix"}
 	p.progress=0.
@@ -1599,6 +1619,13 @@ func _smoke_host()->void:
 	await until(func()->bool:return game.held(other)<=-101 and game.smoke.lit.has(game.held(other)),30)
 	var code:int=game.held(other)
 	check("Client hat hostgesteuerte Kippe angezündet",code<=-101 and game.smoke.lit.has(code))
+	await wait(.15)
+	var remote:Player=game.players[other]
+	var cig:Node=game.prop(code)
+	check("Host sieht eine Kippe direkt an der Client-Hand",_smoke_grip(cig,remote,false) and cig.tip.layers==2 and remote._carried_preview==null)
+	await until(func()->bool:return game.smoke.puff.has(other),8)
+	await wait(.32)
+	check("Host sieht Client-Hand beim Zug am Mund, keine Bauchkopie",_smoke_grip(cig,remote,true) and cig.tip.layers==2 and remote._carried_preview==null and cig.tip.material_override.emission_energy_multiplier>3.)
 	await until(func()->bool:return game.held(1)==code,20)
 	check("Echte Übergabe der Kippe an Host",game.held(1)==code and game.held(other)==0 and game.smoke.lit.has(code))
 	game.ask("req_smoke",["use",0])
@@ -1621,6 +1648,12 @@ func _smoke_join()->void:
 	game.ask("req_smoke",["use",0])
 	await until(func()->bool:return game.smoke.lit.has(code),7)
 	check("Client sieht vom Host gesetzte Glut",game.smoke.lit.has(code) and game.smoke.packs_left==11)
+	await wait(.25)
+	game.ask("req_smoke",["use",0])
+	await until(func()->bool:return game.smoke.puff.has(game.me().id),7)
+	await wait(.35)
+	check("Client hat nur eine eigene Kippe zwischen den Ego-Fingern",_smoke_layers(game.prop(code),game.me()) and game.me()._carried_preview.position.z>-.25)
+	await until(func()->bool:return not game.smoke.puff.has(game.me().id),5)
 	var other:Player=game.players[1]
 	var at:=other.global_position
 	_view(at+Vector3(0,.05,1.05),at+Vector3.UP)
@@ -1630,7 +1663,34 @@ func _smoke_join()->void:
 	check("Client sieht dieselbe Übergabe",game.held(1)==code and game.held(game.me().id)==0)
 	await until(func()->bool:return game.smoke.is_calm(1),5)
 	check("Client sieht ruhige Hände des Hosts",game.smoke.is_calm(1))
+	await wait(.32)
+	var cig:Node=game.prop(code)
+	check("Client sieht genau ein Weltmodell an der Host-Hand beim Ziehen",_smoke_grip(cig,other,true) and other._carried_preview==null and cig.tip.layers==2 and cig.tip.material_override.emission_energy_multiplier>3.)
 	finished+=1
+
+
+func _smoke_layers(cig:Node,p:Player)->bool:
+	return p._carried_preview!=null and p._carried_preview.get_node_or_null("Raucherhand")!=null and p._carried_tip!=null and p._carried_tip.layers==Player.LAYER_HAND and cig.tip.layers==Player.LAYER_MIRROR and not p._grip_r.visible and not p._grip_l.visible
+
+func _smoke_grip(cig:Node,p:Player,drawing:bool)->bool:
+	var filter:Vector3=cig.smoke_model.to_global(Vector3(0,0,.078))
+	return filter.distance_to(p._fig.smoke_palm())<.06 and (not drawing or filter.distance_to(p._fig.smoke_mouth())<.13)
+
+func _smoke_textures(sm:Node)->bool:
+	for particle in [sm.flames[0],sm.wisps[0]]:
+		if not particle.mesh is QuadMesh:return false
+		var mat:StandardMaterial3D=particle.mesh.material
+		if mat.billboard_mode!=BaseMaterial3D.BILLBOARD_PARTICLES or not mat.proximity_fade_enabled or mat.albedo_texture==null:return false
+		if particle.angular_velocity_max<=0. or particle.color_ramp.sample(1.).a>.01:return false
+	for path in ["wolke","flamme"]:
+		var tex:=load("res://assets/textures/rauch/"+path+".png") as Texture2D
+		var img:=tex.get_image() if tex else null
+		if img==null:return false
+		var maximum:=0.
+		for y in range(0,img.get_height(),8):
+			for x in range(0,img.get_width(),8):maximum=maxf(maximum,img.get_pixel(x,y).a)
+		if maximum<.3 or img.get_pixel(0,0).a>.001 or img.get_pixel(img.get_width()-1,0).a>.001:return false
+	return true
 
 
 func _slot_view()->void:

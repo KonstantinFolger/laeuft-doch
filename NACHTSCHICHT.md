@@ -482,3 +482,9 @@ Keine ERROR/WARNING/Leaks in diesen finalen Protokollen. Kein weiterer
 Spielcode geändert; dieses letzte Bundle enthält nur diesen Abnahme-
 Nachtrag. Die bekannte Grenze bleibt: kein realer Windows-EXE-Start,
 kein echter GPU-/Internet-/Mikrofon-Hardwaretest.
+
+## Nacht 34 – reine Rauch-Optik
+- Weiche, selbst erstellte RGBA-Wolken und züngelnde Flammen auf rotierenden Kamera-Billboards; transparente Ränder, Wachstum/Verblassen, Proximity Fade und Kamera-Distanzfade. Alle drei Spielbrandstellen nutzen das neue Material.
+- Ausatmen startet 40 cm vor der Mundposition in Blickrichtung und bleibt als Weltpartikel zurück. Dünner Spitzenrauch und beim Ziehen hellere Glut; zwei eigene Handmodelle, kleinere Schachtel und geglättete Ego-Handbewegung.
+- IK und visuelles Attachment am rechten Arm für lokale Spiegelfigur und Mitspieler. Nur ein sichtbares Weltmodell; keine zweite Kippe am Bauch. Physik, Regeln, Hitboxen, Geldbeträge und Zeitwerte unverändert. VERSION 30: bestehendes FX-Argument enthält die ID des Ausatmers, Paketformat unverändert. Keine Änderung an Pfützen-/Glitzer-Fix.
+- Godot 4.8 Import ohne Fehler; Rauchtest 35/35, Rauch-LAN Host 6/6 und Client 5/5, allgemeiner Selbsttest 49/49. Partikelparameter, Textur-Alpha, Anhangpositionen, Glut, Kameraabstand und Übergabe wurden headless geprüft. Keine echte Forward+-Grafikausgabe verfügbar: GPU-Eindruck und Depth-Fade im tatsächlichen Spiel noch nicht visuell verifiziert.

@@ -34,6 +34,8 @@ var speed := 0.0
 var pitch := 0.0
 var scream := false
 var voice_amount:=0.
+var smoke_holding:=false
+var smoke_draw:=0.
 var doll: Node3D
 var _parts := {}
 var _rest := {}
@@ -306,4 +308,64 @@ func _process(delta: float) -> void:
 			al = 2.9
 			ar = 2.9
 	var k := minf(1.0, delta * 18.0)
+	if smoke_holding:
+		al=-sw*.6
+		ar=.5
 	_animate_rig(ll, lr, al, ar, hd, tm, k)
+	if smoke_holding and kind=="aushilfe":_pose_smoking_arm()
+
+
+# Cosmetic two-bone IK for workers only. Both arm lengths come from the
+# same rest profile as the rig; no hand position or pose is sent over LAN.
+func smoke_mouth()->Vector3:
+	return _rig.global_transform * _rig.get_bone_global_pose(_rig_parts["mouth"]).origin
+
+func _pose_smoking_arm()->void:
+	var upper:int=_rig_parts["arm_r"]
+	var lower:int=_rig_parts["forearm_r"]
+	var arm:=_rig.get_bone_global_pose(upper)
+	var fore:=_rig.get_bone_global_pose(lower)
+	var shoulder:=arm.origin
+	var rest_upper:Transform3D=_rig_rest["arm_r"]
+	var rest_lower:Transform3D=_rig_rest["forearm_r"]
+	var wrist_rest:Vector3=2.*_physical["forearm_r"][0]-_physical["forearm_r"][1]
+	var wrist_offset:=rest_lower.affine_inverse()*wrist_rest
+	var l1:=rest_upper.origin.distance_to(rest_lower.origin)
+	var l2:=rest_lower.origin.distance_to(wrist_rest)
+	var target_world:=to_global(Vector3(.29,1.12,-.22)).lerp(smoke_mouth()+global_basis*Vector3(.075,-.028,-.043),smoke_draw)
+	var target:=_rig.global_transform.affine_inverse()*target_world
+	var to:=target-shoulder
+	var d:=clampf(to.length(),absf(l1-l2)+.005,l1+l2-.004)
+	var axis:=to.normalized()
+	var pole:=_rig.global_basis.inverse()*global_basis*Vector3(.8,-.9,.15)
+	var bend:Vector3=(pole-axis*axis.dot(pole)).normalized()
+	var along:float=(l1*l1-l2*l2+d*d)/(2.*d)
+	var elbow:Vector3=shoulder+axis*along+bend*sqrt(maxf(0.,l1*l1-along*along))
+	var wrist:=shoulder+axis*d
+	arm.basis=Basis(Quaternion((fore.origin-shoulder).normalized(),(elbow-shoulder).normalized()))*arm.basis
+	_rig.set_bone_global_pose(upper,arm)
+	_rig.force_update_all_bone_transforms()
+	fore=_rig.get_bone_global_pose(lower)
+	var old_dir:Vector3=fore.basis*wrist_offset
+	fore.basis=Basis(Quaternion(old_dir.normalized(),(wrist-elbow).normalized()))*fore.basis
+	fore.origin=elbow
+	_rig.set_bone_global_pose(lower,fore)
+	_rig.force_update_all_bone_transforms()
+
+func smoke_palm()->Vector3:
+	var rest_lower:Transform3D=_rig_rest["forearm_r"]
+	var wrist_rest:Vector3=2.*_physical["forearm_r"][0]-_physical["forearm_r"][1]
+	var palm_offset:=rest_lower.affine_inverse()*(wrist_rest+Vector3(0,-.05,-.02))
+	return _rig.global_transform * (_rig.get_bone_global_pose(_rig_parts["forearm_r"])*palm_offset)
+
+func smoke_grip_transform(item:String)->Transform3D:
+	var palm:=smoke_palm()
+	var forward:Vector3=-global_basis.z.normalized()
+	if item=="cigpack":
+		return Transform3D(global_basis.orthonormalized()*Basis(Vector3.UP,PI),palm+forward*.064)
+	# Filter stays next to the fingers; as the hand rises the cigarette points
+	# away from the mouth, not through the face or through the belly.
+	var away:=palm-smoke_mouth()
+	var direction:Vector3=forward.lerp(away.normalized() if away.length()>.02 else forward,smoke_draw).normalized()
+	if absf(direction.dot(Vector3.UP))>.96:direction=forward
+	return Transform3D(Basis.looking_at(direction,Vector3.UP),palm+direction*.070)

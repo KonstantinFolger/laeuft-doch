@@ -14,6 +14,9 @@ var kind := ""
 var active := false
 var water: MeshInstance3D
 var tip:MeshInstance3D
+var smoke_model:Node3D
+var smoke_wisp:CPUParticles3D
+const SMOKE_ART:=preload("res://scripts/rauchbild.gd")
 var _net_pos := Vector3.ZERO
 var _net_quat := Quaternion.IDENTITY
 
@@ -63,37 +66,43 @@ func setup(g: Node, i: int, k: String) -> void:
 			size=Vector3(.13,.185,.075)
 			mass=.28
 			continuous_cd=true
+			smoke_model=Node3D.new()
+			smoke_model.name="Rauchmodell"
+			add_child(smoke_model)
 			var paper:=StandardMaterial3D.new()
 			paper.albedo_color=Color("dfd0a6")
 			paper.roughness=.82
-			var shell:MeshInstance3D=w.prim(w._beveled_box(size),"wood",self,Vector3.ZERO)
+			var shell:MeshInstance3D=w.prim(w._beveled_box(size*.5),"wood",smoke_model,Vector3.ZERO)
 			shell.material_override=paper
-			var stripe:MeshInstance3D=w.prim(_box(Vector3(.125,.059,.006)),"metal",self,Vector3(0,.034,.039))
+			var stripe:MeshInstance3D=w.prim(_box(Vector3(.0625,.0295,.003)),"metal",smoke_model,Vector3(0,.017,.0195))
 			var red:=StandardMaterial3D.new()
 			red.albedo_color=Color("9d4137")
 			red.roughness=.75
 			stripe.material_override=red
-			var name_tag:Label3D=w.label("KIRMESLUFT",.018,Color("f7e0b0"),self)
-			name_tag.position=Vector3(0,.035,.043)
-			var small:Label3D=w.label("NUR IM SPIEL",.011,Color("4b463d"),self)
-			small.position=Vector3(0,-.045,.040)
+			var name_tag:Label3D=w.label("KIRMESLUFT",.009,Color("f7e0b0"),smoke_model)
+			name_tag.position=Vector3(0,.0175,.0215)
+			var small:Label3D=w.label("SCHMECKT NACH\nAUTOSCOOTER",.0048,Color("4b463d"),smoke_model)
+			small.position=Vector3(0,-.023,.020)
 		"kippe":
 			size=Vector3(.036,.036,.154)
 			mass=.12
 			continuous_cd=true
+			smoke_model=Node3D.new()
+			smoke_model.name="Rauchmodell"
+			add_child(smoke_model)
 			var white:=StandardMaterial3D.new()
 			white.albedo_color=Color("ece1c7")
 			white.roughness=.87
-			var body:MeshInstance3D=w.prim(_cyl(.014,.014,.105),"wood",self,Vector3(0,0,-.018))
+			var body:MeshInstance3D=w.prim(_cyl(.014,.014,.105),"wood",smoke_model,Vector3(0,0,-.018))
 			body.rotation.x=PI*.5
 			body.material_override=white
 			var filter:=StandardMaterial3D.new()
 			filter.albedo_color=Color("a97d46")
 			filter.roughness=.92
-			var end:MeshInstance3D=w.prim(_cyl(.014,.014,.044),"wood",self,Vector3(0,0,.056))
+			var end:MeshInstance3D=w.prim(_cyl(.014,.014,.044),"wood",smoke_model,Vector3(0,0,.056))
 			end.rotation.x=PI*.5
 			end.material_override=filter
-			tip=w.prim(_cyl(.014,.014,.012),"metal",self,Vector3(0,0,-.075))
+			tip=w.prim(_cyl(.014,.014,.012),"metal",smoke_model,Vector3(0,0,-.075))
 			tip.rotation.x=PI*.5
 			var ember:=StandardMaterial3D.new()
 			ember.albedo_color=Color("ff682e")
@@ -101,7 +110,12 @@ func setup(g: Node, i: int, k: String) -> void:
 			ember.emission=Color("ef481c")
 			ember.emission_energy_multiplier=1.5
 			tip.material_override=ember
+			tip.name="Glut"
 			tip.visible=false
+			smoke_wisp=SMOKE_ART.particles(false,true,true)
+			smoke_wisp.name="Spitzenrauch"
+			add_child(smoke_wisp)
+			smoke_wisp.top_level=true
 		"seat":
 			size = Vector3(.5,.5,.5)
 			var seat: Node3D = w.style_model(SEAT_STIL)
@@ -111,6 +125,8 @@ func setup(g: Node, i: int, k: String) -> void:
 	var c := CollisionShape3D.new()
 	c.shape = _box_shape(size)
 	add_child(c)
+	# Render attachment is evaluated after players and their Skeleton3D poses.
+	if smoke_model:process_priority=20
 	put_away()
 
 
@@ -143,6 +159,8 @@ func put_away() -> void:
 	active = false
 	visible = false
 	freeze = true
+	if smoke_wisp:smoke_wisp.emitting=false
+	if smoke_model:smoke_model.transform=Transform3D.IDENTITY
 
 
 func appear(xf: Transform3D, vel := Vector3.ZERO) -> void:
@@ -214,3 +232,34 @@ func _physics_process(delta: float) -> void:
 		water.visible = game.bucket_full
 	if tip:
 		tip.visible=game.smoke.lit.has(code())
+
+
+# Only the render root follows an animated hand. The rigid body, collider,
+# host position and packet format still use the original HOLD transforms.
+func _process(_delta:float)->void:
+	if smoke_model==null or game==null or not active:return
+	var holders:Array=game.holders(code())
+	var holder:Node=game.players.get(holders[0]) if not holders.is_empty() else null
+	if holder and holder.state==holder.WALK:
+		smoke_model.global_transform=holder._fig.smoke_grip_transform(kind)
+	else:
+		smoke_model.transform=Transform3D.IDENTITY
+		# Keep the smaller box seated on the same bottom face of the original
+		# collider, even on its side; no change to physical reach or targeting.
+		if kind=="cigpack" and holder==null:
+			var b:=global_basis.orthonormalized()
+			var support:=absf(b.x.y)*.065+absf(b.y.y)*.0925+absf(b.z.y)*.0375
+			smoke_model.global_position-=Vector3.UP*support*.5
+	if tip:
+		var on:bool=game.smoke.lit.has(code())
+		var drawing:bool=holder!=null and game.smoke.puff.has(holder.id)
+		tip.visible=on
+		var ember:=tip.material_override as StandardMaterial3D
+		ember.emission_energy_multiplier=4.2 if drawing else 1.15
+		ember.emission=Color("ff9442") if drawing else Color("e44b1a")
+		var visual_tip:Node3D=tip
+		var local_hand:bool=holder!=null and holder.is_me and holder._carried_code==code() and is_instance_valid(holder._carried_tip)
+		if local_hand:visual_tip=holder._carried_tip
+		smoke_wisp.layers=holder.LAYER_HAND if local_hand else 2
+		smoke_wisp.global_transform=Transform3D(Basis.IDENTITY,visual_tip.global_position)
+		smoke_wisp.emitting=on

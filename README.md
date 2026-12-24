@@ -218,7 +218,7 @@ einem Hütchen folgen, E wählen und bei Betrug G am Gast zum Schubsen.
 Kurz vor Feierabend: J/N für den Münzwurf des Chefs. Automaten und
 Hütchen dürfen netto nur die halbe Kasse leeren. Kein Echtgeld.
 
-### Kirmesluft (fiktive Spielmechanik)
+### Kirmesluft
 Schachtel beim Drehwurm mit E nehmen, R entnimmt eine Kippe. R bei der
 Kippe: anzünden oder ziehen; C schnippen, H einem nahen Kumpel im Blick
 zustecken, E ablegen, Linksklick werfen. Kurz ruhige Reparaturhände,
@@ -242,7 +242,7 @@ und gibt deren SHA256 aus: alle LAN-Instanzen müssen dieselbe Abrechnung sehen.
 Optionaler Quatsch-Tag für zwei Testinstanzen: `-- nachtcrew=20261225,1.5,2,0,1,2` (Host)
 und `-- nachtcrew=20261225,1.5,2,1,1,2` (Client). Dev-Plan 2 spielt dieselbe
 normale Schicht, nimmt sich Zeit für Abklatschen, Tape, Tragen/Selbstbefreiung,
-fiktive Kirmesluft, Cartfahrt und die vorhandenen Spielgeldstände. Keine
+Kirmesluft, Cartfahrt und die vorhandenen Spielgeldstände. Keine
 Positions- oder Geldinjektion, kein Echtgeld. Die Quatschaktionen werden erst
 bei tatsächlicher Bestätigung gezählt und der optionale Test meldet fehlende
 Abdeckung ausdrücklich statt einen ungespielten Versuch als grün zu werten.
