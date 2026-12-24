@@ -77,7 +77,7 @@ var carry_grace:Dictionary={}
 var holds := {}                  # Peer -> Ding-Nummer
 var cargo := 0                   # Ding in der Schubkarre
 var bucket_full := false
-var dixi := PackedInt32Array([0, 0, 0])
+var dixi := PackedInt32Array([0, 0, 0, 0, 0])
 var up := {}
 var tape := 0
 var day := 0
@@ -681,7 +681,7 @@ func _clear_yard() -> void:
 	carry_grace.clear()
 	cargo = 0
 	bucket_full = false
-	dixi = PackedInt32Array([0, 0, 0])
+	dixi = PackedInt32Array([0, 0, 0, 0, 0])
 	_line.clear()
 	car.reset()
 	side.reset()
@@ -843,7 +843,8 @@ func _end_day() -> void:
 	for a in actors:
 		if a.state != Actor.HIDDEN and a.ko:
 			bodies += 1
-	var stashed := dixi[0] + dixi[1] + dixi[2]
+	var stashed := 0
+	for count in dixi:stashed+=count
 	var side_total:=0
 	for s in side.states:side_total+=int(s["total"])
 	var lines:Array=[]
@@ -1568,6 +1569,8 @@ func req_put(kind: String, arg: int) -> void:
 				effect("thud", car.seat_pos(arg))
 		"dixi":
 			if a == null or arg < 0 or arg >= dixi.size():
+				return
+			if arg>=3 and (not players.has(id) or players[id].global_position.distance_to(Carousel.DIXI[arg]+Vector3.UP)>3.3):
 				return
 			if dixi[arg] >= Carousel.DIXI_ROOM:
 				say_to(id, "Da passt keiner mehr rein. Echt nicht.")
