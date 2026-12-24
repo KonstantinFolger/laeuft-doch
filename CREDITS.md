@@ -155,3 +155,9 @@ Skript `tools/kirmes/rauchtexturen.py`. Zwei selbst modellierte Griffposen
 - Gehäuse, Chromrahmen, Schrammen, Aufkleber und Kaugummi: eigene Blender-Geometrie (`tools/kirmes/automat.py`).
 - Gemalte Walzensymbole: selbst gezeichnete Textur (`tools/kirmes/automat_symbole.py`), keine fremden Bilder.
 - Gewinn, Niete und Chefreaktion: ausschließlich Ausschnitte/Retime der bereits im Spiel vorhandenen `musik_buden.wav`, `horn.wav` und `chef_pa9.wav` (`tools/kirmes/automat_audio.py`), keine neuen fremden Aufnahmen.
+
+## Werkstattmechanik
+Eigene prozedurale Spielgeometrie für Ersatzschrauben, Bratwurst, Kaugummi,
+Dixi-Tür, Pfuschdarstellungen, Bremshebel, Spannrad und Kabelanschlüsse in
+`scripts/prop.gd`, `scripts/carousel.gd` und `scripts/reparieren.gd`.
+Vorhandene Projektgeräusche werden wiederverwendet; keine neuen Fremdassets.

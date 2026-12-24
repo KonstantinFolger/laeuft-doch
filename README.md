@@ -251,3 +251,6 @@ bei tatsächlicher Bestätigung gezählt und der optionale Test meldet fehlende
 Abdeckung ausdrücklich statt einen ungespielten Versuch als grün zu werten.
 Die ersten beiden Pläne bleiben unverändert und die normalen Spieler sehen
 keinen Dev-Schalter.
+
+Die gezielten Automatentests laufen zusätzlich mit
+`godot --headless --path . --script res://tools/kirmes/automat_test.gd`.
