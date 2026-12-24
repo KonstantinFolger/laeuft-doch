@@ -23,6 +23,7 @@ var lamp_on := false
 var working := false
 var talking := false
 var target := {}
+var _work_lost:=0.
 var progress := 0.0
 var cam: Camera3D
 var controls := true
@@ -530,6 +531,10 @@ func find_target() -> Dictionary:
 			if not t.is_empty():
 				score = q
 				best = t
+	# A clearly aimed-at panel button shouldn't be displaced by a guest
+	# walking behind/east of it. Exact guest/prop aim remains possible.
+	if code==0 and score<.63 and best.get("kind","") in ["lever","bars","estop","side_control","event_action"]:
+		return best
 	for cart in game.carts:
 		var aim := _aim(cart.global_position+Vector3.UP*.85,1.25,3.8)
 		var rear := _aim(cart.load_pos(),.66,3.5)
@@ -579,9 +584,14 @@ func find_target() -> Dictionary:
 func _interact(delta: float) -> void:
 	var t := find_target()
 	if t.hash() != target.hash():
-		target = t
-		progress = 0.0
-	working = false
+		if working and Input.is_action_pressed("use") and target.get("kind","") in ["fix","side_repair","mate"] and _work_lost<.20:
+			_work_lost+=delta
+		else:
+			target=t
+			progress=0.
+			_work_lost=0.
+	else:_work_lost=0.
+	working=false
 	if not controls:
 		return
 	var use := Input.is_action_just_pressed("use")

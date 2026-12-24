@@ -16,7 +16,8 @@ const Dev := preload("res://scripts/dev.gd")
 
 enum Phase { MENU, WORK, RESULT }
 
-const VERSION := "laeuft-doch-16" # Ansager-Spruch und seltene Verhaspler.
+const VERSION := "laeuft-doch-17" # Abrechnungs-Rejoin und Aufräumen beim Verlassen.
+var last_result:Dictionary={}
 var pa_intro_done:=false
 var pa_intro_t:=0.
 var pa_rng:=RandomNumberGenerator.new()
@@ -28,7 +29,7 @@ const PORT := 24817
 const SPAWNS: Array[Vector3] = [Vector3(-52.0, 0.1, 1.6), Vector3(-53.3, 0.1, 2.2), Vector3(-50.7, 0.1, 2.2), Vector3(-52.0, 0.1, 3.2)]
 const GUESTS := 26
 const QUEUE_MAX := 14
-const DOOR := Vector3(-45.3, 0.05, 24.0)   # zwischen den Buden kommen und gehen die Leute
+const DOOR := Vector3(-47.6, 0.05, 24.0)   # freie Spur westlich der Bank an z=21,5
 const DAY_TIME := 360.0
 const RIDE_TIME := 40.0
 const FARE := 0.12          # Euro je Fahrgast, Sekunde und Tempostufe
@@ -329,11 +330,27 @@ func _on_peer_left(id: int) -> void:
 	_let_go_of(id)
 	holds.erase(id)
 	hangs.erase(id)
+	friend_tape.erase(id)
+	friend_cooldown.erase(id)
+	carry_grace.erase(id)
+	smoke.puff.erase(id)
+	smoke.calm.erase(id)
+	smoke.cough_due.erase(id)
+	gamble.votes.erase(id)
 	var k := seats.find(id)
 	if k >= 0:
 		seats[k] = 0
+	# Remove the local representation now; broadcast only after ENet has
+	# finished removing the peer from the transport.
+	_apply(day)
+	_peer_left_sync.call_deferred(who)
+
+
+func _peer_left_sync(who:String)->void:
+	if not is_server() or phase==Phase.MENU:return
 	push()
-	rpc("say", "%s hat gekündigt." % who)
+	if names.size()>1:rpc("say","%s hat gekündigt."%who)
+	else:say("%s hat gekündigt."%who)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -344,11 +361,16 @@ func hello(display_name: String, version := "") -> void:
 	if version != VERSION:
 		rpc_id(id, "refused", "Der Host hat eine andere Version. Ladet beide die neueste.")
 		return
+	if names.size()>=4 and not names.has(id):
+		rpc_id(id,"refused","Vier Aushilfen sind schon zu viel.")
+		return
 	names[id] = display_name.strip_edges().left(16) if display_name.strip_edges() != "" else "Aushilfe %d" % names.size()
 	if phase==Phase.WORK and time_left>DAY_TIME*.7 and names.size()>crew_peak:
 		crew_peak=names.size()
 		quota=crew_quota(day,crew_peak)
 	push()
+	if phase==Phase.RESULT and not last_result.is_empty():
+		rpc_id(id,"result",last_result["head"],last_result["lines"],last_result["money"],last_result["good"],last_result["day"])
 	rpc("say", "%s ist zum Dienst erschienen." % names[id])
 
 
@@ -637,6 +659,7 @@ func day_awards()->Array:
 
 func new_day() -> void:
 	_clear_yard()
+	last_result.clear()
 	day += 1
 	crew_peak=maxi(1,names.size())
 	quota = crew_quota(day,crew_peak)
@@ -715,13 +738,16 @@ func _end_day() -> void:
 	money -= quota
 	fired = not ok
 	phase = Phase.RESULT
+	var head:="LÄUFT DOCH!" if ok else "GEFEUERT."
+	last_result={"head":head,"lines":lines.duplicate(true),"money":money,"good":ok,"day":day}
 	push()
 	effect("pa",Vector3.ZERO,9)
-	rpc("result", "LÄUFT DOCH!" if ok else "GEFEUERT.", lines, money, ok, day)
+	rpc("result",head,lines,money,ok,day)
 
 
 @rpc("authority", "call_local", "reliable")
 func result(head: String, lines: Array, total: int, good: bool, d: int) -> void:
+	fired=not good
 	sfx.ui("stamp", 0.0)
 	hud.show_result(head, lines, total, good, d)
 
@@ -771,6 +797,7 @@ func board_next() -> void:
 		if a.state == Actor.QUEUE and a.global_position.distance_to(_slot(n)) < 2.0:
 			_line.remove_at(n)
 			a.state = Actor.BOARD
+			a.t=0.
 			a.link = free
 			return
 
@@ -1575,8 +1602,10 @@ func _guests_tick(delta: float) -> void:
 					if randf() < 0.5:
 						effect("boss", a.centre())
 			Actor.BOARD:
-				if not car.still() or car.bars or seats[a.link] != 0 or car.seat[a.link] == Carousel.TORN:
+				a.t+=delta
+				if not car.still() or car.bars or seats[a.link] != 0 or car.seat[a.link] == Carousel.TORN or a.t>13.:
 					a.state = Actor.QUEUE
+					a.t=0.
 					_line.push_front(a.idx)
 				elif a.walk_to(car.seat_foot(a.link), 2.6, delta, 0.6):
 					seats[a.link] = a.code()
@@ -1588,8 +1617,10 @@ func _guests_tick(delta: float) -> void:
 					a.t+=delta
 					if a.walk_to(a.side_exit,2.4,delta,.55) or a.t>7.0:
 						a.gone()
-				elif a.walk_to(DOOR, 2.4, delta, 1.2):
-					a.gone()
+				else:
+					a.t+=delta
+					if a.walk_to(DOOR,2.4,delta,1.2) or (a.t>28. and not someone_near(a.global_position,10.)):
+						a.gone()
 			Actor.ANGRY:
 				_angry(a, delta)
 			Actor.THIEF:
@@ -1611,6 +1642,7 @@ func _angry(a: Actor, delta: float) -> void:
 			best = p
 	if best == null or a.t > 16.0:
 		a.state = Actor.LEAVE
+		a.t=0.
 		return
 	if a.walk_to(best.global_position, 4.3*float(a.persona()["walk"]), delta, 1.0):
 		var d := best.global_position - a.global_position
@@ -1619,6 +1651,7 @@ func _angry(a: Actor, delta: float) -> void:
 		effect("slap", best.global_position + Vector3.UP * 1.2)
 		if a.fig.kind=="oma":rpc("guest_line",a.idx,"DAS WAR DIE HANDTASCHE!")
 		a.state = Actor.LEAVE
+		a.t=0.
 
 
 ## Schubkarre kippt bei Tempo oder scharfen Kurven

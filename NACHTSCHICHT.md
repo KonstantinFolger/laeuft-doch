@@ -93,3 +93,14 @@ Forward+ und echte GPU-Metriken am Cloud-PC bislang nicht verfügbar; lokale Dis
 - Spätere TÜV-, Sturm- und Feierabenddurchsage können mit 5,5 % Wahrscheinlichkeit eine passende, verständliche Versprecher-Variante enthalten. Drei neue Varianten mit derselben Stimme, keine Veränderung der spielwichtigen Information.
 - Netzwerkversion 16. Eigene neue Texte/Sprachsynthese mit dem bereits dokumentierten Generator.
 - 87 Prüfungen grün: Ansager/Ton 16, Selbsttest 47, tatsächlicher Host-Client-Spruch 3, Viererparty 21.
+
+## E01 – vollständige Solo- und Viererschicht
+Echte Eingabe-Bots, keine Teleports während der Schicht, keine manipulierten Einnahmen. Solotag: 235 € verdient, 205 € vor 300er Quote, gescheitert. Vier echte LAN-Spielinstanzen: alle sahen dieselbe Abrechnung, 408 € verdient, 353 € vor 650er Quote, gescheitert; Riesenrad 192 €, Hilde/Spuk 0 €. Je acht Zwischenfälle, Solo-Einweisung vor 90 s fertig. Beide Tagestests beendet, nicht als bestandene Quote ausgegeben.
+
+Drei größte Schwachstellen:
+1. Besucherfluss: ab Fahrt 3 nur 1–3 Gäste. Alte Eingangsspur kreuzte tatsächlich eine Bank (3 Kollisionshits). Neue Spur frei (0), festhängende Boarding-Gäste neu einordnen, abseits verklemmte Abreisende freigeben, bezahlten Sitzstatus auch im Netz synchronisieren. Isolierter Flow-Test vor und nach Aussteigen jeweils 12 belegte Sitze.
+2. Bedienung/Lesbarkeit: verfehlte Bügel und abgebrochene Reparaturen. Treffbereich der drei Pultknöpfe erweitert, exakt anvisierte Pulte vor durchlaufenden Gästen priorisiert, kurze Zielwackler beim Halten toleriert. Einweisung erklärt automatisches Einsteigen; Abrechnung mit 15 Zeilen scrollt, keine überdeckenden Menü-/HUD-Layer. Beitritt zur Abrechnung erhält Ergebniszustand; Abmeldung wird nach Transportabmeldung synchronisiert.
+3. Nebenfahrten: zwei Koop-Rollen scheiterten an Zugängen. Tatsächlicher Rampentest zeigte eine echte Blockade durch das Hilde-Wartungspult **direkt am Rampenausgang**. Wartungspult neben den Gang versetzt, Kettenteil und aussteigende Gäste erscheinen auf statt unter der erhöhten Plattform. Neuer Rampentest läuft bis zum Pult und startet die Fahrt; Spukpult ebenso zu Fuß erreicht. Kleine Wegweiser; Probe plant blockierte Rasterzellen neu.
+
+Netzwerkversion 17. Erst die nächste volle Runde zeigt, wie stark sich die echte Quote durch diese Fixes verbessert.
+E01 Fix-Abnahme: 143 Prüfungen grün (19 gezielte Flow-/Pult-/Zugangs-/Layout-Prüfungen, 47 Selbsttest, 36 Fahr-/Map, 6 echter Beitritt zur Abrechnung/Weiterstart/Abmeldung, 21 Viererparty, 14 Politur). Dazu die fünf vollständig durchgelaufenen Tages-Spielinstanzen oben. Glitzer- und Pfützenshader unverändert.

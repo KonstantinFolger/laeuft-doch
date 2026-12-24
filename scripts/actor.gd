@@ -117,6 +117,8 @@ func home(pos: Vector3, yaw := 0.0, st := QUEUE) -> void:
 	global_transform = Transform3D(Basis(Vector3.UP, yaw), pos)
 	velocity = Vector3.ZERO
 	state = st
+	t=0.
+	_stuck=0.
 	_detour_t = 0.0
 	_last = pos
 
@@ -228,12 +230,14 @@ func stand_up(st: int) -> void:
 func pack(out: PackedFloat32Array) -> void:
 	var xf := doll.root_xf() if doll else global_transform
 	var q := Quaternion(xf.basis.orthonormalized())
-	out.append_array(PackedFloat32Array([idx, state + (100 if ko else 0), link, xf.origin.x, xf.origin.y, xf.origin.z, q.x, q.y, q.z, q.w]))
+	out.append_array(PackedFloat32Array([idx, state + (100 if ko else 0) + (200 if paid else 0), link, xf.origin.x, xf.origin.y, xf.origin.z, q.x, q.y, q.z, q.w]))
 
 
 # ------------------------------------------------------------------ nur Clients
 func unpack(a: PackedFloat32Array, o: int) -> void:
 	var s := int(a[o + 1])
+	paid=s>=200
+	s=s%200
 	ko = s >= 100
 	s = s % 100
 	link = int(a[o + 2])

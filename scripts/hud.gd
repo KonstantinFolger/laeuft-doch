@@ -505,7 +505,7 @@ func _tutorial(delta:float,p:Node)->void:
 		if k<0:count+=1
 	if count>0:_had_riders=true
 	if tutorial_stage==0 and (p.global_position.distance_to(_guide_start)>2. or _guide_t>8.):tutorial_stage=1
-	if tutorial_stage==1 and (game.held(p.id)<0 or count>0):tutorial_stage=2
+	if tutorial_stage==1 and (game.guest(game.held(p.id))!=null or count>0):tutorial_stage=2
 	if tutorial_stage==2 and count>0:tutorial_stage=3
 	if tutorial_stage==3 and game.car.bars:tutorial_stage=4
 	if tutorial_stage==4 and game.car.level>=1:tutorial_stage=5
@@ -516,8 +516,8 @@ func _tutorial(delta:float,p:Node)->void:
 	_guide.visible=tutorial_stage<7
 	var titles:=["ANFANGEN","GÄSTE HOLEN","EINSTEIGEN","SICHERN","FAHREN","KASSE MACHEN","PANNEN & QUOTE"]
 	var steps:=["WASD laufen · Maus schauen. Drehwurm und Gäste stehen direkt vor dir.",
-		"Zur Schlange neben dem Drehwurm. Gast ansehen und E zum Packen.",
-		"Zum leeren Sitz. Gast mit E hineinstopfen. Mehr Gäste bringen mehr Geld.",
+		"Bügel offen lassen. Gäste steigen von selbst ein; mit E kannst du nachhelfen.",
+		"Zum leeren Sitz und mit E hineinstopfen – oder auf die automatische Besetzung warten.",
 		"Am Pult den Bügelschalter ansehen und E drücken. Erst danach fahren.",
 		"Hebel ansehen: E schneller, R langsamer. Stufe 2–3 ist am Anfang gut.",
 		"Geld wächst während der Fahrt. Mit R anhalten, Bügel öffnen. Gäste bezahlen beim Aussteigen.",
@@ -630,6 +630,8 @@ func show_result(head: String, lines: Array, total: int, good: bool, day: int) -
 	_clear_result()
 	_settings.hide()
 	_pause.visible = false
+	_menu.visible=false
+	_cam_ui.visible=false
 	if game.me():
 		game.me().controls = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -648,7 +650,8 @@ func show_result(head: String, lines: Array, total: int, good: bool, day: int) -
 	p.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	p.offset_left = -330
 	p.offset_right = 330
-	p.offset_top = -300
+	p.offset_top = -310
+	p.offset_bottom=310
 	_result.add_child(p)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
@@ -659,13 +662,22 @@ func show_result(head: String, lines: Array, total: int, good: bool, day: int) -
 	var h := _paper(v, 34, _bold, Color(0.08, 0.42, 0.16) if good else Color(0.70, 0.08, 0.06))
 	h.text = head
 	h.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	h.custom_minimum_size.x = 590
+	h.custom_minimum_size.x = 560
+	var scroll:=ScrollContainer.new()
+	scroll.name="AbrechnungZeilen"
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	v.add_child(scroll)
+	var rows:=VBoxContainer.new()
+	rows.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	rows.add_theme_constant_override("separation",4)
+	scroll.add_child(rows)
 	for l in lines:
 		if l[1]==null:
-			var award:=_paper(v,14,_mono,Color("79522c"))
+			var award:=_paper(rows,14,_mono,Color("79522c"))
 			award.text="★ "+str(l[0])
 			award.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-		else:_money_row(v, l[0], l[1], ink, 16)
+		else:_money_row(rows, l[0], l[1], ink, 16)
 	v.add_child(HSeparator.new())
 	_money_row(v, "Bleibt in der Kasse", total, ink, 22)
 	_button("Nächster Tag" if good else "Noch mal von vorn", v, func() -> void: game.ask("req_next", []), true)
@@ -684,6 +696,7 @@ func _money_row(parent: Control, text: String, amount: int, ink: Color, size: in
 	parent.add_child(h)
 	var a := _paper(h, size, _mono, ink)
 	a.text = text
+	a.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var b := _paper(h, size, _mono, ink if amount >= 0 else Color(0.70, 0.08, 0.06))
 	b.text = euro(amount)

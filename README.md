@@ -46,7 +46,7 @@ zwei am Betriebshof. Der Host entscheidet über Fahrzeuge und Ladung.
 
 - **Q** vom Fahrersitz oder neben einem freien Wagen aktiviert die Winde. Mit leeren Händen einen Baum oder großen Fels in bis zu 19 m Entfernung anvisieren, um den eigenen Wagen heranzuziehen. Einen zweiten Wagen anvisieren, um ihn zu bergen. Erneut **Q** löst das Seil. Bei blockiertem Zugweg schaltet die Winde ab.
 - Die breite Lichterbrücke verbindet Drehwurm und Hof. Im Bach treiben auch Gäste und lose Ladung ein Stück flussabwärts. Die Strömung trägt dich ans Ufer, seitliches Steuern hilft.
-- Für Koop müssen alle Netzwerkversion 16 verwenden.
+- Für Koop müssen alle Netzwerkversion 17 verwenden.
 
 Die neuen Prüfungen laufen mit `-- routentest`, `-- bachtest` und `-- windentest`. Für die gemeinsame Bergungsprobe zuerst `-- talnethost` starten und in der zweiten Instanz `-- talnetjoin`.
 
@@ -198,3 +198,8 @@ Schachtel beim Drehwurm mit E nehmen, R entnimmt eine Kippe. R bei der
 Kippe: anzünden oder ziehen; C schnippen, H einem nahen Kumpel im Blick
 zustecken, E ablegen, Linksklick werfen. Kurz ruhige Reparaturhände,
 danach Husten. Spielbrände mit Wassereimer löschen; TÜV-Strafe 20 €.
+
+`-- nachttag=20261224,2` prüft einen ganzen Solotag mit echter Eingabe.
+Für die Viererschicht: `-- nachtkooph=20261224,1` und drei lokale Instanzen
+mit `-- nachtkoopj=20261224,1,1`, `...,2` und `...,3`. Der Host protokolliert
+die tatsächlichen Tageseinnahmen, getrennt vom erfolgreichen Testablauf.

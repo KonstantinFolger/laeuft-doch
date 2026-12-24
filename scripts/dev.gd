@@ -50,6 +50,23 @@ func _ready() -> void:
 			await _oma_shots(a.trim_prefix("oma-bilder="))
 		elif a.begins_with("zonen-bilder="):
 			await _zone_shots(a.trim_prefix("zonen-bilder="))
+		elif a.begins_with("nachttag="):
+			var params:=a.trim_prefix("nachttag=").split(",")
+			var probe=preload("res://scripts/nachtprobe.gd").new()
+			add_child(probe)
+			await probe.run(game,430.,int(params[0]),float(params[1]) if params.size()>1 else 1.,"solo",0,1,true)
+			check("Ganze Solo-Tagesschicht tatsächlich abgeschlossen",probe.completed_day)
+			probe.queue_free()
+			finished+=1
+		elif a.begins_with("nachtkooph=") or a.begins_with("nachtkoopj="):
+			var hosting:=a.begins_with("nachtkooph=")
+			var params:=a.get_slice("=",1).split(",")
+			var probe=preload("res://scripts/nachtprobe.gd").new()
+			add_child(probe)
+			await probe.run(game,430.,int(params[0]),float(params[1]),"host" if hosting else "join",0 if hosting else int(params[2]),4,true)
+			check("Ganze Vierer-Tagesschicht tatsächlich abgeschlossen",probe.completed_day)
+			probe.queue_free()
+			finished+=1
 		elif a.begins_with("nachtprobe="):
 			var params:=a.trim_prefix("nachtprobe=").split(",")
 			var probe=preload("res://scripts/nachtprobe.gd").new()
@@ -63,6 +80,18 @@ func _ready() -> void:
 			await budget.run(game)
 			budget.queue_free()
 			finished+=1
+		elif a == "gaestefluss2":
+			await _guest_flow_test()
+		elif a == "nebenzugang":
+			await _side_access_test()
+		elif a == "pultfluss":
+			await _panel_flow_test()
+		elif a == "resultlayout":
+			await _result_layout_test()
+		elif a == "rejoinhost":
+			await _rejoin_host()
+		elif a == "rejoinjoin":
+			await _rejoin_join()
 		elif a == "ansagertest":
 			await _announcer_test()
 		elif a == "ansagerhost":
@@ -464,6 +493,193 @@ func _buy_view(item:String)->void:
 			var side:Vector3=sp["node"].global_basis.z
 			_view(game.world.safe_ground(pos+side*1.25,.04),pos)
 			return
+
+
+func _path_hits(start:Vector3,finish:Vector3)->int:
+	var shape:=CapsuleShape3D.new()
+	shape.radius=.30
+	shape.height=1.48
+	var q:=PhysicsShapeQueryParameters3D.new()
+	q.shape=shape
+	q.collision_mask=1
+	var space:PhysicsDirectSpaceState3D=game.me().get_world_3d().direct_space_state
+	var hits:=0
+	var steps:=ceili(start.distance_to(finish)*2.)
+	for i in range(steps+1):
+		var pos:=start.lerp(finish,float(i)/steps)
+		pos=game.world.safe_ground(pos,.88)
+		q.transform=Transform3D(Basis.IDENTITY,pos)
+		if not space.intersect_shape(q,1).is_empty():hits+=1
+	return hits
+
+func _guest_flow_test()->void:
+	game.quiet=false
+	game.start_solo("Gastfluss")
+	game.events.triggered=8 # Isolate normal guest flow from random interruptions.
+	await wait(.2)
+	var old_hits:=_path_hits(Vector3(-45.3,.05,24.),game._slot(0))
+	var new_hits:=_path_hits(game.DOOR,game._slot(0))
+	check("Alte Eingangs-Spur tatsächlich durch Bank blockiert (%d)"%old_hits,old_hits>0)
+	check("Neue Eingangs-Spur frei (%d)"%new_hits,new_hits==0)
+	Engine.time_scale=3.
+	Engine.physics_ticks_per_second=180
+	Engine.max_physics_steps_per_frame=32
+	await wait(42.)
+	var first:=_riders()
+	check("Normale Schlange besetzt mindestens acht Sitze (%d)"%first,first>=8)
+	for a in game.actors:
+		if a.state==Actor.RIDE:a.paid=true
+	game.board_next()
+	await wait(42.)
+	var second:=_riders()
+	check("Nach Ausstieg kommen wieder mindestens sechs Gäste (%d)"%second,second>=6)
+	var counts:Dictionary={}
+	for a in game.actors:counts[a.state]=int(counts.get(a.state,0))+1
+	print("  GASTFLUSS Zustände ",counts)
+	Engine.time_scale=1.
+	Engine.physics_ticks_per_second=60
+	Engine.max_physics_steps_per_frame=8
+	game.quiet=true
+	var a:Actor=game.actors[0]
+	game._line.erase(a.idx)
+	a.arrive(Vector3(-40,.05,-2.))
+	a.state=Actor.BOARD
+	a.link=0
+	a.t=13.1
+	game.seats[0]=0
+	game.car.level=0
+	game.car.omega=0.
+	game.car.bars=false
+	game._guests_tick(.03)
+	check("Festhängender Boarding-Gast wird neu eingeordnet",a.state==Actor.QUEUE and game._line.has(a.idx))
+	game._line.erase(a.idx)
+	a.home(Vector3(-40,.05,-2.),0.,Actor.LEAVE)
+	a.t=29.
+	_view(Vector3(-65,.05,11.),Vector3(-65,1.2,0))
+	game._guests_tick(.03)
+	check("Abseits der Aushilfe verklemmte Abreisende blockieren Pool nicht dauerhaft",a.state==Actor.HIDDEN)
+	var source:Actor=game.actors[1]
+	var mirror:Actor=game.actors[2]
+	source.arrive(Vector3(-52,.05,-4.))
+	source.board(1)
+	source.paid=true
+	var packet:=PackedFloat32Array()
+	source.pack(packet)
+	mirror.unpack(packet,0)
+	check("Bezahlter Sitzstatus im echten Netzwerkpaket enthalten",mirror.paid and not mirror.ko and mirror.state==Actor.RIDE)
+	finished+=1
+
+func _side_access_test()->void:
+	game.quiet=true
+	game.start_solo("Nebenwege")
+	var probe=preload("res://scripts/nachtprobe.gd").new()
+	add_child(probe)
+	probe.game=game
+	probe.duration=120.
+	probe.running=true
+	Engine.time_scale=2.
+	Engine.physics_ticks_per_second=120
+	Engine.max_physics_steps_per_frame=16
+	_view(Vector3(41.8,12.05,-50.8),Vector3(46,13.2,-50.8))
+	await wait(.2)
+	var coaster:bool=await probe._side_target("side_control",1)
+	print("  HILDE ZUGANG ",coaster," Position ",game.me().global_position," Ziel ",game.me().find_target()," Fehler ",probe.trouble)
+	check("Echter Aufstieg über Hilde-Rampe bis zum Pult",coaster and game.me().global_position.y>12.9)
+	if coaster:
+		await probe.tap("use")
+		check("Achterbahn vom gelaufenen Rampenzugang steuerbar",game.side.states[1]["level"]==1)
+		game.side.fail(1,false)
+		check("Kettenteil erscheint auf statt unter der Plattform",game.side.part(1).global_position.y>13.3)
+	_view(game.world.safe_ground(Vector3(-43.,0,-62.25),.05),Vector3(-43.,3.,-70.))
+	await wait(.2)
+	var ghost:bool=await probe._side_target("side_control",2)
+	check("Geisterbahn-Pult seitlich zu Fuß erreichbar",ghost)
+	if ghost:
+		await probe.tap("use")
+		check("Geisterbahn nach tatsächlichem Zugang steuerbar",game.side.states[2]["level"]==1)
+	probe.running=false
+	probe.release()
+	probe.queue_free()
+	Engine.time_scale=1.
+	Engine.physics_ticks_per_second=60
+	Engine.max_physics_steps_per_frame=8
+	finished+=1
+
+func _panel_flow_test()->void:
+	game.quiet=true
+	game.start_solo("Pult")
+	await wait(.2)
+	var bar:Dictionary={}
+	for sp in game.world.spots:
+		if sp["kind"]=="bars":bar=sp;break
+	var at:Vector3=bar["node"].global_transform*bar["off"]
+	_view(Vector3(-52,.05,.12),at+Vector3(.09,0,0))
+	await wait(.25)
+	check("Bügelschalter mit leichter Zielabweichung zuverlässig",game.me().find_target().get("kind","")=="bars")
+	var p:Player=game.me()
+	_view(Vector3(-45,.05,9.),Vector3(-45,1.5,12.))
+	await wait(.15)
+	p.target={"kind":"fix","arg":0}
+	p.working=true
+	p.progress=.55
+	Input.action_press("use")
+	p._interact(.09)
+	check("Kurzes Zittern löscht Reparaturfortschritt nicht",p.target.get("kind")=="fix" and p.progress>=.55)
+	p._interact(.23)
+	p._interact(.03)
+	Input.action_release("use")
+	check("Längerer Blick weg bricht Reparatur weiter ab",p.target.get("kind","")!="fix")
+	finished+=1
+
+func _result_layout_test()->void:
+	game.quiet=true
+	game.start_solo("Abrechnung")
+	var lines:Array=[]
+	for i in 12:lines.append(["Eine ziemlich lange Abrechnungszeile Nr. %d"%i,123])
+	for i in 3:lines.append(["SPIELSÜCHTIGER DES TAGES: Aushilfe-mit-langem-Namen (%d)"%i,null])
+	game.hud.show_result("LÄUFT DOCH!",lines,200,true,1)
+	await wait(.25)
+	var r:Control=game.hud._result
+	var panel:Control=r.get_child(1)
+	var viewport_size:=get_viewport().get_visible_rect().size
+	var area:Rect2=panel.get_global_rect()
+	check("Abrechnung mit 15 Zeilen bleibt vollständig im 720p-Rahmen",area.position.x>=0 and area.position.y>=0 and area.end.x<=viewport_size.x+1 and area.end.y<=viewport_size.y+1)
+	var scroll:ScrollContainer=r.find_child("AbrechnungZeilen",true,false)
+	check("Lange Abrechnung passt oder scrollt getrennt von den Aktionsknöpfen",scroll!=null and (scroll.get_child(0).get_combined_minimum_size().y<=scroll.size.y+1. or scroll.get_v_scroll_bar().visible))
+	check("Keine alten HUD- oder Menütexte hinter Abrechnung",not game.hud._menu.visible and not game.hud._cam_ui.visible)
+	var buttons:=r.find_children("*","Button",true,false)
+	var visible:=true
+	for b in buttons:
+		var rect:Rect2=b.get_global_rect()
+		visible=visible and rect.end.y<=viewport_size.y and rect.position.y>=0
+	check("Nächster Tag und Menü bleiben direkt erreichbar",buttons.size()==2 and visible)
+	finished+=1
+
+func _rejoin_host()->void:
+	game.quiet=true
+	game.start_host("Abrechnungshost")
+	game.money=500
+	game._end_day()
+	await until(func()->bool:return game.names.size()==2,40)
+	check("Beitritt während echter Abrechnung möglich",game.names.size()==2 and game.phase==game.Phase.RESULT)
+	await until(func()->bool:return game.phase==game.Phase.WORK and game.day==2,20)
+	check("Host startet nächste Schicht nach Client-Schaltfläche",game.day==2 and game.phase==game.Phase.WORK)
+	await until(func()->bool:return game.names.size()==1,15)
+	check("Abgemeldeter Client korrekt entfernt",game.names.size()==1 and game.players.size()==1)
+	finished+=1
+
+func _rejoin_join()->void:
+	game.quiet=true
+	game.start_join("Abrechnungsclient","127.0.0.1")
+	await until(func()->bool:return game.me()!=null and game.hud._result!=null,35)
+	check("Später Client sieht vollständige Abrechnung und keinen Menütext",game.phase==game.Phase.RESULT and game.hud._result!=null and not game.hud._menu.visible)
+	check("Gemeinsame Kasse im Ergebnis korrekt",game.money==200 and not game.fired)
+	game.ask("req_next",[])
+	await until(func()->bool:return game.day==2 and game.phase==game.Phase.WORK,15)
+	check("Client folgt in den nächsten Tag mit echter Kamera",game.day==2 and game.me()!=null and game.me().cam.current and game.hud._cam_ui.visible)
+	await wait(.5)
+	game.to_menu()
+	finished+=1
 
 
 func _announcer_test()->void:

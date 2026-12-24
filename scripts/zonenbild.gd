@@ -165,6 +165,8 @@ func _coaster() -> void:
 	_wash(z,roof+Vector3(-5,-1.4,1.1),roof+Vector3(0,.2,0),Color("ff9865"),13.,3.8)
 	_wash(z,roof+Vector3(5,-1.4,1.1),roof+Vector3(0,.2,0),Color("72d8d0"),13.,3.2)
 	_board(z,Vector3(58.5,13.85,-49.39),0.,"WILDE HILDE","Festhalten. Beschwerden unten.",2.8,Color("a24732"))
+	_stand_board(z,Vector3(41.1,13.15,-49.65),0.,"ZUM PULT →","Rampe zur Plattform.",1.8,Color("704c35"))
+	world._dyn_omni(Vector3(43.2,14.4,-50.8),Color("ffd19d"),2.6,6.8)
 	for k in 3:
 		_drum(z,Vector3(60.2+k*.63,12.05,-53.7),[Color("385c62"),Color("754f39"),Color("313d40")][k])
 	_crate(z,Vector3(61.5,12.05,-54.4),.75,.12)
@@ -178,6 +180,8 @@ func _haunt() -> void:
 		var x:float=-55+side*7.9
 		_wash(z,Vector3(x,2.38,-62.2),Vector3(x,5.5,-62.55),Color("8cceaa"),8.,2.8)
 	_board(z,Vector3(-44.1,3.8,-67.3),PI*.5,"GARANTIERT GRUSELIG","Rückerstattung: HA HA.",1.9,Color("5b3956"))
+	_stand_board(z,Vector3(-42.95,3.35,-62.25),0.,"SPUKPULT ↑","Seitlich nach hinten.",1.7,Color("4b3b58"))
+	world._dyn_omni(Vector3(-43.0,4.0,-73.3),Color("b1e3ba"),1.8,5.4)
 	for k in 3:
 		_crate(z,Vector3(-64.5+k*.58,2.05,-62.2),.48,.15*k)
 	_drum(z,Vector3(-64.1,2.05,-61.8),Color("676152"))

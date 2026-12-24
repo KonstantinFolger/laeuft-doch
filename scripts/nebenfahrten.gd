@@ -5,7 +5,7 @@ const Player := preload("res://scripts/player.gd")
 const NAMES := ["Riesenrad", "Wilde Hilde", "Geisterbahn"]
 const FAULTS := ["BREMSE KLEMMT", "LIFTKETTE GERISSEN", "SPUKSICHERUNG RAUS"]
 const CONTROLS: Array[Vector3] = [Vector3(65.3,-2.0,8.9),Vector3(59.6,13.15,-50.8),Vector3(-43.8,2.0,-76.9)]
-const REPAIRS: Array[Vector3] = [Vector3(58.8,-2.0,6.8),Vector3(46.4,13.15,-50.8),Vector3(-43.6,2.0,-70.0)]
+const REPAIRS: Array[Vector3] = [Vector3(58.8,-2.0,6.8),Vector3(48.1,13.15,-51.95),Vector3(-43.6,2.0,-70.0)]
 const GHOST_PATH: Array[Vector3]=[Vector3(-48,2.05,-78),Vector3(-62.8,2.05,-78),Vector3(-62.8,2.05,-72.2),Vector3(-47.5,2.05,-72.2),Vector3(-47.5,2.05,-66.2),Vector3(-62.2,2.05,-66.2)]
 const PART_START := 15 # Eimer, Karre, zwölf Sitze, Servicekiste; neue Teile danach.
 var game: Node
@@ -265,12 +265,12 @@ func _unboard(i:int,throw_out:bool)->void:
 			var direction:=Vector3.RIGHT.rotated(Vector3.UP,float(a.idx)*1.8)
 			a.limp(direction*5.5+Vector3.UP*2.7,true,xf)
 		else:
-			var p:Vector3=world.safe_ground(CONTROLS[i]+Vector3(1.1,0,1.15),.05)
+			var p:Vector3=Vector3(57.8,13.20,-50.6) if i==1 else world.safe_ground(CONTROLS[i]+Vector3(1.1,0,1.15),.05)
 			a.home(p,0.,Actor.LEAVE)
 			# Side attractions have their own exit; guest vanishes after walking a short exit leg.
 			a.t=0.0
 			a.side_leaving=true
-			a.side_exit=world.safe_ground(p+Vector3(2.,0,1.3),.05)
+			a.side_exit=Vector3(46.7,13.20,-50.8) if i==1 else world.safe_ground(p+Vector3(2.,0,1.3),.05)
 	s["riders"]=[]
 	s["time"]=0.
 
@@ -295,7 +295,7 @@ func fail(i:int,severe:bool)->void:
 	if severe:_unboard(i,true)
 	# Metal part actually falls and can be retrieved. Coaster requires its chain segment.
 	if i==1 or severe:
-		var pos: Vector3=world.safe_ground(REPAIRS[i]+Vector3(1.2,0,.7),1.)
+		var pos: Vector3=REPAIRS[i]+Vector3(1.15,.55,.6) if i==1 else world.safe_ground(REPAIRS[i]+Vector3(1.2,0,.7),1.)
 		part(i).appear(Transform3D(Basis.IDENTITY,pos),Vector3(.8,2.8,-.9))
 		s["part_timer"]=0.
 	game.effect("thud",REPAIRS[i]+Vector3.UP)
@@ -346,8 +346,8 @@ func tick(delta:float)->void:
 				s["part_timer"]+=delta
 				if s["part_timer"]>=18.:
 					var p:Vector3=part(i).global_position
-					if p.distance_to(REPAIRS[i])>19. or p.y>world.ground_height(p.x,p.z)+1.8:
-						part(i).appear(Transform3D(Basis.IDENTITY,world.safe_ground(REPAIRS[i]+Vector3(.9,0,.7),.45)))
+					if p.distance_to(REPAIRS[i])>19. or p.y<REPAIRS[i].y-.12 or p.y>REPAIRS[i].y+2.:
+						part(i).appear(Transform3D(Basis.IDENTITY,REPAIRS[i]+Vector3(.9,.45,.6)))
 					s["part_timer"]=0.
 			continue
 		var level:int=s["level"]
