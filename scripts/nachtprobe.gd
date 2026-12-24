@@ -45,7 +45,7 @@ func _process(delta:float)->void:
 			var visitors:Dictionary={}
 			for a in game.actors:
 				visitors[a.state]=int(visitors.get(a.state,0))+1
-			print("  T=",roundi(elapsed)," Tag=",game.day," Stufe=",game.car.level," Kasse=",game.money," Einnahmen=",game.earned," gestohlen=",game.stolen_today," TÜV=",game.event_fines_today," K.O.=",game.lying," Event=",game.events.current," Hitze=",snappedf(game.car.heat,.01)," Nebenfahrt=",game.side.states.map(func(x):return x["level"])," Guide=",game.hud.tutorial_stage," Gästezustände=",visitors," Position=",game.me().global_position if game.me() else Vector3.ZERO," Aktionen=",actions)
+			print("  T=",roundi(elapsed)," Tag=",game.day," Stufe=",game.car.level," Kasse=",game.money," Einnahmen=",game.earned," gestohlen=",(game.stolen_today if mode!="join" else "Host")," TÜV=",(game.event_fines_today if mode!="join" else "Host")," K.O.=",game.lying," Event=",game.events.current," Hitze=",snappedf(game.car.heat,.01)," Nebenfahrt=",game.side.states.map(func(x):return x["level"])," Guide=",game.hud.tutorial_stage," Gästezustände=",visitors," Position=",game.me().global_position if game.me() else Vector3.ZERO," Aktionen=",actions)
 
 func count(d:Dictionary,key:String,by:=1)->void:
 	d[key]=int(d.get(key,0))+by
@@ -379,8 +379,17 @@ func handle_event()->bool:
 	if game.events.current==1 and game.lying==0:return false
 	if game.events.current==6 and game.me().global_position.distance_to(game.events.ACTIONS[2])>28.:return false
 	var e:int=[0,1,6].find(game.events.current)
-	if game.events.current==0 and game.events.emergency_ready():
-		if game.me().global_position.distance_to(game.events.ACTIONS[3])<game.me().global_position.distance_to(game.events.ACTIONS[0]):e=3
+	if game.events.current==0:
+		# A human waits for the nearby emergency box instead of leaving the
+		# Drehwurm for the depot when no one could reach it in time.
+		var choice:Dictionary=game.events.suggested_fuse()
+		if choice.is_empty() or int(choice["id"])!=game.me().id:return false
+		e=int(choice["index"])
+		if e==3 and not game.events.emergency_ready():
+			if _power_reported!=game.events.triggered:
+				_power_reported=game.events.triggered
+				count(actions,"Auf nahen Notstrom gewartet")
+			return false
 	var spot:=point_of("event_action",e)
 	var estimate:float=game.me().global_position.distance_to(spot)/4.3+3.
 	if estimate>game.events.remaining:
@@ -689,15 +698,8 @@ func travel_to_side(i:int)->bool:
 		_:return await _walk_lane(game.world.gelaende.routes[2],game.SERVICE_POS[0])
 
 func nearest_available_to_fuse()->bool:
-	var location:Vector3=game.events.ACTIONS[0]
-	var nearest:=0
-	var distance:=INF
-	for pid in game.players:
-		var p=game.players[pid]
-		if p.state==p.RAG or game.seat_of(pid)>=0 or game.hang_of(pid)>=0 or game.held(pid)!=0 or game.cart_for(pid)!=null:continue
-		var d:float=p.global_position.distance_to(location)
-		if d<distance:nearest=pid;distance=d
-	return game.me()!=null and nearest==game.me().id
+	var choice:Dictionary=game.events.suggested_fuse()
+	return game.me()!=null and int(choice.get("id",0))==game.me().id
 
 func _side_shift(i:int)->void:
 	var s:Dictionary=game.side.states[i]

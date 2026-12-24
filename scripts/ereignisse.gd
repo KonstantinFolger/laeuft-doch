@@ -117,6 +117,25 @@ func emergency_wait()->float:
 	if current!=0 or game.names.size()==1:return 0.
 	return maxf(0.,12.-(duration-remaining))
 
+# UI and ordinary Dev input guidance only; the host's actual
+# acceptance radius and 12-second emergency unlock remain unchanged.
+static func fuse_time(distance:float,unlock:float=0.)->float:
+	return maxf(distance/4.3,unlock)+1.5
+
+func suggested_fuse()->Dictionary:
+	var result:Dictionary={}
+	var best:=INF
+	for pid in game.players:
+		var p:Node=game.players[pid]
+		if p.state!=p.WALK or game.held(pid)!=0 or game.cart_for(pid)!=null or game.seat_of(pid)>=0 or game.hang_of(pid)>=0:continue
+		for index in [0,3]:
+			var distance:float=p.global_position.distance_to(ACTIONS[index])
+			var eta:=fuse_time(distance,emergency_wait() if index==3 else 0.)
+			if eta<best:
+				best=eta
+				result={"id":pid,"index":index,"distance":distance,"eta":eta}
+	return result
+
 func emergency_ready()->bool:
 	return current==0 and emergency_wait()<=0.
 

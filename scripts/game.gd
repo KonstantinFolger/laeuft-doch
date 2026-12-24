@@ -16,7 +16,7 @@ const Dev := preload("res://scripts/dev.gd")
 
 enum Phase { MENU, WORK, RESULT }
 
-const VERSION := "laeuft-doch-26" # Autoritative Abrechnung auch am Client gespeichert.
+const VERSION := "laeuft-doch-27" # Kleine Crews: fester Spätschicht-Fahrgeldzuschlag.
 var rejected_motion_samples:=0
 var rejected_motion_kinds:=PackedInt32Array([0,0,0]) # nonfinite, rotation, outlier
 var last_result:Dictionary={}
@@ -729,9 +729,13 @@ static func fare_factor(day:int,crew:int)->float:
 		if day<=2:return 1.25
 		if day==3:return 1.75
 		return minf(2.2+.12*float(day-4),2.8)
-	# Two upgraded four-player fifth shifts ended at 1,765 € and, after
-	# the 1.25 supplement, 1,870 € before the 2,000 € goal. On the second
-	# measured pace 1.40 leaves about 62–66 €, even keeping bonus static.
+	# One/two side operators cannot run all three attractions at once.
+	# Actual day-3 totals: duo 909/1225 and trio 1100/1250. Fixed
+	# supplements yield ~66/~79€ extra reserve at the measured pace.
+	if crew==2 and day>=3:return minf(1.55+.30*float(day-3),2.6)
+	if crew==3 and day>=3:return minf(1.25+.25*float(day-3),2.3)
+	# Four-person day 1–4 already won; the fifth supplement was updated
+	# using the two actual fifth-day runs. Keep other confirmed values.
 	return 1. if day<=4 else minf(1.40+.10*float(day-5),2.)
 
 
@@ -798,6 +802,7 @@ func new_day() -> void:
 	if day==1 and not pa_intro_done:pa_intro_t=7.6
 	if not quiet:
 		if day>=3 and crew_peak==1:shout("CHEF: Solo-Spätschicht. Höheres Fahrgeld, gleiche Haftung.")
+		elif day>=3 and crew_peak in [2,3]:shout("CHEF: Kleine Crew, höhere Fahrpreise. Der Rost bleibt gratis.")
 		elif day>=5:shout("CHEF: Spät am Abend sind die Karten teurer. Der Rost bleibt gratis.")
 
 

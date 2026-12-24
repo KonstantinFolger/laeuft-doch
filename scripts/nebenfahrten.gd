@@ -170,7 +170,7 @@ func control(id:int,i:int,d:int)->void:
 			game.effect("clack",CONTROLS[i]+Vector3.UP)
 			game.shout(NAMES[i]+": läuft wieder. Irgendwie.")
 			game.push()
-		else:game.say_to(id,repair_hint(i))
+		else:game.say_to(id,repair_hint(i,id,false))
 		return
 	var was:int=s["level"]
 	s["level"]=clampi(was+signi(d),0,3)
@@ -199,22 +199,36 @@ func repair(id:int,i:int)->void:
 		s["repair"]=2
 		game.say_to(id,"Neue Sicherung drin. Spuk neu starten.")
 	else:
-		game.say_to(id,repair_hint(i))
+		game.say_to(id,repair_hint(i,id,true))
 	if before!=2 and s["repair"]==2:game.stat(id,"repariert")
 	game.push()
 
-func repair_hint(i:int)->String:
+# Tell the player which physical station to use, not a key that has
+# a different meaning at the current station. Distances use real part state.
+func repair_hint(i:int,viewer:=0,at_repair:=true)->String:
 	var s:=states[i]
 	if not s["fault"]:return "Keine Panne. Noch nicht."
-	if s["repair"]==2:return "[E] Am Pult zurücksetzen"
-	if i==0:return "[E halten] Bremse lösen"
-	if i==1:return "[E] Kettenteil hier einsetzen" if part(i).active else "Kettenteil fehlt"
-	return "[R] Sicherung am Pult aus" if s["repair"]==0 else "[E halten] Sicherung tauschen"
+	if s["repair"]==2:return "Zum Pult · Neustart" if at_repair else "[E] Neu starten"
+	if i==0:return "[E halten] Bremse lösen" if at_repair else "Bremse am Wartungsbock lösen"
+	if i==1:
+		var code:int=part(i).code()
+		if viewer!=0 and game.held(viewer)==code:
+			return "[E] Kettenteil einsetzen" if at_repair else "Kette an Wartung einsetzen"
+		var carriers:Array=game.holders(code)
+		if not carriers.is_empty():return "Kette bei "+str(game.names.get(carriers[0],"Crew")).left(16)
+		if game.cart_for_cargo(code):return "Kettenteil auf Cart"
+		if not part(i).active:return "Kettenteil fehlt · Gleich wieder suchen"
+		var p:Node=game.players.get(viewer)
+		return "Kettenteil holen · %d m"%roundi(p.global_position.distance_to(part(i).global_position)) if p else "Kettenteil holen"
+	if s["repair"]==0:return "Am Pult [R] Sicherung aus" if at_repair else "[R] Sicherung aus"
+	return "[E halten] Sicherung tauschen" if at_repair else "Sicherung an Spukwerkstatt tauschen"
 
-func control_hint(i:int)->String:
+func control_hint(i:int,viewer:=0)->String:
 	var s:=states[i]
-	if s["fault"]:return FAULTS[i]+" · "+repair_hint(i)
+	if s["fault"]:return FAULTS[i]+" · "+repair_hint(i,viewer,false)
+	if world.power<.2:return NAMES[i]+" · KEIN STROM"
 	return "%s · STUFE %d · [E] schneller [R] langsamer"%[NAMES[i],s["level"]]
+
 
 func _ghost_frame(distance:float)->Transform3D:
 	var s:=fposmod(distance,ghost_length*2.)

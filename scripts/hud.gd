@@ -795,7 +795,7 @@ func _process(delta: float) -> void:
 		if game.events.current==0:
 			_buff.text+="\n"+fuse_status(p.id)
 			if game.names.size()>1:
-				_buff.text+="\n"+("Notstrom am Drehwurm bereit" if game.events.emergency_ready() else "Notstrom in %d s"%ceili(game.events.emergency_wait()))
+				_buff.text+="\n"+("Notstrom am Drehwurm bereit" if game.events.emergency_ready() else "Notstrom links in %d s"%ceili(game.events.emergency_wait()))
 		elif game.events.current==1 and game.lying==0:_buff.text+="\nKeine Gäste-Strafe · Rauchen verboten"
 		elif game.events.current==5:
 			var gain:=clampi(game.earned-game.events.base_earned,0,30)
@@ -827,26 +827,17 @@ func _process(delta: float) -> void:
 # Help crews allocate the existing emergency task without guessing who is closest.
 func fuse_status(id:int)->String:
 	var solo:bool=game.names.size()==1
-	var location:Vector3=game.events.ACTIONS[3 if solo else 0]
-	var nearest:=0
-	var distance:=INF
-	for pid in game.players:
-		var p:Node=game.players[pid]
-		# A player holding a crate or sitting in a cart cannot immediately
-		# operate the fuse. Don't tell a distant crew to wait for them.
-		if p.state!=p.WALK or game.seat_of(pid)>=0 or game.hang_of(pid)>=0 or game.held(pid)!=0 or game.cart_for(pid)!=null:continue
-		var d:float=p.global_position.distance_to(location)
-		if d<distance:nearest=pid;distance=d
-	if nearest==0:
-		if not solo:return "Sicherung Hof · Niemand frei"
+	var choice:Dictionary=game.events.suggested_fuse()
+	if choice.is_empty():
+		if not solo:return "Sicherung · Niemand frei"
 		var me:Node=game.players.get(id)
 		if me and me.state==me.RAG:return "Notsicherung links · Erst aufstehen"
 		if me and me.state!=me.WALK:return "Notsicherung links · Erst aussteigen"
 		return "Notsicherung links · Hände frei!"
-	if solo:return "Notsicherung links · %d m"%roundi(distance)
-	var name:String="Du" if nearest==id else str(game.names.get(nearest,"Crew")).left(12)
-	return "Sicherung Hof · %s %d m"%[name,roundi(distance)]
-
+	var local:bool=int(choice["index"])==3
+	var name:String="Du" if int(choice["id"])==id else str(game.names.get(choice["id"],"Crew")).left(12)
+	if local and solo:return "Notsicherung links · %d m"%roundi(choice["distance"])
+	return ("%s · %s %d m"%["Notstrom links" if local else "Sicherung Hof",name,roundi(choice["distance"])])
 
 # Faults elsewhere are summarized, not allowed to conceal the ride the
 # player is actually working on. Wear and paid fares already come from host.
@@ -915,9 +906,9 @@ func _prompt_text(p: Node) -> String:
 		"gamble_shell_shove":
 			return "[G] Betrüger schubsen · 10 € zurück"
 		"side_control":
-			return game.side.control_hint(arg)
+			return game.side.control_hint(arg,p.id)
 		"side_repair":
-			return game.side.repair_hint(arg)
+			return game.side.repair_hint(arg,p.id,true)
 		"lever":
 			# Match the existing host conditions. Don't advertise a command
 			# which is currently rejected without a change at the panel.

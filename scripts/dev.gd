@@ -567,12 +567,15 @@ func _late_fare_test()->void:
 	await wait(.25)
 	check("Frühes Fahrgeld und bewiesene Teamtage unverändert",game.fare_factor(1,1)==1.25 and game.fare_factor(2,1)==1.25 and game.fare_factor(4,4)==1.)
 	check("Vorher berechenbarer Solozuschlag ab drittem Tag",game.fare_factor(3,1)==1.75 and game.fare_factor(4,1)==2.2 and game.fare_factor(5,1)>game.fare_factor(4,1))
-	check("Teams erhalten erst an Tag5 festen Fahrgeldzuschlag",game.fare_factor(5,4)==1.40 and game.side_fare_factor(5,4)==1.40 and game.side_fare_factor(4,4)==1. and game.side_fare_factor(5,1)==1.)
+	check("Viererteam erhält erst an Tag5 festen Fahrgeldzuschlag",game.fare_factor(5,4)==1.40 and game.side_fare_factor(5,4)==1.40 and game.side_fare_factor(4,4)==1. and game.side_fare_factor(5,1)==1.)
 	check("Gemessenes Solo-Tag3-Geld wäre mit neuem Faktor knapp über Ziel",roundi(640.*1.75/1.25)+264-36-game.crew_quota(3,1)==24)
 	check("Gemessene Tag5-Kasse würde bei gleichem Fahrgeldtempo Ziel übersteigen",roundi((1630.-30.)*1.40/1.25)+30+207+75-42-game.crew_quota(5,4)==62)
+	check("Zwei-/Dreiercrew vor Tag3 weiterhin regulärer Tarif",game.fare_factor(2,2)==1. and game.fare_factor(2,3)==1.)
+	check("Gemessene Zweier-Tag3-Kasse liegt mit kleinem Crewzuschlag 66 Euro über Ziel",roundi((725.-30.)*1.55)+30+145+75-36-game.crew_quota(3,2)==66)
+	check("Gemessene Dreier-Tag3-Kasse liegt mit kleinem Crewzuschlag 79 Euro über Ziel",roundi((945.-30.)*1.25)+30+116+75-36-game.crew_quota(3,3)==79)
 	var earned:Array[float]=[]
 	var a:Actor=game.actors[0]
-	for pair in [[2,1],[3,1],[4,1],[4,4],[5,4]]:
+	for pair in [[2,1],[3,1],[4,1],[4,4],[5,4],[3,2],[3,3]]:
 		game.day=int(pair[0]);game.crew_peak=int(pair[1])
 		game.car.reset()
 		game.car.level=2
@@ -586,15 +589,17 @@ func _late_fare_test()->void:
 		earned.append(a.pot)
 	check("Tatsächliche Fahrt zahlt Solozuschlag ab Tag3/Tag4",earned[0]>0. and absf(earned[1]/earned[0]-1.75/1.25)<.01 and absf(earned[2]/earned[0]-2.2/1.25)<.01)
 	check("Gleiche Fahrt im Team an Tag4 unverändert, Tag5 höher",earned[3]>0. and absf(earned[2]/earned[3]-2.2)<.01 and absf(earned[4]/earned[3]-1.40)<.01)
+	check("Tatsächliche Fahrt: Zweier/Dreier ab Tag3 angepasster Tarif",earned[3]>0. and absf(earned[5]/earned[3]-1.55)<.01 and absf(earned[6]/earned[3]-1.25)<.01)
 	var side_earned:Array[float]=[]
-	for day in [4,5]:
-		game.day=day;game.crew_peak=4
+	for pair in [[4,4],[5,4],[3,2],[3,3]]:
+		game.day=pair[0];game.crew_peak=pair[1]
 		game.side.reset()
 		game.side._board_guest(0);game.side._board_guest(0)
 		game.side.states[0]["level"]=1
 		game.side.tick(.5)
 		side_earned.append(float(game.side.states[0]["cycle"]))
 	check("Tatsächliche Nebenfahrt sammelt später gleichen Teamzuschlag",side_earned[0]>0. and absf(side_earned[1]/side_earned[0]-1.40)<.01)
+	check("Tatsächliche Nebenfahrt: gleicher Zweier-/Dreier-Tarif",side_earned[0]>0. and absf(side_earned[2]/side_earned[0]-1.55)<.01 and absf(side_earned[3]/side_earned[0]-1.25)<.01)
 	finished+=1
 
 
@@ -1046,6 +1051,8 @@ func _side_access_test()->void:
 		check("Achterbahn vom gelaufenen Rampenzugang steuerbar",game.side.states[1]["level"]==1)
 		game.side.fail(1,false)
 		check("Kettenteil erscheint auf statt unter der Plattform",game.side.part(1).global_position.y>13.3)
+		check("Pult nennt echtes fehlendes Kettenteil statt falschem E",game.side.control_hint(1,1).contains("Kettenteil holen") and not game.side.control_hint(1,1).contains("[E]"))
+		check("Wartung ohne Kette zeigt tatsächliche Entfernung",game.side.repair_hint(1,1,true).contains(" m"))
 	for edge in [-.65,.65]:
 		var base:=Vector3(41.3,12.05,-50.8+edge)
 		_view(base,Vector3(46.8,13.2,-50.8))
@@ -2120,6 +2127,8 @@ func _emergency_net(slot:int)->void:
 		check("Notstrom Host verbunden",game.names.size()==2)
 		game.events.begin(0)
 		check("Hauptsicherung sofort benutzbar, lokale gesperrt",game.events.active_action(0) and not game.events.active_action(3))
+		var guidance:Dictionary=game.events.suggested_fuse()
+		check("Beide am Drehwurm: naher Notstrom trotz Wartezeit schneller als Hof",guidance.get("index",-1)==3 and float(guidance.get("eta",99.))<game.events.fuse_time(game.me().position.distance_to(game.events.ACTIONS[0])))
 		await wait(5.)
 		check("Frühe lokale Anfrage hat Stromausfall nicht aufgehoben",game.events.current==0 and game.world.power<.2)
 		await until(func()->bool:return game.events.emergency_ready() and game.events.local_fuse.visible,13.)
@@ -2293,7 +2302,9 @@ func _side_test()->void:
 		await until(func()->bool:return bool(s["fault"]),2)
 		check("%s Panne und Teilflug"%game.side.NAMES[i],s["fault"] and s["level"]==0 and game.side.part(i).active)
 		check("%s wirft Gast raus"%game.side.NAMES[i],game.actors[candidate].state==Actor.RAG)
+		if i==0:check("Riesenrad-Pult weist zur Wartung statt falschem Halten",game.side.control_hint(i,1).contains("Wartungsbock") and not game.side.control_hint(i,1).contains("[E halten]"))
 		if i==2:
+			check("Spuk-Pult erklärt echten ersten Reparaturschritt",game.side.control_hint(i,1).contains("[R] Sicherung aus"))
 			game.ask("req_side_control",[i,-1])
 			check("Geisterbahn Sicherung abgeschaltet",s["repair"]==1)
 		_side_view(i,true)
@@ -2301,8 +2312,10 @@ func _side_test()->void:
 		if i==1:
 			game.ask("req_grab",[game.side.part(i).code()])
 			check("Wilde Hilde Ersatzteil aufgenommen",game.held(1)==game.side.part(i).code())
+			check("Kettenträger sieht tatsächliche Einsetz-Taste",game.side.repair_hint(i,1,true)=="[E] Kettenteil einsetzen")
 		game.ask("req_side_repair",[i])
 		check("%s korrekt repariert"%game.side.NAMES[i],s["repair"]==2)
+		check("%s: Neustart nur am richtigen Pult"%game.side.NAMES[i],game.side.repair_hint(i,1,true)=="Zum Pult · Neustart" and game.side.control_hint(i,1).contains("[E] Neu starten"))
 		_side_view(i)
 		await wait(.2)
 		game.ask("req_side_control",[i,1])
