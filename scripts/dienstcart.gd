@@ -16,6 +16,11 @@ var brake := false
 var command_t := 0.0
 var wobble := 0.0
 var bog := 0.0
+var recovery_grace := 0.0
+var _spray_color: StandardMaterial3D
+var _wheelspin := 0.0
+var _net_spin := 0.0
+var _treads: Array[MultiMeshInstance3D]=[]
 var roll := 0.0
 var _box: CollisionShape3D
 var _model: Node3D
@@ -51,6 +56,30 @@ func setup(g: Node, i: int, p: Vector3) -> void:
 	add_child(c)
 	_model = game.world.style_model(MODEL)
 	add_child(_model)
+	# Das Originalrad hat einen runden Reifen im gemeinsamen GLB-Mesh; die
+	# profilierten, instanzierten Laufflächen zeigen die tatsächliche Drehung.
+	var tread_mesh:=BoxMesh.new()
+	tread_mesh.size=Vector3(.228,.027,.059)
+	var rubber:=StandardMaterial3D.new()
+	rubber.albedo_color=Color("292b28")
+	rubber.roughness=.95
+	tread_mesh.material=rubber
+	for side in [-1,1]:
+		for axle in [-1,1]:
+			var wheel:=MultiMeshInstance3D.new()
+			wheel.name="Reifenprofil"
+			var tread:=MultiMesh.new()
+			tread.transform_format=MultiMesh.TRANSFORM_3D
+			tread.mesh=tread_mesh
+			tread.instance_count=20
+			for segment in tread.instance_count:
+				var a:=TAU*segment/tread.instance_count
+				var ring:=Basis(Vector3.RIGHT,a)
+				tread.set_instance_transform(segment,Transform3D(ring.rotated(Vector3.UP,.13 if segment%2==0 else -.13),ring*Vector3(0,.334,0)))
+			wheel.multimesh=tread
+			wheel.position=Vector3(side*.78,.35,axle*1.02)
+			_model.add_child(wheel)
+			_treads.append(wheel)
 	var label: Label3D = game.world.label("DIENSTWAGEN %d" % (i+1),.09,Color("f7daa9"),_model)
 	label.position = Vector3(0,.84,1.56)
 	_lamp = OmniLight3D.new()
@@ -105,6 +134,7 @@ func setup(g: Node, i: int, p: Vector3) -> void:
 	soil.albedo_color=Color("645344")
 	soil.roughness=.92
 	m.material=soil
+	_spray_color=soil
 	_wheel_spray.mesh=m
 	_wheel_spray.position=Vector3(0,.12,1.05)
 	_wheel_spray.emitting=false
@@ -126,6 +156,10 @@ func reset() -> void:
 	speed = 0.0
 	wobble = 0.0
 	bog = 0.0
+	recovery_grace=0.0
+	_wheelspin=0.0
+	_net_spin=0.0
+	for wheel in _treads: wheel.rotation.x=0.0
 	roll = 0.0
 	steer = 0
 	throttle = 0
@@ -176,6 +210,10 @@ func exit_pos(id: int) -> Vector3:
 func status() -> String:
 	if tipped: return "UMGEKIPPT"
 	if stuck: return "FESTGEFAHREN"
+	var surface: String=game.world.terrain_surface(global_position)
+	if surface=="mud": return "%d km/h · MATSCH: W in kurzen Stößen!" % roundi(absf(speed)*3.6)
+	if surface=="ford": return "%d km/h · FURT: ruhig fahren" % roundi(absf(speed)*3.6)
+	if surface=="hill_shortcut": return "%d km/h · HANG: langsam um die Kurve" % roundi(absf(speed)*3.6)
 	return "%d km/h" % roundi(absf(speed)*3.6)
 
 
@@ -194,9 +232,14 @@ func _align_axles(lean: float) -> void:
 	var p := global_position
 	var slope: float = (game.world.ground_height(p.x+f.x,p.z+f.z)-game.world.ground_height(p.x-f.x,p.z-f.z))/2.08
 	var tilt: float = (game.world.ground_height(p.x+r.x,p.z+r.z)-game.world.ground_height(p.x-r.x,p.z-r.z))/1.54
-	var chassis := Basis(Vector3.RIGHT,clampf(atan(slope),-.63,.63))*Basis(Vector3.BACK,clampf(atan(tilt),-.52,.52))
+	var pitch_limit:=.78 if game.world.terrain_surface(p)=="hill_shortcut" else .63
+	var chassis := Basis(Vector3.RIGHT,clampf(atan(slope),-pitch_limit,pitch_limit))*Basis(Vector3.BACK,clampf(atan(tilt),-.52,.52))
 	_box.transform=Transform3D(chassis,chassis.y*.45)
 	_model.basis=chassis*Basis(Vector3.BACK,lean)
+	# Reifen sinken sichtbar ein; die tragende Kollision bleibt auf dem Boden.
+	var surface: String=game.world.terrain_surface(p)
+	var sink:=.13 if stuck else (.05 if surface=="mud" else 0.)
+	_model.position.y=-sink
 
 
 func tick(delta: float) -> void:
@@ -208,15 +251,21 @@ func tick(delta: float) -> void:
 		throttle = 0
 		brake = false
 	var surface: String = game.world.terrain_surface(global_position)
+	floor_max_angle=deg_to_rad(52 if surface=="hill_shortcut" else 48)
 	var forward := -Basis(Vector3.UP,heading).z
 	var h: float = game.world.ground_height(global_position.x,global_position.z)
 	var next := global_position+forward*1.8
 	var grade: float = (game.world.ground_height(next.x,next.z)-h)/1.8
 	var top := 8.8 if cargo==0 else 7.7
-	if surface=="mud": top *= .52
+	recovery_grace=maxf(0.,recovery_grace-delta)
+	if surface=="mud": top *= lerpf(.76,.42,smoothstep(.35,2.1,bog))
+	elif surface=="ford": top *= .72
+	elif surface=="hill_shortcut": top *= .86
 	elif surface=="water": top *= .73
 	elif surface=="roots": top *= .85
 	top *= clampf(1.0-grade*.43,.55,1.25)
+	# Tastatur-Vollgas verliert erst nach sichtbarem Schlupf Traktion.
+	# Gasstöße, kurzes Loslassen und Rückwärtsgang bauen ihn ab.
 	var target := throttle*top if throttle>=0 else throttle*3.1
 	if brake or stuck or tipped:
 		target=0
@@ -250,11 +299,11 @@ func tick(delta: float) -> void:
 		if absf(old_speed)>7.8:
 			game.cart_tip(self,forward*old_speed*.8+Vector3.UP*2.0)
 	# Fahrweise und Untergrund erzeugen die Pannen, nicht ein reiner Zufallsgenerator.
-	if surface=="mud" and absf(throttle)>.82 and absf(speed)>1.2:
-		bog += delta
+	if surface=="mud" and throttle>.82 and not brake and recovery_grace<=0 and not stuck:
+		bog += delta*(.85 if absf(speed)>1.2 else 1.15)
 	else:
-		bog = maxf(0,bog-delta*1.8)
-	if bog>1.45 and not stuck:
+		bog = maxf(0,bog-delta*(3.4 if throttle<.05 else 1.8))
+	if bog>2.05 and not stuck:
 		bog=0
 		stuck=true
 		speed=0
@@ -262,7 +311,9 @@ func tick(delta: float) -> void:
 		game.push()
 	var risk := maxf(0,absf(steer)*absf(speed)-5.0)*.75
 	if surface=="roots": risk+=maxf(0,absf(speed)-4.5)*.8
-	if surface=="bridge": risk+=maxf(0,absf(speed)-5.0)*.9
+	if surface=="bridge": risk+=maxf(0,absf(speed)-3.4)*.95
+	if surface=="ford": risk+=maxf(0,absf(speed)-4.5)*.8
+	if surface=="hill_shortcut": risk+=maxf(0,absf(speed)-4.4)*maxf(.22,absf(grade)*2.1)
 	wobble = clampf(wobble+(risk-.58)*delta,0.0,2.4)
 	if wobble>.95 and cargo!=0:
 		game.cart_spill(self,forward*speed*.66+Vector3.UP*2.8)
@@ -270,9 +321,21 @@ func tick(delta: float) -> void:
 	if wobble>1.8 and not tipped:
 		game.cart_tip(self,forward*speed*.72+Vector3.UP*2.0)
 		wobble=0
-	roll = lerpf(roll,signf(steer)*minf(.30,absf(steer)*absf(speed)*.043) if not tipped else 1.18, minf(delta*6.0,1.0))
+	var rocking:=0.
+	if surface=="roots" or surface=="bridge": rocking=.05*sin(global_position.x*2.6+global_position.z*3.5)*minf(1.6,absf(speed)*.25)
+	if surface=="mud": rocking+=.045*sin(global_position.z*7.0)*smoothstep(.15,1.9,bog)
+	roll = lerpf(roll,signf(steer)*minf(.30,absf(steer)*absf(speed)*.043)+rocking if not tipped else 1.18, minf(delta*6.0,1.0))
 	_align_axles(roll)
 	_lamp.visible = driver !=0
+
+
+# Autoritative Schlupfstärke wird mit der bestehenden Cart-Bewegung gesendet.
+# Keine Änderung der Kollision oder der Zuverlässigkeitsnachrichten.
+func spin_level() -> float:
+	if driver==0 or brake or throttle<=.05 or tipped: return 0.
+	if stuck: return 1.
+	if game.world.terrain_surface(global_position)=="mud": return smoothstep(.1,2.0,bog)
+	return 0.
 
 
 func pack() -> Array:
@@ -302,11 +365,22 @@ func motion(data: Array) -> void:
 	_net_yaw = float(data[1])
 	_net_roll = float(data[2])
 	speed = float(data[3])
+	_net_spin=clampf(float(data[4]),0.,1.) if data.size()>4 else 0.
 
 
 func _process(delta: float) -> void:
 	if _wheel_spray:
-		_wheel_spray.emitting=driver!=0 and absf(speed)>3. and game.world.graphics_quality>0
+		var ground: String=game.world.terrain_surface(global_position)
+		var wet:=ground in ["mud","ford","water"]
+		# Replicated stuck/driver/speed determine the remote visual too.
+		var spin:=spin_level() if game.is_server() else _net_spin
+		_wheelspin=move_toward(_wheelspin,spin,delta*5.)
+		for wheel in _treads:
+			wheel.rotation.x=wrapf(wheel.rotation.x+(-speed/.34-22.*_wheelspin)*delta,-PI,PI)
+		_wheel_spray.emitting=driver!=0 and (absf(speed)>3. or spin>.08 or (wet and absf(speed)>.8)) and game.world.graphics_quality>0
+		_spray_color.albedo_color=Color("514439") if ground=="mud" else (Color("738e89") if wet else Color("645344"))
+		_wheel_spray.initial_velocity_max=lerpf(2.2,4.1,_wheelspin)
+		_wheel_spray.initial_velocity_min=lerpf(.6,1.5,_wheelspin)
 		var amount:int=[4,12,20,24][game.world.graphics_quality]
 		if _wheel_spray.amount!=amount:_wheel_spray.amount=amount
 	cable.visible=hook_id!=0
@@ -372,6 +446,7 @@ func reel(dt: float) -> void:
 		pulled.stuck=false
 		pulled.tipped=false
 		pulled.bog=0.0
+		pulled.recovery_grace=2.2
 		pulled.wobble=0.0
 		game.push()
 	pulled.tow_velocity=toward.normalized()*2.75
