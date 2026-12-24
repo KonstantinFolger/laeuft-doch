@@ -1533,7 +1533,7 @@ func _smoke_test()->void:
 	await wait(.90)
 	var cloud:CPUParticles3D=sm.get_node_or_null("Atemwolke")
 	check("Ausatmen beginnt vier Zehntel Meter vor dem Mund und zieht vorwärts",cloud!=null and absf(ego.cam.to_local(cloud.global_position).z+.445)<.10 and cloud.direction.dot(-ego.cam.global_basis.z)>.94 and not cloud.local_coords)
-	check("Atemwolke hat weiches Kamera- und Hindernis-Fading",cloud!=null and cloud.mesh is QuadMesh and cloud.mesh.material.proximity_fade_enabled and cloud.mesh.material.distance_fade_min_distance>.1 and cloud.mesh.material.distance_fade_max_distance>.4)
+	check("Atemwolke hat weiches Kamera- und Hindernis-Fading",cloud!=null and cloud.mesh is QuadMesh and cloud.mesh.material.get_shader_parameter("hindernis_abstand")>.0 and cloud.mesh.material.get_shader_parameter("kamera_min")>.1 and cloud.mesh.material.get_shader_parameter("kamera_max")>.4)
 	check("Rauch und Feuer verwenden echte weiche transparente Texturen",_smoke_textures(sm))
 	check("Ausatmen endet, ruhige Hände halten kurz",not sm.puff.has(1) and sm.is_calm(1))
 	game.ask("req_drop",[Vector3(1,1,0)])
@@ -1679,9 +1679,9 @@ func _smoke_grip(cig:Node,p:Player,drawing:bool)->bool:
 func _smoke_textures(sm:Node)->bool:
 	for particle in [sm.flames[0],sm.wisps[0]]:
 		if not particle.mesh is QuadMesh:return false
-		var mat:StandardMaterial3D=particle.mesh.material
-		if mat.billboard_mode!=BaseMaterial3D.BILLBOARD_PARTICLES or not mat.proximity_fade_enabled or mat.albedo_texture==null:return false
-		if particle.angular_velocity_max<=0. or particle.color_ramp.sample(1.).a>.01:return false
+		var mat:ShaderMaterial=particle.mesh.material
+		if mat==null or mat.get_shader_parameter("bild")==null or mat.get_shader_parameter("hindernis_abstand")<=0.:return false
+		if particle.angular_velocity_max<=0. or particle.color_ramp!=null or mat.get_shader_parameter("verlauf").gradient.sample(1.).a>.01:return false
 	for path in ["wolke","flamme"]:
 		var tex:=load("res://assets/textures/rauch/"+path+".png") as Texture2D
 		var img:=tex.get_image() if tex else null

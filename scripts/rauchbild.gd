@@ -2,25 +2,24 @@ extends RefCounted
 ## Rein lokale Darstellung. Die Texturen sind eigene weiche RGBA-Formen.
 const CLOUD := preload("res://assets/textures/rauch/wolke.png")
 const FLAME := preload("res://assets/textures/rauch/flamme.png")
+const SHADER := preload("res://shaders/kirmes/rauch.gdshader")
 static var _smoke_materials: Dictionary = {}
 
-static func material(fire:bool, near_fade:bool, filament:bool)->StandardMaterial3D:
+static func material(fire:bool, near_fade:bool, filament:bool, ramp:Gradient)->ShaderMaterial:
 	var key:="%s:%s:%s"%[fire,near_fade,filament]
 	if _smoke_materials.has(key):return _smoke_materials[key]
-	var m:=StandardMaterial3D.new()
-	m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.billboard_mode=BaseMaterial3D.BILLBOARD_PARTICLES
-	m.vertex_color_use_as_albedo=true
-	m.albedo_texture=FLAME if fire else CLOUD
-	m.albedo_color=Color(1.7,1.32,1.10,1.) if fire else Color.WHITE
-	m.proximity_fade_enabled=true
-	m.proximity_fade_distance=.035 if filament else (.19 if fire else .27)
+	var m:=ShaderMaterial.new()
+	m.shader=SHADER
+	var colors:=GradientTexture1D.new()
+	colors.use_hdr=true
+	colors.gradient=ramp
+	m.set_shader_parameter("verlauf",colors)
+	m.set_shader_parameter("bild",FLAME if fire else CLOUD)
+	m.set_shader_parameter("ton",Vector3(1.7,1.32,1.10) if fire else Vector3.ONE)
+	m.set_shader_parameter("hindernis_abstand",.035 if filament else (.19 if fire else .27))
 	if near_fade:
-		m.distance_fade_mode=BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
-		m.distance_fade_min_distance=.17
-		m.distance_fade_max_distance=.48
-	m.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		m.set_shader_parameter("kamera_min",.17)
+		m.set_shader_parameter("kamera_max",.48)
 	_smoke_materials[key]=m
 	return m
 
@@ -47,7 +46,6 @@ static func particles(fire:bool, near_fade:=false, filament:=false)->CPUParticle
 	p.angular_velocity_max=15. if fire else 22.
 	var mesh:=QuadMesh.new()
 	mesh.size=Vector2(.58,.98) if fire else (Vector2(.050,.084) if filament else Vector2(.48,.48))
-	mesh.material=material(fire,near_fade,filament)
 	p.mesh=mesh
 	p.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var ramp:=Gradient.new()
@@ -58,7 +56,8 @@ static func particles(fire:bool, near_fade:=false, filament:=false)->CPUParticle
 		ramp.colors=PackedColorArray([Color(.70,.71,.72,0.),Color(.70,.71,.72,.43),Color(.66,.68,.69,.22),Color(.60,.62,.65,0.)])
 	else:
 		ramp.colors=PackedColorArray([Color(.33,.32,.30,0.),Color(.39,.38,.35,.47),Color(.46,.45,.43,.28),Color(.54,.54,.52,0.)])
-	p.color_ramp=ramp
+	# Kein p.color_ramp: Der Verlauf laeuft im Shader, siehe rauch.gdshader.
+	mesh.material=material(fire,near_fade,filament,ramp)
 	var growth:=Curve.new()
 	growth.max_value=2.2
 	growth.add_point(Vector2(0.,.66 if fire else .34))
