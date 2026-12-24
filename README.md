@@ -213,3 +213,11 @@ und das Host-Regelwerk sind identisch. Keine Positions- oder Geldinjektion im
 gespielten Tageslauf. Wer gefeuert wird, beendet die Serie ehrlich vor Sollzahl.
 Die Spielprobe prüft bei jedem Tagesende die Summe der echten Host-Abrechnung
 und gibt deren SHA256 aus: alle LAN-Instanzen müssen dieselbe Abrechnung sehen.
+
+Optionaler Quatsch-Tag für zwei Testinstanzen: `-- nachtcrew=20261225,1.5,2,0,1,2` (Host)
+und `-- nachtcrew=20261225,1.5,2,1,1,2` (Client). Dev-Plan 2 spielt dieselbe
+normale Schicht, nimmt sich Zeit für Abklatschen, Tape, Tragen/Selbstbefreiung,
+fiktive Kirmesluft, Cartfahrt und die vorhandenen Spielgeldstände. Keine
+Positions- oder Geldinjektion, kein Echtgeld. Die Quatschaktionen werden erst
+bei tatsächlicher Bestätigung gezählt. Die ersten beiden Pläne bleiben
+unverändert und die normalen Spieler sehen keinen Dev-Schalter.

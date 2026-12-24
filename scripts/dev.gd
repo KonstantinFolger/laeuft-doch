@@ -58,7 +58,8 @@ func _ready() -> void:
 			var times:int=clampi(int(params[4]),1,5) if params.size()>4 else 1
 			var probe=preload("res://scripts/nachtprobe.gd").new()
 			add_child(probe)
-			var plan:int=clampi(int(params[5]),0,1) if params.size()>5 else 0
+			var plan:int=clampi(int(params[5]),0,2) if params.size()>5 else 0
+			if plan==2 and crew!=2:plan=1
 			await probe.run(game,420.*times,int(params[0]),float(params[1]),"host" if role==0 else "join",role,crew,times==1,times,plan)
 			check("Echter kompletter Tag in %d-Spieler-Crew"%crew,probe.completed_day and not probe.history.is_empty() and int(probe.history[0]["crew"])==crew)
 			check("Crew-Serie endet regulär oder bei Kündigung",probe.history.size()==times or (not probe.history.is_empty() and bool(probe.history[-1]["fired"])))
@@ -2340,6 +2341,20 @@ func _side_host_test()->void:
 	game.side.fail(0,true)
 	await until(func()->bool:return not game.side.states[0]["fault"],20)
 	check("Client löst Panne und Host setzt zurück",not game.side.states[0]["fault"])
+	await until(func()->bool:return game.side.states[1]["level"]==1,20)
+	check("Hilde vom realen Client gestartet",game.side.states[1]["level"]==1)
+	game.side.fail(1,false)
+	check("Host setzt tatsächliches Kettenteil in die Welt",game.side.part(1).active and game.side.states[1]["fault"])
+	var peer:=0
+	for id in game.players:
+		if id!=1:peer=id
+	var code:int=game.side.part(1).code()
+	await until(func()->bool:return game.held(peer)==code,12)
+	check("Client nimmt das verlorene Kettenteil tatsächlich auf",game.held(peer)==code)
+	await until(func()->bool:return int(game.side.states[1]["repair"])==2,12)
+	check("Host setzt Kette ein, Hand frei, Teil weg",game.side.states[1]["repair"]==2 and game.held(peer)==0 and not game.side.part(1).active)
+	await until(func()->bool:return not game.side.states[1]["fault"],12)
+	check("Hilde durch denselben Client neu gestartet",not game.side.states[1]["fault"])
 	await wait(3.)
 	finished+=1
 
@@ -2367,6 +2382,30 @@ func _side_join_test()->void:
 	game.ask("req_side_control",[0,1])
 	await until(func()->bool:return not game.side.states[0]["fault"],12)
 	check("Client sieht reparierten Zustand",not game.side.states[0]["fault"])
+	_side_view(1)
+	await wait(.75)
+	game.ask("req_side_control",[1,1])
+	await until(func()->bool:return game.side.states[1]["fault"],15)
+	check("Client sieht echte Hilde-Kettenpanne",game.side.states[1]["fault"])
+	var began:=Time.get_ticks_msec()
+	var part:Node=game.side.part(1)
+	await until(func()->bool:return part.active,2.)
+	var frames_waited:float=float(Time.get_ticks_msec()-began)/1000.
+	check("Kettenteil erreicht Client in %.3f s nach Panne"%frames_waited,part.active)
+	check("Client sieht Holhinweis statt falscher Einsetztaste",game.side.control_hint(1,game.me().id).contains("Kettenteil holen"))
+	_side_view(1,true)
+	await wait(.75)
+	game.ask("req_grab",[part.code()])
+	await until(func()->bool:return game.held(game.me().id)==part.code(),6.)
+	check("Client sieht getragenes Originalteil",game.held(game.me().id)==part.code() and game.side.repair_hint(1,game.me().id,true)=="[E] Kettenteil einsetzen")
+	game.ask("req_side_repair",[1])
+	await until(func()->bool:return game.side.states[1]["repair"]==2 and game.held(game.me().id)==0,6.)
+	check("Client sieht eingesetzte Kette und freie Hand",game.side.states[1]["repair"]==2 and game.held(game.me().id)==0)
+	_side_view(1)
+	await wait(.75)
+	game.ask("req_side_control",[1,1])
+	await until(func()->bool:return not game.side.states[1]["fault"],6.)
+	check("Client sieht Hilde-Neustart nach echter Reparatur",not game.side.states[1]["fault"])
 	finished+=1
 
 
@@ -2664,6 +2703,19 @@ func _uitest() -> void:
 	var prompt: Rect2 = hud._prompt.get_global_rect()
 	check("Kasse links oben, freie Bildmitte",cash.position.x < size.x*.25 and cash.position.y< size.y*.25)
 	check("Benutzen-Hinweis unten",prompt.position.y > size.y*.7)
+	# Long combined prompts arise, for example, holding a pack with an
+	# attached winch. Measure the actual HUD's wrapped minimum height.
+	var long_hint:="KIRMESLUFT · 12 Stück · [R] Kippe nehmen · [E] ablegen · [Linksklick] werfen\nWinde · Felsblock · [Q] Lösen"
+	hud.set_process(false)
+	hud._prompt.text=long_hint
+	await get_tree().process_frame
+	hud._fit_prompt()
+	await get_tree().process_frame
+	var long_rect:Rect2=hud._prompt.get_global_rect()
+	var grip_rect:Rect2=hud._bar.get_global_rect()
+	check("Langer Mehrzeilen-Hinweis bleibt über Bildschirmrand und unter Fortschrittsbalken",long_rect.size.y>=hud._prompt.get_minimum_size().y-.1 and long_rect.end.y<=size.y-65. and not grip_rect.intersects(long_rect) and grip_rect.end.y<=long_rect.position.y)
+	check("Langer Benutzen-Hinweis bleibt zwischen den beiden Statusspalten",not long_rect.intersects(hud._buff.get_global_rect()) and not long_rect.intersects(hud._guide.get_global_rect()))
+	hud._prompt.text="";hud._fit_prompt();hud.set_process(true)
 	# UI snapshots of actual runtime conditions; restore synchronously.
 	var p=game.me()
 	var saved_target:Dictionary=p.target.duplicate()

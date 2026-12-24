@@ -813,15 +813,24 @@ func _process(delta: float) -> void:
 	_bar.value = p.progress if p.progress > 0.01 else p.grip
 	_prompt.text = _prompt_text(p)
 	# Winde only handles input while standing or in a cart.
-	if p.state not in [p.WALK,p.CART]:return
-	for cart in game.carts:
-		if cart.owner_id==p.id:
-			var dest: String="Cart" if cart.hook_id<0 else game.world.ufer.anchor_types[cart.hook_id-1]
-			_prompt.text+="\nWinde · %s · [Q] Lösen"%dest
-			break
-		elif cart.driver==p.id or (p.state==p.WALK and not cart.driver and cart.position.distance_to(p.position)<3.8 and not game.held(p.id)):
-			_prompt.text+="\n[Q] Winde · Baum, Fels oder Cart anvisieren"
-			break
+	if p.state in [p.WALK,p.CART]:
+		for cart in game.carts:
+			if cart.owner_id==p.id:
+				var dest: String="Cart" if cart.hook_id<0 else game.world.ufer.anchor_types[cart.hook_id-1]
+				_prompt.text+="\nWinde · %s · [Q] Lösen"%dest
+				break
+			elif cart.driver==p.id or (p.state==p.WALK and not cart.driver and cart.position.distance_to(p.position)<3.8 and not game.held(p.id)):
+				_prompt.text+="\n[Q] Winde · Baum, Fels oder Cart anvisieren"
+				break
+	_fit_prompt()
+
+
+func _fit_prompt()->void:
+	# Keep long carried-object/winch and two-line repair hints in the
+	# existing centre lane. The repair/grip bar stays above the text.
+	_prompt.offset_top=-maxf(112.,_prompt.get_minimum_size().y+68.)
+	_bar.offset_top=_prompt.offset_top-20.
+	_bar.offset_bottom=_prompt.offset_top-12.
 
 
 # Help crews allocate the existing emergency task without guessing who is closest.

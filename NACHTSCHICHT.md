@@ -310,3 +310,28 @@ Verbesserungen:
 3. Nebenfahrt-Hinweise unterscheiden echtes Pult und Wartungsbock: bei Riesenrad zum Bremsbock, Hilde tatsächliches Kettenstück mit Entfernung, Träger oder Cart, [E] einsetzen nur mit getragenem Teil an richtiger Station, Spuk-Sicherung erst am Pult aus, dann an Werkstatt wechseln, danach echter Neustart am Pult. Keine neue Mechanik oder Gegenstandserzeugung. Bestehende Fahrgeschäfte und reale Reparaturkette grün; Debug-Ausgabe markiert noch während des laufenden Spiels Host-only Zähler statt falscher Client-Null.
 
 Import und **257 grüne Fixprüfungen** (76 Fokus Wirtschaft/Fortschritt/UI/Service, 56 Fahrten/Rampe/Ereignisse, 49 Selftest erster Lauf, 13 Event-LAN, 9 Nebenfahrt-LAN, 22 Zweier-LAN, 10 tatsächliche Notstrom-LAN, 22 Viererparty), finale Logs frei von ERROR/WARNING/Leaks, Schutzshader unverändert. Zugesagte neue Spätfaktoren für kleinere Crews werden im folgenden kompletten Lauf real bestätigt oder korrigiert, ebenso der bisher noch nicht gewonnene vierte Crew-Spätfaktor an Tag5. Keine Grafik-/Internet-/Windows-EXE-Prüfung behauptet.
+
+## E14 – Zwei- und Dreiercrews gewinnen tatsächlich alle fünf Tage; Quatsch-Tag mit echten Eingaben
+Die neuen kleinen-Crew-Fahrgeldstaffeln von VERSION27 in echten Mehrtagesschichten ohne Positions- oder Geldinjektion erneut gespielt. Beide Crews jetzt **5/5 Schichten gewonnen**. Gleicher Seed20261225/Plan1 x1.5, normale Physik-Schrittweite, jedes Receipt auf jeder Instanz geprüft und identischer SHA256.
+
+| Crew | Tag | Fahrt/Bonus | Service | Vortag | Diebstahl | Kauf | Quote | Rest |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2 | 1 | 663 | 75 | 0 | 30 | 0 | 400 | +308 |
+| 2 | 2 | 822 | 75 | 308 | 33 | 140 | 800 | +232 |
+| 2 | 3 | 1317 | 75 | 232 | 36 | 95 | 1225 | +268 |
+| 2 | 4 | 1559 | 75 | 268 | 39 | 0 | 1450 | +413 |
+| 2 | 5 | 1896 | 75 | 413 | 42 | 0 | 1600 | +742 |
+| 3 | 1 | 791 | 75 | 0 | 30 | 0 | 550 | +286 |
+| 3 | 2 | 951 | 75 | 286 | 33 | 140 | 1000 | +139 |
+| 3 | 3 | 1231 | 75 | 139 | 36 | 0 | 1250 | +159 |
+| 3 | 4 | 1587 | 75 | 159 | 39 | 95 | 1650 | +37 |
+| 3 | 5 | 1811 | 75 | 37 | 42 | 0 | 1800 | +81 |
+
+32 bzw. 30 tatsächliche Hauptfahrten, 40 Ereignisse und alle fünf Service-Lieferungen je Crew, Fett/Gurte regulär bezahlt, zwei versteckte Gäste bei Dreier, keine offenen KOs. Die frühere viermalige Hauptplatz-Hof-Wegblockade trat bei beiden Crews nicht mehr auf: Duo wartete fünfmal auf den nahen Notstrom, Trio dreimal, alle repariert. Je zwei kleinere Client-Wegblockaden, keine dauerhafte Sackgasse. Einzelne Stürze und unterbrochene Reparaturen bleiben bewusst chaotische Spielphysik. Optimierter Zweierlauf hat am Ende deutlich Reserve, Dreier-Tag4/5 sind wie gewünscht knapp; keine neuen Balance-Änderungen aufgrund eines einzigen guten Laufs. Solo anderer Seed20270101 echter Tag1 mit +528 bei300, 858 Einnahmen, sechs Fahrten/acht Ereignisse, null offene KOs. Bis hier 26 volle Prozessschichten.
+
+Drei Verbesserungen:
+1. Langes Benutzen-Feld (z. B. getragener Gegenstand und angehängte Winde) kann sich jetzt nach tatsächlicher Zeilenhöhe nach oben erweitern, der Arbeits-/Griffbalken bleibt oberhalb statt mit dem Text zu kollidieren, die beiden Seiten bleiben getrennt. Tatsächlicher Godot-Layout-Stresstest bei 1280×720 prüft die umgebrochene Mindesthöhe, Unterkante und Balkenabstand; 28/28 UI-Checks grün. Stromloses Nebenfahrt-Pult zeigt auch bei gleichzeitig vorhandener Panne den fehlenden Strom statt momentan unmöglichem Neustart. Keine neue Steuerung.
+2. Die Spielprobe wartet bei Hilde auf den wirklichen Kettenprop im Weltzustand, da Panneninfo und Weltzustand getrennt versendet werden. Kurzer Paketabstand wird nicht mehr als dauerhaft fehlendes Teil gezählt. Erweiterter echter Zweier-Fahrtest: Client sieht tatsächliches Kettenteil **0,033s** nach empfangener Panne, nimmt es auf, erhält passenden HUD-Hinweis, setzt es ein, Hand frei/Teil weg, Neustart am echten Pult; Host bestätigt jeden Schritt. Kein neues Paket, keine neue Prop-Physik.
+3. Separater optionaler realer Zwei-Spieler-Dev-Plan2 für normale Spielereingaben statt ausschließlich effizientem Schichtplan: tatsächliches Abklatschen, Tape und Selbstbefreiung, tragen und Entkommen mit Leertaste, fiktive Rauchpause und Kippe wegschnippen, zwei echte Cart-Teilfahrten (148m), Riesenrad betrieben/repariert, hinter der Losbude tatsächlich 10€ fiktives Spielgeld im Automaten verloren und beim Hütchentrick die 10€ durch Schubsen zurückbekommen. Keine Positions-/Geldinjektion und keine neuen Spielsysteme; alles Host-entschiedene vorhandene Mechanik. Ganze Schicht tatsächlich gewonnen: 583€ Einnahmen −30 Diebstahl −10 Spielgeldverlust −400 Quote = **+143€**. Beide identische Host-Abrechnung inkl. Verlust; 7 Hauptfahrten/8 Ereignisse, null offene KOs, kein Servicebonus. Beide sagten zum Münzwurf nein, kein Gewinn behauptet; separate vorhandene Gleichstands-Netzprüfung bleibt grün. Zwei weitere volle Prozessschichten.
+
+Import nach expliziter bool-Typkorrektur sauber, **270 grüne Fixprüfungen** (28 UI, 90 Fokus Fahrten/Rauch/Spielgeld/Politur, 49 Selftest erster Lauf, 20 echte erweiterte Fahr-LAN, 17 Freund-LAN, 7 Rauch-LAN, 9 Spielgeld-LAN, 22 Zweier-LAN, 22 Viererparty, 6 echte Quatsch-Tagcheck), plus identische SHA256 der echten Schicht. Finale Logs ohne ERROR/WARNING/Leaks, Schutzshader unverändert. Kein Netzwerkpaket/Host-Regelstand geändert, VERSION27 bleibt. 28 volle Prozessschichten in E14. Vierer-Tag5 unter neuem Faktor1.40 folgt als nächster echter Test. GPU/Internet/Windows-EXE weiterhin nicht als getestet ausgegeben.

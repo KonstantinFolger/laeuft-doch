@@ -26,6 +26,8 @@ var mode:="solo"
 var role:=0
 var wanted_crew:=1
 var plan:=0
+var _chaos_start_done:=false
+var _chaos_gamble_done:=false
 var _cart_trip_done:=false
 var _power_reported:=-1
 var _last_vote_day:=-1
@@ -38,8 +40,9 @@ func _process(delta:float)->void:
 			# Real Host request, just like pressing N in the game. Keep the
 			# balance run independent of the optional coin flip.
 			_last_vote_day=game.day
-			game.ask("req_gamble",["vote",0])
-			count(actions,"Münzwurf abgelehnt")
+			var yes:bool=plan==2 and role==1 and game.money>game.quota+100
+			game.ask("req_gamble",["vote",1 if yes else 0])
+			count(actions,"Münzwurf: Ja gestimmt" if yes else "Münzwurf abgelehnt")
 		if elapsed>=_heartbeat+30.:
 			_heartbeat=elapsed
 			var visitors:Dictionary={}
@@ -671,6 +674,7 @@ func _side_target(kind:String,i:int)->bool:
 	return false
 
 func planned_ride()->int:
+	if plan==2:return [0,2,1][role-1]
 	if plan==0:return [2,0,1][role-1]
 	# Service destination rotates by actual shift. Let the delivery driver
 	# operate the ride he has just reached; other employees cover the rest.
@@ -701,8 +705,116 @@ func nearest_available_to_fuse()->bool:
 	var choice:Dictionary=game.events.suggested_fuse()
 	return game.me()!=null and int(choice.get("id",0))==game.me().id
 
+func _try_friend_input()->void:
+	var host=game.players.get(1)
+	if host==null:return
+	if not await approach(host.global_position,1.35):return
+	aim(host.global_position+Vector3.UP)
+	await wait(.25)
+	if game.me().find_target().get("kind","")=="friend":
+		await tap("use")
+		if await _wait_for(func()->bool:return active() and game.me().highfive_t>0.,2.):count(actions,"Abgeklatscht")
+	await wait(1.15)
+	if not active() or host.state!=host.WALK or game.tape<1:return
+	if not await approach(host.global_position,1.35):return
+	aim(host.global_position+Vector3.UP)
+	await wait(.25)
+	if game.me().find_target().get("kind","")=="friend":
+		await tap("friend_tape")
+		if await _wait_for(func()->bool:return game.friend_tape.has(1),2.):count(actions,"Mitspieler getapet")
+		else:count(trouble,"Quatschprobe: Tape nicht bestätigt")
+	await wait(2.15)
+	if not active() or host.state!=host.WALK or game.friend_tape.has(1) or game.held(game.me().id)!=0:return
+	if not await approach(host.global_position,1.35):return
+	aim(host.global_position+Vector3.UP)
+	await wait(.25)
+	if game.me().find_target().get("kind","")=="friend":
+		await tap("alt")
+		if await _wait_for(func()->bool:return game.held(game.me().id)==1,2.):
+			count(actions,"Mitspieler getragen")
+			await _wait_for(func()->bool:return game.held(game.me().id)==0,3.)
+			if game.held(game.me().id)!=0:await put_down()
+		else:count(trouble,"Quatschprobe: Mittragen nicht bestätigt")
+
+func _try_fictional_smoke()->void:
+	if not active():return
+	var id:int=game.me().id
+	var pack=game.smoke.pack_prop()
+	if not pack.active or not await approach(pack.global_position,1.25):return
+	aim(pack.global_position)
+	await wait(.25)
+	if game.me().find_target().get("code",0)!=pack.code():return
+	await tap("use")
+	if not await _wait_for(func()->bool:return game.held(id)==pack.code(),2.):return
+	await tap("alt")
+	if not await _wait_for(func()->bool:return game.prop(game.held(id))!=null and game.prop(game.held(id)).kind=="kippe",2.):
+		await put_down();return
+	var code:int=game.held(id)
+	await tap("alt")
+	if await _wait_for(func()->bool:return game.smoke.lit.has(code),2.):
+		await tap("alt")
+		if await _wait_for(func()->bool:return game.smoke.calm.has(id),2.):count(actions,"Fiktive Rauchpause")
+	# Ordinary game input in the open plaza, away from fuel or stall props.
+	aim(game.me().cam.global_position+Vector3(0,0,4))
+	await wait(.25)
+	await tap("smoke_flick")
+	if await _wait_for(func()->bool:return game.held(id)==0,2.):count(actions,"Kippe weggeschnippt")
+	if game.held(id)!=0:await put_down()
+
+func _chaos_casino()->void:
+	# This is the game's fictional shared money. Only one 10-euro test
+	# stake per machine, when there's real earned cash in the game.
+	var id:int=game.me().id
+	if game.money<game.quota*.8 or game.gamble.loss_remaining()<10:return
+	# Ordinary stance in front of the visible cabinet, not its back wall.
+	var slot_at:Vector3=game.world.safe_ground(game.gamble.slot.to_global(Vector3(0,0,1.35)),.03)
+	if await approach(slot_at,.65) and await target("gamble_slot",0,1.4):
+		await tap("use")
+		if await _wait_for(func()->bool:return game.gamble.slot_owner==id,1.5):
+			count(actions,"Fiktiver Automaten-Einsatz10")
+			if game.gamble.slot_jammed and await target("gamble_hit",0,1.4):
+				await tap("use")
+			await _wait_for(func()->bool:return game.gamble.slot_owner==0,6.)
+			print("  FIKTIVER AUTOMAT ",game.gamble.slot_last," Nettoverlust ",game.gamble.net_loss)
+	var shell_at:Vector3=game.world.safe_ground(game.gamble.table.to_global(Vector3(0,0,1.4)),.03)
+	if active() and game.gamble.loss_remaining()>=10 and await approach(shell_at,.65) and await target("gamble_shell_start",0,1.5):
+		await tap("use")
+		if await _wait_for(func()->bool:return game.gamble.shell_owner==id and game.gamble.shell_phase==2,7.):
+			# Choose a cup as an ordinary player, not from hidden host state.
+			if await target("gamble_shell_pick",1,1.5):
+				await tap("use")
+				if await _wait_for(func()->bool:return game.gamble.shell_phase==3,3.):
+					count(actions,"Fiktives Hütchenspiel10")
+					if game.gamble.shell_refund>0. and await target("gamble_shell_shove",0,1.5):await tap("shove")
+					print("  FIKTIVE HÜTCHEN ",game.gamble.shell_last," Nettoverlust ",game.gamble.net_loss)
+	await wait(.4)
+
 func _side_shift(i:int)->void:
 	var s:Dictionary=game.side.states[i]
+	if plan==2 and role==1 and not _chaos_start_done:
+		_chaos_start_done=true
+		await _try_friend_input()
+		await _try_fictional_smoke()
+		return
+	if plan==2 and role==1 and not _cart_trip_done:
+		_cart_trip_done=true
+		var c=await _cart_to_depot()
+		if c and await take_cart(c):
+			var route:PackedVector2Array=game.world.gelaende.routes[1]
+			var goal:Vector3=game.side.CONTROLS[0]
+			var best:=INF;var endpoint:=0
+			for j in route.size():
+				var d:=route[j].distance_to(Vector2(goal.x,goal.z))
+				if d<best:best=d;endpoint=j
+			await drive_path(c,route,endpoint)
+		else:
+			if c==null:await _walk_lane(game.world.gelaende.routes[0],Vector3(7,0,-32))
+			await travel_to_side(0)
+		return
+	if plan==2 and role==1 and not _chaos_gamble_done and game.money>=game.quota*.8 and game.time_left>25. and not s["fault"]:
+		_chaos_gamble_done=true
+		await _chaos_casino()
+		return
 	if game.held(game.me().id)==game.service_crate().code() and _cart_trip_done:
 		# Don't stay blocked at the controls indefinitely after a failed job.
 		# This is a genuine ordinary-player recovery, not a free delivery.
@@ -755,7 +867,14 @@ func _side_shift(i:int)->void:
 			return
 		if i==1 and game.held(game.me().id)!=game.side.part(i).code():
 			var part:Node=game.side.part(i)
-			if not part.active:count(trouble,"Kettenteil fehlt");await wait(1.);return
+			# Fault metadata travels reliably; the actual falling prop follows
+			# in the normal world frame. A brief gap isn't a lost chain.
+			if not part.active:
+				if not await _wait_for(func()->bool:return part.active or not game.side.states[i]["fault"] or int(game.side.states[i]["repair"])!=0,2.0):
+					count(trouble,"Kettenteil fehlt länger als 2s")
+					return
+				if not part.active:return
+				count(actions,"Kette im nächsten Weltzustand angekommen")
 			if not await approach(part.global_position,1.35):return
 			aim(part.global_position);await wait(.22)
 			if game.me().find_target().get("code",0)==part.code():await tap("use")
@@ -812,6 +931,18 @@ func run(g:Node,d:=600.,run_seed:=20261224,speed:=1.,run_mode:="solo",run_role:=
 	last_day=game.day
 	load_start=elapsed
 	print("NACHTPROBE BEGINN: %ds, Seed %d, x%.1f, %s Rolle %d, Crew %d"%[duration,_run_seed,_speed,mode,role,game.names.size()])
+	if plan==2 and role==0:
+		var until_t:=elapsed+12.
+		while active() and elapsed<until_t:
+			if game.friend_tape.has(game.me().id):
+				await wait(.65)
+				await tap("friend_tape")
+				if not game.friend_tape.has(game.me().id):count(actions,"Tape selbst gelöst")
+			if game.me().friend_carry_t>0. and not game.holders(game.me().id).is_empty():
+				await wait(.8)
+				await tap("jump")
+				if game.holders(game.me().id).is_empty():count(actions,"Mittragen selbst beendet")
+			await wait(.2)
 	while elapsed<duration:
 		if game.phase==game.Phase.RESULT:
 			completed_day=true
@@ -852,6 +983,8 @@ func run(g:Node,d:=600.,run_seed:=20261224,speed:=1.,run_mode:="solo",run_role:=
 			_nav=null
 			_blocked.clear()
 			_cart_trip_done=false
+			_chaos_start_done=false
+			_chaos_gamble_done=false
 			_was_loading=false
 			load_start=elapsed
 			ride_start=-1.

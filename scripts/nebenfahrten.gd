@@ -225,8 +225,8 @@ func repair_hint(i:int,viewer:=0,at_repair:=true)->String:
 
 func control_hint(i:int,viewer:=0)->String:
 	var s:=states[i]
+	if world.power<.2:return NAMES[i]+" · KEIN STROM"+(" · "+FAULTS[i] if s["fault"] else "")
 	if s["fault"]:return FAULTS[i]+" · "+repair_hint(i,viewer,false)
-	if world.power<.2:return NAMES[i]+" · KEIN STROM"
 	return "%s · STUFE %d · [E] schneller [R] langsamer"%[NAMES[i],s["level"]]
 
 
