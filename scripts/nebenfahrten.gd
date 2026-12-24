@@ -3,7 +3,7 @@ extends Node3D
 const Actor := preload("res://scripts/actor.gd")
 const Player := preload("res://scripts/player.gd")
 const NAMES := ["Riesenrad", "Wilde Hilde", "Geisterbahn"]
-const FAULTS := ["BREMSE KLEMMT", "LIFTKETTE GERISSEN", "SPUKSICHERUNG RAUS"]
+const FAULTS := ["BREMSE KLEMMT", "LIFTKETTE GERISSEN", "KABEL LOS"]
 const CONTROLS: Array[Vector3] = [Vector3(65.3,-2.0,8.9),Vector3(59.6,13.15,-50.8),Vector3(-43.8,2.0,-76.9)]
 const REPAIRS: Array[Vector3] = [Vector3(58.8,-2.0,6.8),Vector3(48.1,13.15,-51.95),Vector3(-43.6,2.0,-70.0)]
 const GHOST_PATH: Array[Vector3]=[Vector3(-48,2.05,-78),Vector3(-62.8,2.05,-78),Vector3(-62.8,2.05,-72.2),Vector3(-47.5,2.05,-72.2),Vector3(-47.5,2.05,-66.2),Vector3(-62.2,2.05,-66.2)]
@@ -116,14 +116,14 @@ func _build_ghost()->void:
 
 func reset() -> void:
 	for i in 3:
-		states[i]={"level":0,"fault":false,"repair":0,"wear":0.,"motion":0.,"cycle":0.,"riders":[],"paid":0,"time":0.,"total":0,"part_timer":0.}
+		states[i]={"level":0,"fault":false,"repair":0,"wear":0.,"motion":0.,"cycle":0.,"riders":[],"paid":0,"time":0.,"total":0,"part_timer":0.,"reverse":false,"reverse_t":0.}
 	local_motion=PackedFloat32Array([0.,0.,0.])
 	visual_update(0.)
 
 func state_pack()->Array:
 	var packed:Array=[]
 	for s in states:
-		packed.append([s["level"],s["fault"],s["repair"],s["wear"],s["motion"],s["total"]])
+		packed.append([s["level"],s["fault"],s["repair"],s["wear"],s["motion"],s["total"],s["reverse"],s["reverse_t"]])
 	return packed
 
 func state_unpack(a:Array)->void:
@@ -136,6 +136,8 @@ func state_unpack(a:Array)->void:
 		s["wear"]=float(a[i][3])
 		s["motion"]=float(a[i][4])
 		s["total"]=int(a[i][5])
+		s["reverse"]=bool(a[i][6]) if a[i].size()>6 else false
+		s["reverse_t"]=float(a[i][7]) if a[i].size()>7 else 0.
 		local_motion[i]=s["motion"]
 
 func motion_pack()->PackedFloat32Array:
@@ -161,7 +163,7 @@ func control(id:int,i:int,d:int)->void:
 	if s["fault"]:
 		if i==2 and d<0 and s["repair"]==0:
 			s["repair"]=1
-			game.say_to(id,"Sicherung aus. Jetzt zur Spukwerkstatt.")
+			game.say_to(id,"Sicherung aus. Kabel farbig stecken.")
 			game.push()
 		elif d>0 and s["repair"]==2:
 			s["fault"]=false
@@ -182,26 +184,7 @@ func part(i:int)->Node:
 	return game.props[PART_START+i]
 
 func repair(id:int,i:int)->void:
-	if not game.is_server() or not _near(id,i,true):return
-	var s:=states[i]
-	if not s["fault"]:return
-	var before:int=s["repair"]
-	if i==0 and s["repair"]==0 and game.held(id)==0:
-		s["repair"]=2
-		game.effect("clack",REPAIRS[i]+Vector3.UP)
-		game.say_to(id,"Bremse gelöst. Am Pult zurücksetzen.")
-	elif i==1 and s["repair"]==0 and game.held(id)==part(i).code():
-		game.holds.erase(id)
-		part(i).put_away()
-		s["repair"]=2
-		game.say_to(id,"Kette sitzt! Am Pult neu starten.")
-	elif i==2 and s["repair"]==1 and game.held(id)==0:
-		s["repair"]=2
-		game.say_to(id,"Neue Sicherung drin. Spuk neu starten.")
-	else:
-		game.say_to(id,repair_hint(i,id,true))
-	if before!=2 and s["repair"]==2:game.stat(id,"repariert")
-	game.push()
+	if game.is_server() and _near(id,i,true):game.repair.begin(id,100+i)
 
 # Tell the player which physical station to use, not a key that has
 # a different meaning at the current station. Distances use real part state.
@@ -209,8 +192,9 @@ func repair_hint(i:int,viewer:=0,at_repair:=true)->String:
 	var s:=states[i]
 	if not s["fault"]:return "Keine Panne. Noch nicht."
 	if s["repair"]==2:return "Zum Pult · Neustart" if at_repair else "[E] Neu starten"
-	if i==0:return "[E halten] Bremse lösen" if at_repair else "Bremse am Wartungsbock lösen"
+	if i==0:return ("[E] Hebel · [W+E] Rad schieben" if game.repair.brake_lock<3. else "Hebel fest · [W+E] Rad schieben") if at_repair else "Bremse am Wartungsbock lösen"
 	if i==1:
+		if s["repair"]==1:return ("[E] Kreis drehen · "+game.repair.adjective(101)) if at_repair else "Kette am Wartungsbock spannen"
 		var code:int=part(i).code()
 		if viewer!=0 and game.held(viewer)==code:
 			return "[E] Kettenteil einsetzen" if at_repair else "Kette an Wartung einsetzen"
@@ -221,7 +205,7 @@ func repair_hint(i:int,viewer:=0,at_repair:=true)->String:
 		var p:Node=game.players.get(viewer)
 		return "Kettenteil holen · %d m"%roundi(p.global_position.distance_to(part(i).global_position)) if p else "Kettenteil holen"
 	if s["repair"]==0:return "Am Pult [R] Sicherung aus" if at_repair else "[R] Sicherung aus"
-	return "[E halten] Sicherung tauschen" if at_repair else "Sicherung an Spukwerkstatt tauschen"
+	return "[E] Kabel wählen, passende Farbe stecken" if at_repair else "Kabel an Spukwerkstatt stecken"
 
 func control_hint(i:int,viewer:=0)->String:
 	var s:=states[i]
@@ -258,6 +242,7 @@ func seat_xf(i:int,slot:int,visual:=false)->Transform3D:
 			return Transform3D(b,xf.origin+xf.basis.x*(.38 if slot==0 else -.61)+xf.basis.y*.22)
 		_:
 			var xf:=_ghost_frame(m)
+			if states[i]["reverse"]:xf.basis=xf.basis*Basis(Vector3.UP,PI)
 			return Transform3D(xf.basis,xf.origin+xf.basis.x*(.27 if slot==0 else -.27))
 
 func _board_guest(i:int)->void:
@@ -304,6 +289,7 @@ func _pay(i:int)->void:
 func fail(i:int,severe:bool)->void:
 	var s:=states[i]
 	if s["fault"]:return
+	if game.repair:game.repair.reset_side(i)
 	s["fault"]=true
 	s["level"]=0
 	s["repair"]=0
@@ -357,6 +343,10 @@ func tick(delta:float)->void:
 	for i in 3:
 		var s:=states[i]
 		if s["fault"]:
+			if i==2 and float(s["reverse_t"])>0.:
+				s["reverse_t"]=maxf(0.,float(s["reverse_t"])-delta)
+				s["motion"]=fposmod(float(s["motion"])-delta*3.1,ghost_length*2.)
+				_pose_riders(i)
 			# Spare chain cannot remain lost or inaccessible forever.
 			if i==1 and part(i).active and game.holders(part(i).code()).is_empty() and not game.cart_for_cargo(part(i).code()):
 				s["part_timer"]+=delta
@@ -376,7 +366,7 @@ func tick(delta:float)->void:
 					_unboard(i,false)
 			continue
 		var rate:float=[.17,4.0,1.65][i]  # Spuk-Rückfahrt: 69 s statt 81 s für eine sichere Runde.
-		s["motion"]+=delta*rate*level
+		s["motion"]+=delta*rate*level*(-1. if i==2 and s["reverse"] else 1.)
 		if i==0:s["motion"]=fposmod(s["motion"],TAU)
 		elif i==1:s["motion"]=fposmod(s["motion"],world.track.total)
 		else:s["motion"]=fposmod(s["motion"],ghost_length*2.)
@@ -398,7 +388,7 @@ func tick(delta:float)->void:
 				_unboard(i,false)
 		# Level 1 remains safer, level 3 earns more but rapidly wears the ride.
 		# Eine normale Spukrunde muss vor der ersten Sicherungspanne bezahlen können.
-		s["wear"]+=delta*[.003,.015,.045,.080][level]*[1.,1.12,.60][i]*(.65 if game.up.get("fett",false) else 1.)
+		s["wear"]+=delta*[.003,.012,.030,.055][level]*[1.,1.12,.60][i]*(.65 if game.up.get("fett",false) else 1.)
 		if s["wear"]>=1.0:fail(i,level==3)
 
 func visual_update(delta:float)->void:
@@ -416,7 +406,9 @@ func visual_update(delta:float)->void:
 		repairs[i].text="WARTUNG NÖTIG" if s["fault"] else "BETRIEBSBEREIT"
 		if i<grease_visuals.size():grease_visuals[i].visible=game.up.get("fett",false)
 	wagon.global_transform=world.track.frame(local_motion[1])
-	ghost_cart.global_transform=_ghost_frame(local_motion[2])
+	var gx:=_ghost_frame(local_motion[2])
+	if states[2]["reverse"]:gx.basis=gx.basis*Basis(Vector3.UP,PI)
+	ghost_cart.global_transform=gx
 
 func _process(delta:float)->void:
 	visual_update(delta)

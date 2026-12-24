@@ -6,7 +6,7 @@ const BUCKET_STIL := preload("res://assets/models/kirmes/eimer.glb")
 const BARROW_STIL := preload("res://assets/models/kirmes/schubkarre.glb")
 const SEAT_STIL := preload("res://assets/models/kirmes/lose_sitz.glb")
 
-const HOLD := {"bucket": Vector3(0.32, 0.75, -0.55), "barrow": Vector3(0, 0.0, -1.15), "seat": Vector3(0, 0.95, -0.75), "service": Vector3(0, .85, -.75), "side_part":Vector3(.2,.82,-.67),"cigpack":Vector3(.24,.88,-.43),"kippe":Vector3(.30,1.08,-.42)}
+const HOLD := {"bucket": Vector3(0.32, 0.75, -0.55), "barrow": Vector3(0, 0.0, -1.15), "seat": Vector3(0, 0.95, -0.75), "service": Vector3(0, .85, -.75), "side_part":Vector3(.2,.82,-.67),"cigpack":Vector3(.24,.88,-.43),"kippe":Vector3(.30,1.08,-.42),"wurst":Vector3(.28,.92,-.55),"kaugummi":Vector3(.28,.90,-.5),"dixituer":Vector3(0,.92,-.75),"schraube":Vector3(.25,.9,-.45)}
 
 var game: Node
 var idx := 0
@@ -50,18 +50,24 @@ func setup(g: Node, i: int, k: String) -> void:
 		"side_part":
 			size=Vector3(.43,.29,.42)
 			mass=5.0
-			var hub:MeshInstance3D=w.prim(_cyl(.20,.20,.14),"metal",self,Vector3.ZERO)
-			hub.rotation.x=PI*.5
-			var mat:=StandardMaterial3D.new()
-			mat.albedo_color=Color("a37b45")
-			mat.metallic=.67
-			mat.roughness=.54
-			hub.material_override=mat
-			for tooth in 6:
-				var a:=TAU*tooth/6.0
-				var cog:MeshInstance3D=w.prim(_box(Vector3(.11,.12,.15)),"metal",self,Vector3(cos(a)*.19,0,sin(a)*.19))
-				cog.rotation.y=a
-				cog.material_override=mat
+			if idx==16:
+				for j in 4:
+					var chain:=TorusMesh.new();chain.inner_radius=.061;chain.outer_radius=.109;chain.rings=18;chain.ring_segments=8
+					var link:MeshInstance3D=w.prim(chain,"metal",self,Vector3(0,0,(j-1.5)*.11));link.rotation.z=PI*.5 if j%2==1 else 0.
+					var steel:=StandardMaterial3D.new();steel.albedo_color=Color("777e7a");steel.metallic=.7;steel.roughness=.53;link.material_override=steel
+			else:
+				var hub:MeshInstance3D=w.prim(_cyl(.20,.20,.14),"metal",self,Vector3.ZERO)
+				hub.rotation.x=PI*.5
+				var mat:=StandardMaterial3D.new()
+				mat.albedo_color=Color("a37b45")
+				mat.metallic=.67
+				mat.roughness=.54
+				hub.material_override=mat
+				for tooth in 6:
+					var a:=TAU*tooth/6.0
+					var cog:MeshInstance3D=w.prim(_box(Vector3(.11,.12,.15)),"metal",self,Vector3(cos(a)*.19,0,sin(a)*.19))
+					cog.rotation.y=a
+					cog.material_override=mat
 		"cigpack":
 			size=Vector3(.13,.185,.075)
 			mass=.28
@@ -116,6 +122,22 @@ func setup(g: Node, i: int, k: String) -> void:
 			smoke_wisp.name="Spitzenrauch"
 			add_child(smoke_wisp)
 			smoke_wisp.top_level=true
+		"wurst","kaugummi","dixituer","schraube":
+			var mesh:Mesh
+			var mat:=StandardMaterial3D.new()
+			match k:
+				"wurst":
+					var sausage:=CapsuleMesh.new();sausage.radius=.059;sausage.height=.31;sausage.radial_segments=24;sausage.rings=8;mesh=sausage
+					size=Vector3(.14,.31,.14);mass=.3;mat.albedo_color=Color("b77949");mat.roughness=.69
+				"kaugummi":
+					mesh=w._beveled_box(Vector3(.23,.095,.15));size=Vector3(.23,.095,.15);mass=.22;mat.albedo_color=Color("a7d6a4");mat.roughness=.77
+				"dixituer":
+					mesh=w._beveled_box(Vector3(.56,1.12,.071));size=Vector3(.56,1.12,.10);mass=3.;mat.albedo_color=Color("348cac");mat.roughness=.63
+				"schraube":
+					mesh=_cyl(.048,.048,.22);size=Vector3(.12,.22,.12);mass=.3;continuous_cd=true;mat.albedo_color=Color("999f98");mat.metallic=.78;mat.roughness=.48
+			var part:MeshInstance3D=w.prim(mesh,"metal",self,Vector3.ZERO);part.material_override=mat
+			if k=="schraube":
+				var hex:=_cyl(.081,.081,.06);hex.radial_segments=6;var cap:MeshInstance3D=w.prim(hex,"metal",self,Vector3(0,.10,0));cap.material_override=mat
 		"seat":
 			size = Vector3(.5,.5,.5)
 			var seat: Node3D = w.style_model(SEAT_STIL)

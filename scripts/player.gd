@@ -31,6 +31,13 @@ var highfive_t:=0.0
 var _friend_bands:Node3D
 var friend_carry_t:=0.0
 var ko_t := 0.0        # Restzeit bewusstlos
+var _repair_key:=-1
+var _repair_send:=0.
+var _repair_angle:=0.
+var _repair_angle_set:=false
+var _repair_turn:=0.
+var _grip_send:=0.
+var _help_send:=0.
 var grip := 1.0        # Kraft beim Haengen
 var pace_now := 0.0    # Laufgeschwindigkeit, auch bei Mitspielern
 var doll: Ragdoll
@@ -199,6 +206,14 @@ func body_pos() -> Vector3:
 
 
 func look(rel: Vector2) -> void:
+	if _repair_key>=0 and Input.is_action_pressed("use"):
+		# Clockwise mouse/joystick circle, not a held button. Reversing
+		# direction reverses the wrench. View stays on the actual screw.
+		if rel.length_squared()>=.8:
+			var a:=rel.angle()
+			if _repair_angle_set:_repair_turn+=clampf(wrapf(a-_repair_angle,-PI,PI),-.65,.65)
+			_repair_angle=a;_repair_angle_set=true
+		return
 	var sens:float=game.hud.sensitivity
 	yaw -= rel.x * 0.0024*sens
 	pitch = clampf(pitch - rel.y * 0.0024*sens, -1.45, 1.45)
@@ -384,14 +399,12 @@ func _off() -> void:
 func _hang(delta: float) -> void:
 	global_position = game.hang_xf(_place).origin - Vector3(0, EYE, 0)
 	pace_now = 0.0
-	var w: float = game.car.omega
-	grip -= (0.03 + 0.05 * w * w) * delta
+	grip=float(game.repair.grips.get(id,1.))
+	_grip_send-=delta
+	if _grip_send<=0.:
+		_grip_send=.12
+		game.ask("req_repair",["grip",_place,0.,controls and (Input.is_action_pressed("use") or Input.is_action_pressed("run"))])
 	_hop_t -= delta
-	if grip <= 0.0:
-		game.hud.toast("Finger waren alle.")
-		grip = 0.2
-		game.ask("req_leave", [])
-		return
 	if not controls:
 		return
 	if Input.is_action_just_pressed("jump"):
@@ -404,7 +417,6 @@ func _hang(delta: float) -> void:
 			if game.car.seat[k] == Carousel.TORN:
 				game.hud.toast("Da ist kein Sitz mehr.")
 			else:
-				grip -= 0.06
 				game.sfx.at("clack", global_position, -6.0, 1.5, 20.0)
 				game.ask("req_hang", [k])
 
@@ -490,6 +502,7 @@ func _spot(sp: Dictionary, code: int) -> Dictionary:
 			var torn: bool = c.seat[arg] == Carousel.TORN
 			if code != 0:
 				var p = game.prop(code)
+				if not torn and c.seat[arg]==Carousel.LOOSE and game.repair.has_stock(code) and c.still():return {"kind":"repair_patch","arg":arg}
 				if not c.still():
 					return {}
 				if p and p.kind == "seat":
@@ -520,7 +533,11 @@ func _spot(sp: Dictionary, code: int) -> Dictionary:
 		"side_control":
 			return {"kind":kind,"arg":arg} if code==0 else {}
 		"side_repair":
+			if game.repair.has_stock(code) and game.side.states[arg]["fault"]:return {"kind":"repair_patch","arg":100+arg}
 			if code==0 or (arg==1 and code==game.side.part(arg).code()):return {"kind":kind,"arg":arg}
+			return {}
+		"repair_cable":
+			if code==0 and game.side.states[2]["fault"] and game.side.states[2]["repair"]==1:return {"kind":kind,"arg":arg}
 			return {}
 		"barrel":
 			return {"kind": "barrel"} if code == game.props[0].code() and not game.bucket_full else {}
@@ -596,6 +613,9 @@ func find_target() -> Dictionary:
 			if q<score:
 				score=q
 				best={"kind":"friend","code":pid}
+		if pid!=id and game.hang_of(pid)>=0:
+			var q:=_aim(game.hang_xf(game.hang_of(pid)).origin-Vector3.UP*1.05,.60,2.7)
+			if q<score:score=q;best={"kind":"repair_help","arg":pid}
 		if pid != id and p.state == RAG and game.holders(pid).size() < 2:
 			var q := _aim(p.body_pos(), 0.6, 2.9)
 			if q < score:
@@ -610,8 +630,28 @@ func find_target() -> Dictionary:
 	return best
 
 
+func _finish_repair()->void:
+	if _repair_key>=0:
+		game.ask("req_repair",["end",_repair_key])
+		_repair_key=-1;_repair_turn=0.;_repair_angle_set=false;progress=0.
+
+func _physical_repair(k:int,delta:float)->void:
+	if not Input.is_action_pressed("use"):
+		_finish_repair();return
+	working=true
+	if _repair_key!=k:
+		_finish_repair();_repair_key=k;_repair_send=0.;_repair_turn=0.;_repair_angle_set=false
+		game.ask("req_repair",["begin",k])
+	progress=clampf(game.repair.turn_value(k),0.,1.)
+	_repair_send-=delta
+	if _repair_send<=0.:
+		_repair_send=.105
+		game.ask("req_repair",["turn",k,clampf(_repair_turn,-3.,3.),Input.is_action_pressed("forward")])
+		_repair_turn=0.
+
 func _interact(delta: float) -> void:
-	var t := find_target()
+	if _repair_key>=0 and (not controls or not Input.is_action_pressed("use") or not game.repair._fault(_repair_key)):_finish_repair()
+	var t := target if _repair_key>=0 and Input.is_action_pressed("use") else find_target()
 	if t.hash() != target.hash():
 		if working and Input.is_action_pressed("use") and target.get("kind","") in ["fix","side_repair","mate"] and _work_lost<.20:
 			_work_lost+=delta
@@ -658,12 +698,32 @@ func _interact(delta: float) -> void:
 		return
 	var arg: int = target.get("arg", 0)
 	var kind: String = target.get("kind", "")
+	var strike:=click or Input.is_action_just_pressed("shove")
+	if game.held(id)==0 and strike:
+		var machine:int=-1
+		if kind in ["fix","sit","pull","hanging","hang"]:machine=arg
+		elif kind in ["side_control","side_repair"]:machine=100+arg
+		elif kind=="repair_motor" or (kind=="lever" and not game.tape>0):machine=103
+		if machine>=0 and (kind!="lever" or Input.is_action_just_pressed("shove")):
+			game.ask("req_repair",["hit",machine]);return
 	match kind:
 		"fix":
-			if alt:
-				game.ask("req_tape", [arg])
-			elif _work(delta, 1.6):
-				game.ask("req_fix", [arg])
+			if alt:game.ask("req_tape",[arg])
+			elif Input.is_action_pressed("friend_tape"):
+				working=true;_help_send-=delta
+				if _help_send<=0.:_help_send=.14;game.ask("req_repair",["brace",arg])
+			else:_physical_repair(arg,delta)
+			return
+		"repair_help":
+			if Input.is_action_pressed("use"):
+				working=true;_help_send-=delta
+				if _help_send<=0.:_help_send=.14;game.ask("req_repair",["help",arg])
+			return
+		"repair_patch":
+			if use:game.ask("req_repair",["patch",arg])
+			return
+		"repair_cable":
+			if use:game.ask("req_repair",["wire",arg])
 			return
 		"gamble_shell_shove":
 			if Input.is_action_just_pressed("shove"):game.ask("req_gamble",["shell_shove",0])
@@ -682,9 +742,8 @@ func _interact(delta: float) -> void:
 				game.ask("req_wake", [target["code"]])
 			return
 		"side_repair":
-			if arg==1:
-				if use:game.ask("req_side_repair",[arg])
-			elif _work(delta,2.2):game.ask("req_side_repair",[arg])
+			if alt and game.tape>0:game.ask("req_repair",["tape",100+arg])
+			elif arg!=2 and game.side.states[arg]["fault"]:_physical_repair(100+arg,delta)
 			return
 		"side_control":
 			if alt:game.ask("req_side_control",[arg,-1])
@@ -850,6 +909,13 @@ func _camera(delta: float) -> void:
 	var w := sin(Time.get_ticks_msec() * 0.013) * 0.5 if working else 0.0
 	_wrench.rotation = Vector3(0.35, PI / 2 + 0.35, 0.2 + w * 0.6)
 	_wrench.position = Vector3(.27 - absf(w)*.1,-.23+sin(_phase*.5)*.008,-.63)
+	if _repair_key>=0 and working:
+		var torque:float=game.repair.turn_value(_repair_key)
+		var a:float=torque*TAU*4.5
+		var shake_amp:float=maxf(0.,torque-.73)*.055
+		_wrench.rotation.z=a+sin(Time.get_ticks_msec()*.039)*shake_amp*5.
+		_wrench.position+=Vector3(cos(a)*.075,sin(a)*.075+sin(Time.get_ticks_msec()*.037)*shake_amp,0.)
+		if state==HANG:_wrench.position+=Vector3(sin(Time.get_ticks_msec()*.018)*.045,cos(Time.get_ticks_msec()*.021)*.035,0.)
 	# Die getragenen Gegenstände sind echte Weltobjekte; die Hände dazu sind nur
 	# im lokalen Kameralayer sichtbar und erscheinen nie doppelt im Spiegel.
 	var carrying: bool = state == WALK and game.held(id) != 0

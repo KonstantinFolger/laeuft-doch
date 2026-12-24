@@ -52,6 +52,7 @@ const SHOP := {
 
 var events:Node
 var side: Node
+var repair:Node
 var world: World
 var car: Carousel
 var voice: Voice
@@ -155,7 +156,7 @@ func _ready() -> void:
 		add_child(a)
 		a.setup(self, i)
 		actors.append(a)
-	for i in 11 + Carousel.SEATS:
+	for i in 15 + Carousel.SEATS:
 		var p := Prop.new()
 		add_child(p)
 		var kind:="seat"
@@ -164,9 +165,13 @@ func _ready() -> void:
 		elif i==2+Carousel.SEATS:kind="service"
 		elif i>2+Carousel.SEATS and i<6+Carousel.SEATS:kind="side_part"
 		elif i==6+Carousel.SEATS:kind="cigpack"
-		elif i>6+Carousel.SEATS:kind="kippe"
+		elif i<23 and i>6+Carousel.SEATS:kind="kippe"
+		elif i>=23:kind=["wurst","kaugummi","dixituer","schraube"][i-23]
 		p.setup(self,i,kind)
 		props.append(p)
+	repair=preload("res://scripts/reparieren.gd").new()
+	add_child(repair)
+	repair.setup(self)
 	for i in 3:
 		var cart := Dienstcart.new()
 		add_child(cart)
@@ -478,7 +483,7 @@ func push() -> void:
 		return
 	var d := {"phase": phase, "names": names, "seats": seats, "hangs": hangs, "holds": holds, "cargo": cargo, "bucket": bucket_full, "dixi": dixi,
 		"up": up, "tape": tape, "day": day, "money": money, "earned":earned, "quota": quota, "time": time_left, "lying": lying,
-		"level": car.level, "jam": car.jam, "bars": car.bars, "lt": car.lever_tape, "seat": car.seat, "carts": carts.map(func(c: Dienstcart) -> Array: return c.pack()), "job":job, "jobs_done":jobs_done, "service_paid":service_paid,"side":side.state_pack(),"events":events.state_pack(),"friend_tape":friend_tape,"gamble":gamble.state_pack(),"smoke":smoke.state_pack()}
+		"level": car.level, "jam": car.jam, "bars": car.bars, "lt": car.lever_tape, "seat": car.seat, "carts": carts.map(func(c: Dienstcart) -> Array: return c.pack()), "job":job, "jobs_done":jobs_done, "service_paid":service_paid,"side":side.state_pack(),"events":events.state_pack(),"friend_tape":friend_tape,"gamble":gamble.state_pack(),"smoke":smoke.state_pack(),"repair":repair.state_pack()}
 	for id in _live_host_peers():
 		rpc_id(id,"_state",d)
 	_apply(day)
@@ -518,6 +523,7 @@ func _state(d: Dictionary) -> void:
 	friend_tape=d.get("friend_tape",{})
 	gamble.state_unpack(d.get("gamble",{}))
 	smoke.state_unpack(d.get("smoke",{}))
+	repair.state_unpack(d.get("repair",{}))
 	_update_service_signs()
 	for i in mini(carts.size(),d.get("carts",[]).size()):
 		carts[i].unpack(d["carts"][i])
@@ -680,6 +686,7 @@ func _clear_yard() -> void:
 	events.reset()
 	gamble.reset()
 	smoke.reset()
+	repair.reset()
 	job=-1
 	jobs_done=0
 	service_paid=0
@@ -796,6 +803,7 @@ func new_day() -> void:
 	_spawn_t = 0.5
 	props[0].appear(Transform3D(Basis.IDENTITY, Carousel.BARREL + Vector3(-0.8, 0.3, 0.6)))
 	smoke.start_day()
+	repair.start_day()
 	if up.get("barrow", false):
 		props[1].appear(Transform3D(Basis.IDENTITY, Carousel.PANEL + Vector3(-2.6, 0.5, 1.6)))
 	if not quiet:
@@ -969,7 +977,7 @@ func seat_torn(i: int) -> void:
 	var xf := car.swings[i].global_transform
 	var vel := car.seat_velocity(i)
 	effect("snap", car.seat_pos(i))
-	for p in props.slice(2):
+	for p in props.slice(2,2+Carousel.SEATS):
 		if not p.active:
 			p.appear(Transform3D(xf.basis.orthonormalized(), car.seat_pos(i)), vel + Vector3.UP * 2.0)
 			break
@@ -1070,25 +1078,19 @@ func req_tape(i: int) -> void:
 			return
 		car.lever_tape = true
 	else:
-		if car.seat[i] != Carousel.LOOSE:
-			return
-		car.seat[i] = Carousel.TAPED
-		car.tape_t[i] = 60.0
+		if car.seat[i] != Carousel.LOOSE or not repair._near(_sender(),i):return
+		tape-=1
+		repair.apply_patch(i,1,_sender())
+		return
 	tape -= 1
-	if i>=0:stat(_sender(),"repariert")
-	effect("tape", car.seat_pos(i) if i >= 0 else Carousel.PANEL + Vector3.UP)
+	effect("tape", Carousel.PANEL + Vector3.UP)
 	push()
 
 
 @rpc("any_peer", "call_remote", "reliable")
 func req_fix(i: int) -> void:
-	if _busy() or not is_server() or i < 0 or i >= Carousel.SEATS or car.seat[i] == Carousel.TORN:
-		return
-	if car.seat[i]!=Carousel.OK:stat(_sender(),"repariert")
-	car.seat[i] = Carousel.OK
-	car.tear[i] = 0.0
-	effect("tight", car.seat_pos(i))
-	push()
+	# Legacy RPC can only begin physical work, never complete it.
+	if not _busy() and is_server():repair.begin(_sender(),i)
 
 
 func _seat_ok(id: int, i: int) -> bool:
@@ -1109,6 +1111,7 @@ func req_hang(i: int) -> void:
 	var id := _sender()
 	if not _seat_ok(id, i) or seat_of(id) >= 0:
 		return
+	repair.hang_start(id,hang_of(id))
 	hangs[id] = i
 	push()
 
@@ -1868,6 +1871,7 @@ func _announce() -> void:
 func _physics_process(delta: float) -> void:
 	if not is_server() or _busy():
 		return
+	repair.tick(delta)
 	car.tick(delta)
 	side.tick(delta)
 	events.tick(delta)
@@ -1947,7 +1951,12 @@ func req_side_control(index:int,direction:int)->void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func req_side_repair(index:int)->void:
-	if is_server() and not _busy():side.repair(_sender(),index)
+	if is_server() and not _busy() and index>=0 and index<3:repair.begin(_sender(),100+index)
+
+
+@rpc("any_peer","call_remote","reliable")
+func req_repair(what:String,k:int,value:float=0.,flag:bool=false)->void:
+	if is_server() and not _busy():repair.action(_sender(),what,k,value,flag)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")

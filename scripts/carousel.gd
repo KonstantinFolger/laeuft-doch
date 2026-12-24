@@ -56,6 +56,10 @@ var _crown: Node3D
 var _wheel: Node3D
 var _gonds: Array[Node3D] = []
 var _tapes: Array[Node3D] = []
+var _bolts:Array[Node3D]=[]
+var _bolt_tags:Array[Label3D]=[]
+var _pfusch:Array[Array]=[]
+var _fault_wait:=0.
 var _gerissen: Array[Node3D] = []
 var _fahrlichter: Array[ShaderMaterial] = []
 var _warn: Array[MeshInstance3D] = []
@@ -88,6 +92,8 @@ func setup(g: Node) -> void:
 	_build_wheel()
 	_build_panel()
 	_build_motor()
+	var motor_spot:=Node3D.new();add_child(motor_spot);motor_spot.position=MOTOR+Vector3.UP*.65
+	world.add_spot("repair_motor",0,motor_spot,Vector3.ZERO,.58,2.8)
 	_build_yard()
 	_build_shop()
 
@@ -176,6 +182,20 @@ func _build_ride() -> void:
 		var tp: Node3D = world.style_model(TAPE_STIL)
 		haut.add_child(tp)
 		_tapes.append(tp)
+		var bolt:=Node3D.new();s.add_child(bolt);bolt.position=Vector3(0,-4.92,.30)
+		var hex:=_cyl(.075,.075,.09);hex.radial_segments=6
+		var head:MeshInstance3D=world.prim(hex,"metal",bolt,Vector3.ZERO);head.rotation.x=PI*.5
+		_bolts.append(bolt)
+		var tag:Label3D=world.label("LOCKER",.09,Color("ffc873"),s);tag.position=Vector3(0,-4.61,.39);tag.billboard=BaseMaterial3D.BILLBOARD_ENABLED;_bolt_tags.append(tag)
+		var junk:Array=[]
+		for k in range(2,5):
+			var mesh:Mesh
+			if k==2:
+				var sausage:=CapsuleMesh.new();sausage.radius=.06;sausage.height=.35;mesh=sausage
+			elif k==3:mesh=world._beveled_box(Vector3(.23,.095,.15))
+			else:mesh=world._beveled_box(Vector3(.46,.51,.08))
+			var j:MeshInstance3D=world.prim(mesh,"metal",s,Vector3(.13,-5.,.39));var m:=StandardMaterial3D.new();m.albedo_color=[Color("b67b50"),Color("a7d6a4"),Color("2582a0")][k-2];j.material_override=m;j.rotation.z=.25*k;junk.append(j)
+		_pfusch.append(junk)
 		var w := MeshInstance3D.new()
 		var warnkugel := SphereMesh.new()
 		warnkugel.radius = .052
@@ -449,6 +469,7 @@ func reset() -> void:
 	seat.fill(OK)
 	tape_t.fill(0.0)
 	tear.fill(0.0)
+	_fault_wait=0.0
 
 
 func tick(delta: float) -> void:
@@ -470,7 +491,8 @@ func tick(delta: float) -> void:
 		lever_tape = false
 		game.shout("DER REGLER KLEMMT! Wasser auf den Motor oder Notaus!")
 		game.push()
-	# Verschleiss
+	# Eine größere Panne mit Pause statt vieler winziger.
+	_fault_wait=maxf(0.,_fault_wait-delta)
 	var day: float = 1.0 + 0.15 * (game.day - 1)
 	for i in SEATS:
 		match seat[i]:
@@ -479,16 +501,17 @@ func tick(delta: float) -> void:
 				if tape_t[i] <= 0.0:
 					seat[i] = LOOSE
 					tear[i] = 0.3
-					game.effect("clack", seat_pos(i))
-					game.push()
+					if game.repair:game.repair.patch_failed(i,game.repair.patch[i])
+					else:game.push()
 			OK:
-				if not game.quiet and randf() < 0.0045 * omega * omega * day * delta * (1.15 if game.up.get("gurte",false) else 1.):
+				if not game.quiet and _fault_wait<=0. and not seat.has(LOOSE) and randf() < 0.0026 * omega * omega * day * delta * (1.15 if game.up.get("gurte",false) else 1.):
 					seat[i] = LOOSE
-					tear[i] = 0.0
+					tear[i] = .12
+					_fault_wait=18.
 					game.effect("clack", seat_pos(i))
 					game.push()
 			LOOSE:
-				tear[i] += maxf(0.0, omega - 0.7) * 0.06 * delta
+				if not game.repair or not game.repair.braced(i):tear[i] += maxf(0.0, omega - 0.7) * 0.065 * delta
 				if tear[i] >= 1.0:
 					tear[i] = 0.0
 					seat[i] = TORN
@@ -568,7 +591,15 @@ func _process(delta: float) -> void:
 	var blink := fmod(_tm, 0.5) < 0.25
 	for i in SEATS:
 		swings[i].visible = seat[i] != TORN
-		_tapes[i].visible = seat[i] == TAPED
+		var kind:int=game.repair.patch[i] if game.repair else 0
+		_tapes[i].visible = seat[i] == TAPED and kind in [0,1]
+		_bolts[i].visible=seat[i]==LOOSE
+		_bolt_tags[i].visible=seat[i]==LOOSE
+		if game.repair:
+			_bolts[i].rotation.z=game.repair.turn_value(i)*TAU*4.5
+			_bolt_tags[i].text=("FESTHALTEN" if game.repair.braced(i) else game.repair.adjective(i))
+			_bolt_tags[i].modulate=Color("ff7160") if game.repair.turn_value(i)>1.10 else (Color("d1e580") if game.repair.turn_value(i)>=.92 else Color("ffc873"))
+		for j in _pfusch[i].size():_pfusch[i][j].visible=seat[i]==TAPED and kind==j+2
 		_warn[i].visible = seat[i] == LOOSE and blink
 		_gerissen[i].visible = seat[i] == TORN
 		_strap_visuals[i].visible=game.up.get("gurte",false)

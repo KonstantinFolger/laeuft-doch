@@ -944,7 +944,7 @@ func _prompt_text(p: Node) -> String:
 		"side_control":
 			return game.side.control_hint(arg,p.id)
 		"side_repair":
-			return game.side.repair_hint(arg,p.id,true)
+			return game.side.repair_hint(arg,p.id,true)+(" · [R] Tape" if game.tape>0 and game.side.states[arg]["fault"] else "")
 		"lever":
 			# Match the existing host conditions. Don't advertise a command
 			# which is currently rejected without a change at the panel.
@@ -962,9 +962,13 @@ func _prompt_text(p: Node) -> String:
 		"hang":
 			return "[E] An Sitz %d hängen!" % (arg + 1)
 		"hanging":
-			return "[A] [D] Nachbarsitz   [Leertaste] loslassen"
+			return "[Shift] Festhalten · [A/D] Nachbarsitz · [Leertaste] loslassen"
 		"fix":
-			return "Sitz %d ist locker!   [E halten] festziehen%s" % [arg + 1, "   [R] Tape drauf" if game.tape > 0 else ""]
+			return "[E + Maus im Kreis] %s · [T] festhalten%s"%[game.repair.adjective(arg)," · [R] Tape" if game.tape>0 else ""]
+		"repair_patch":return "[E] Pfusch dran"
+		"repair_cable":return "[E] Kabel wählen" if arg<3 else "[E] Kabel hier stecken"
+		"repair_help":return "[E halten] An den Beinen sichern"
+		"repair_motor":return "[G / Linksklick] Gegen Motor hauen"
 		"missing":
 			return "Sitz %d fehlt. Liegt hier irgendwo rum." % (arg + 1)
 		"mount":
@@ -986,7 +990,7 @@ func _prompt_text(p: Node) -> String:
 		"mate":
 			return "[E halten] Aufwecken   [R] Wegtragen"
 		"prop":
-			return "[E] " + {"bucket": "Eimer nehmen", "barrow": "Schubkarre schieben", "seat": "Sitz mitnehmen", "service": "Ersatzteilkiste nehmen", "side_part":"Defektes Teil nehmen","cigpack":"Kippenschachtel nehmen","kippe":"Kippe nehmen"}[game.prop(p.target["code"]).kind]
+			return "[E] " + {"bucket": "Eimer nehmen", "barrow": "Schubkarre schieben", "seat": "Sitz mitnehmen", "service": "Ersatzteilkiste nehmen", "side_part":"Defektes Teil nehmen","cigpack":"Kippenschachtel nehmen","kippe":"Kippe nehmen","wurst":"Bratwurst nehmen","kaugummi":"Kaugummi nehmen","dixituer":"Dixi-Tür nehmen","schraube":"Schraube nehmen"}[game.prop(p.target["code"]).kind]
 		"dixi":
 			var count:int=game.dixi[arg]
 			if count>=c.DIXI_ROOM:return "VOLL · Nächstes Dixi nehmen."
