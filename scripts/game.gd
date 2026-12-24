@@ -43,6 +43,7 @@ const SERVICE_POS := [Vector3(-42,2,-63),Vector3(64,12,-49),Vector3(62,-2,0)]
 const SERVICE_DEPOT := Vector3(5.2,.55,-40.0)
 const SERVICE_PAY := 75
 const SERVICE_EXTRA_PAY := 50
+const SERVICE_RELAY_PAY := 10
 const SERVICE_REST := 35.0
 const SERVICE_LIMIT := 4
 const SHOP := {
@@ -70,6 +71,7 @@ var job := -1
 var jobs_done := 0
 var service_paid := 0
 var _service_signs: Array[Label3D] = []
+var service_handlers: Array = []
 var service_next_at := -1.0 # Tageszeit des nächsten Auftrags, nicht lokaler Timer.
 var _service_depot_sign: Label3D
 var props: Array[Prop] = []      # 0 Eimer, 1 Schubkarre, ab 2 abgerissene Sitze
@@ -489,7 +491,7 @@ func push() -> void:
 		return
 	var d := {"phase": phase, "names": names, "seats": seats, "hangs": hangs, "holds": holds, "cargo": cargo, "bucket": bucket_full, "dixi": dixi,
 		"up": up, "tape": tape, "day": day, "money": money, "earned":earned, "quota": quota, "time": time_left, "lying": lying,
-		"level": car.level, "jam": car.jam, "bars": car.bars, "lt": car.lever_tape, "seat": car.seat, "carts": carts.map(func(c: Dienstcart) -> Array: return c.pack()), "job":job, "jobs_done":jobs_done, "service_paid":service_paid,"service_next_at":service_next_at,"side":side.state_pack(),"events":events.state_pack(),"friend_tape":friend_tape,"gamble":gamble.state_pack(),"smoke":smoke.state_pack(),"repair":repair.state_pack()}
+		"level": car.level, "jam": car.jam, "bars": car.bars, "lt": car.lever_tape, "seat": car.seat, "carts": carts.map(func(c: Dienstcart) -> Array: return c.pack()), "job":job, "jobs_done":jobs_done, "service_paid":service_paid,"service_next_at":service_next_at,"service_handlers":service_handlers,"side":side.state_pack(),"events":events.state_pack(),"friend_tape":friend_tape,"gamble":gamble.state_pack(),"smoke":smoke.state_pack(),"repair":repair.state_pack()}
 	for id in _live_host_peers():
 		rpc_id(id,"_state",d)
 	_apply(day)
@@ -525,6 +527,7 @@ func _state(d: Dictionary) -> void:
 	jobs_done = int(d.get("jobs_done",0))
 	service_paid = int(d.get("service_paid",0))
 	service_next_at = float(d.get("service_next_at",-1.))
+	service_handlers = d.get("service_handlers",[])
 	side.state_unpack(d.get("side",[]))
 	events.state_unpack(d.get("events",[]))
 	friend_tape=d.get("friend_tape",{})
@@ -699,6 +702,7 @@ func _clear_yard() -> void:
 	jobs_done=0
 	service_paid=0
 	service_next_at=-1.
+	service_handlers.clear()
 	_update_service_signs()
 	for cart in carts:
 		cart.reset()
@@ -1259,6 +1263,7 @@ func req_grab(code: int) -> void:
 				a.limp(Vector3.UP * 1.5)
 				effect("oof", a.centre())
 	holds[id] = code
+	if p and p.kind=="service":_service_handled(id)
 	push()
 
 
@@ -1385,6 +1390,7 @@ func req_cart_unload(index: int) -> void:
 	var code := cart.cargo
 	cart.cargo=0
 	holds[id]=code
+	if code==service_crate().code():_service_handled(id)
 	push()
 
 
@@ -1472,7 +1478,17 @@ func _update_service_signs() -> void:
 
 
 func service_pay() -> int:
-	return SERVICE_PAY if jobs_done<2 else SERVICE_EXTRA_PAY
+	return SERVICE_PAY if jobs_done<2 else SERVICE_EXTRA_PAY+(_service_relay_bonus())
+
+
+func _service_relay_bonus() -> int:
+	return SERVICE_RELAY_PAY if jobs_done>=2 and service_handlers.size()>=2 else 0
+
+
+func _service_handled(id:int) -> void:
+	if not is_server() or not players.has(id) or job<0 or jobs_done<2 or id in service_handlers:return
+	service_handlers.append(id)
+	_update_service_signs()
 
 
 func service_load() -> String:
@@ -1484,6 +1500,7 @@ func _start_service() -> void:
 		return
 	job=(maxi(day,1)-1+jobs_done)%SERVICE_NAMES.size()
 	service_next_at=-1.
+	service_handlers.clear()
 	service_crate().appear(Transform3D(Basis.IDENTITY,SERVICE_DEPOT))
 	_update_service_signs()
 
@@ -1501,6 +1518,7 @@ func service_text(id:=0) -> String:
 	if job<0:
 		return "Hof · nächste Kiste in %d s"%ceili(maxf(0.,time_left-service_next_at)) if service_next_at>=0. else ""
 	var reward:=service_pay()
+	var relay_text:=" · Staffel +%d €"%SERVICE_RELAY_PAY if jobs_done>=2 and _service_relay_bonus()==0 else ""
 	var destination:String=SERVICE_NAMES[job]
 	var crate:=service_crate()
 	if not is_instance_valid(crate) or not crate.active:return "SERVICE: %s · %d €"%[destination,reward]
@@ -1508,7 +1526,7 @@ func service_text(id:=0) -> String:
 	var who:=holders(code)
 	var cart:=cart_for_cargo(code)
 	if id in who or (cart!=null and id in [cart.driver,cart.passenger]):
-		return "KISTE → %s · %d €"%[destination,reward]
+		return "KISTE → %s · %d €"%[destination,reward]+relay_text
 	if not who.is_empty():
 		return "%s liefert → %s"%[str(names.get(who[0],"Crew")).left(12),destination]
 	if cart and cart.driver!=0:
@@ -1516,7 +1534,7 @@ func service_text(id:=0) -> String:
 	if cart:return "Kiste auf Cart → %s"%destination
 	var crate_pos:Vector3=crate.global_position if is_server() else crate._net_pos
 	if crate_pos.distance_to(SERVICE_DEPOT)<3.:
-		return "%s vom Betriebshof → %s · %d €"%["Kiste" if jobs_done<2 else service_load(),destination,reward]
+		return "%s vom Betriebshof → %s · %d €"%["Kiste" if jobs_done<2 else service_load(),destination,reward]+relay_text
 	if players.has(id):return "Kiste liegt %d m entfernt → %s"%[roundi(players[id].global_position.distance_to(crate_pos)),destination]
 	return "SERVICE: %s · %d €"%[destination,reward]
 
@@ -1530,6 +1548,7 @@ func req_service(target: int) -> void:
 		return
 	var reward:=service_pay()
 	var load_name:=service_load()
+	var relay:=_service_relay_bonus()
 	_let_go_of(service_crate().code())
 	service_crate().put_away()
 	money+=reward
@@ -1538,7 +1557,13 @@ func req_service(target: int) -> void:
 	stat(id,"service")
 	job=-1
 	effect("coin",SERVICE_POS[target]+Vector3.UP)
-	shout("%s geliefert. %d € extra." % [load_name,reward])
+	shout("%s geliefert. %d € extra.%s" % [load_name,reward," Staffellauf!" if relay>0 else ""])
+	if jobs_done>2:
+		# Dispatch and the local crew can work together; supplies unlock
+		# the same optional maintenance round, never a new mandatory timer.
+		var ride:Dictionary=side.states[[2,1,0][target]]
+		if ride["level"]>0 and not ride["fault"]:ride["check_ready"]=true
+	service_handlers.clear()
 	if jobs_done<2:
 		_start_service()
 	elif jobs_done<SERVICE_LIMIT and not quiet and time_left>100.:
@@ -1976,7 +2001,7 @@ func _send_world() -> void:
 		if p.active:
 			p.pack(a)
 	var side_motion:PackedFloat32Array=side.motion_pack()
-	var cart_motion:Array=carts.map(func(c:Dienstcart)->Array:return [c.global_position,c.heading,c.roll,c.speed])
+	var cart_motion:Array=carts.map(func(c:Dienstcart)->Array:return [c.global_position,c.heading,c.roll,c.speed,c.call("spin_level") if c.has_method("spin_level") else 0.])
 	for id in live:
 		rpc_id(id,"_world",a)
 		rpc_id(id,"_side_motion",side_motion)

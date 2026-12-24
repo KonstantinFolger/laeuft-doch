@@ -1,0 +1,8 @@
+# Map: Betriebshof, Kontrollgänge und Not-Dixis
+
+- Die drei Dixis am Drehwurm bleiben. Je zwei Plätze sind zusätzlich an der Hilde-Rampe und am Riesenrad verfügbar. Sichtbarer Tür- und Belegungszustand wird wie bisher abgeleitet. Neue Not-Dixis prüfen die Reichweite auf dem Host.
+- Die beiden bisherigen optionalen 75-€-Serviceaufträge bleiben unverändert. Sind sie früh in der Schicht erledigt, stellt der Betriebshof nach 35 Sekunden bis zu zwei weitere physische Kisten bereit (Ticketrollen, Schmiermittel, je 50 €). Eine Kiste kann getragen oder auf einem Dienstcart mitgenommen werden. Wird eine Zusatzkiste von zwei unterschiedlichen Spielern tatsächlich aufgenommen, gibt es einmalig 10 € Staffelprämie bei Ablieferung. Ein einzelner Träger zählt niemals doppelt; Solo bleibt ohne Quote auf Zusatzarbeit spielbar.
+- Nebenfahrgeschäfte bieten nach 62 Sekunden Laufzeit einen kurzen freiwilligen Kontrollgang am lokalen Wartungsbock an: 12 € und 8 Prozentpunkte weniger Verschleiß. Ein Zusatzauftrag an eine laufende Nebenfahrt macht den Kontrollgang ebenfalls verfügbar. Nicht erledigte Kontrollgänge blockieren keinen Betrieb und ziehen kein Geld ab. Auszahlungen und Verschleiß entscheidet der Host.
+- Hof-Tafel vor Ort zeigt Auftrag/Ziel, Bereitschaft und Prämie. Stromausfall-HUD ergänzt die bestehende Auswahl um ungefähre ETA; kein neuer Timer oder Ausfallzwang.
+- Bot: Kontrollgänge per E am echten Wartungsbock; opportunistischer Folgeauftrag, wenn die Kiste nahe ist. Schlamm-Schubhilfe erhält den Recovery-Parameter der Terrain-Erweiterung; Routentest umfasst deren Abkürzungen.
+- Testbefehle: `logistiktest`, `servicetest`, `werkstatttest`, `selftest`; LAN: `logistikhost` und `logistikjoin`.
