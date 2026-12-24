@@ -7,6 +7,8 @@ const FAULTS := ["BREMSE KLEMMT", "LIFTKETTE GERISSEN", "KABEL LOS"]
 const CONTROLS: Array[Vector3] = [Vector3(65.3,-2.0,8.9),Vector3(59.6,13.15,-50.8),Vector3(-43.8,2.0,-76.9)]
 const REPAIRS: Array[Vector3] = [Vector3(58.8,-2.0,6.8),Vector3(48.1,13.15,-51.95),Vector3(-43.6,2.0,-70.0)]
 const GHOST_PATH: Array[Vector3]=[Vector3(-48,2.05,-78),Vector3(-62.8,2.05,-78),Vector3(-62.8,2.05,-72.2),Vector3(-47.5,2.05,-72.2),Vector3(-47.5,2.05,-66.2),Vector3(-62.2,2.05,-66.2)]
+const CHECK_TIME := 62.0
+const CHECK_PAY := 12
 const PART_START := 15 # Eimer, Karre, zwölf Sitze, Servicekiste; neue Teile danach.
 var game: Node
 var world: Node
@@ -116,14 +118,14 @@ func _build_ghost()->void:
 
 func reset() -> void:
 	for i in 3:
-		states[i]={"level":0,"fault":false,"repair":0,"wear":0.,"motion":0.,"cycle":0.,"riders":[],"paid":0,"time":0.,"total":0,"part_timer":0.,"reverse":false,"reverse_t":0.}
+		states[i]={"level":0,"fault":false,"repair":0,"wear":0.,"motion":0.,"cycle":0.,"riders":[],"paid":0,"time":0.,"total":0,"part_timer":0.,"reverse":false,"reverse_t":0.,"check_clock":0.,"check_ready":false}
 	local_motion=PackedFloat32Array([0.,0.,0.])
 	visual_update(0.)
 
 func state_pack()->Array:
 	var packed:Array=[]
 	for s in states:
-		packed.append([s["level"],s["fault"],s["repair"],s["wear"],s["motion"],s["total"],s["reverse"],s["reverse_t"]])
+		packed.append([s["level"],s["fault"],s["repair"],s["wear"],s["motion"],s["total"],s["reverse"],s["reverse_t"],s["check_ready"]])
 	return packed
 
 func state_unpack(a:Array)->void:
@@ -138,6 +140,7 @@ func state_unpack(a:Array)->void:
 		s["total"]=int(a[i][5])
 		s["reverse"]=bool(a[i][6]) if a[i].size()>6 else false
 		s["reverse_t"]=float(a[i][7]) if a[i].size()>7 else 0.
+		s["check_ready"]=bool(a[i][8]) if a[i].size()>8 else false
 		local_motion[i]=s["motion"]
 
 func motion_pack()->PackedFloat32Array:
@@ -186,11 +189,30 @@ func part(i:int)->Node:
 func repair(id:int,i:int)->void:
 	if game.is_server() and _near(id,i,true):game.repair.begin(id,100+i)
 
+# Optional Kontrollgang means the operator occasionally walks the few meters
+# to the maintenance console. It never interrupts or penalises an unattended
+# ride, so a solo player still earns the original fares.
+func patrol(id:int,i:int)->void:
+	if not game.is_server() or not _near(id,i,true) or game.held(id)!=0:return
+	var s:=states[i]
+	if s["fault"] or not s["check_ready"] or world.power<.2:return
+	s["check_ready"]=false
+	s["check_clock"]=0.
+	s["wear"]=maxf(0.,float(s["wear"])-.08)
+	s["total"]+=CHECK_PAY
+	game.money+=CHECK_PAY
+	game.earned+=CHECK_PAY
+	game.effect("clack",REPAIRS[i]+Vector3.UP)
+	game.say_to(id,"Kontrollgang erledigt. "+str(CHECK_PAY)+" € Trinkgeld.")
+	game.stat(id,"service")
+	game.push()
+
+
 # Tell the player which physical station to use, not a key that has
 # a different meaning at the current station. Distances use real part state.
 func repair_hint(i:int,viewer:=0,at_repair:=true)->String:
 	var s:=states[i]
-	if not s["fault"]:return "Keine Panne. Noch nicht."
+	if not s["fault"]:return "[E] Kontrollgang · %d € · weniger Verschleiß"%CHECK_PAY if s["check_ready"] and world.power>=.2 else "Keine Panne. Noch nicht."
 	if s["repair"]==2:return "Zum Pult · Neustart" if at_repair else "[E] Neu starten"
 	if i==0:return ("[E] Hebel · [W+E] Rad schieben" if game.repair.brake_lock<3. else "Hebel fest · [W+E] Rad schieben") if at_repair else "Bremse am Wartungsbock lösen"
 	if i==1:
@@ -211,7 +233,7 @@ func control_hint(i:int,viewer:=0)->String:
 	var s:=states[i]
 	if world.power<.2:return NAMES[i]+" · KEIN STROM"+(" · "+FAULTS[i] if s["fault"] else "")
 	if s["fault"]:return FAULTS[i]+" · "+repair_hint(i,viewer,false)
-	return "%s · STUFE %d · [E] schneller [R] langsamer"%[NAMES[i],s["level"]]
+	return "%s · STUFE %d · [E] schneller [R] langsamer"%[NAMES[i],s["level"]]+("\nKontrollgang am Wartungsbock · %d €"%CHECK_PAY if s["check_ready"] else "")
 
 
 func _ghost_frame(distance:float)->Transform3D:
@@ -390,6 +412,11 @@ func tick(delta:float)->void:
 		# Eine normale Spukrunde muss vor der ersten Sicherungspanne bezahlen können.
 		s["wear"]+=delta*[.003,.012,.030,.055][level]*[1.,1.12,.60][i]*(.65 if game.up.get("fett",false) else 1.)
 		if s["wear"]>=1.0:fail(i,level==3)
+		if not game.quiet and not s["fault"] and not s["check_ready"] and not s["riders"].is_empty():
+			s["check_clock"]+=delta
+			if s["check_clock"]>=CHECK_TIME:
+				s["check_ready"]=true
+				game.push()
 
 func visual_update(delta:float)->void:
 	if not game or not wagon or not ghost_cart:return
@@ -403,7 +430,7 @@ func visual_update(delta:float)->void:
 			local_motion[i]=fposmod(local_motion[i]+gap*minf(1.,delta*12.),period)
 		panels[i].text=(FAULTS[i] if s["fault"] else "STUFE %d · %d €"%[s["level"],s["total"]])
 		panels[i].modulate=Color("ff7160") if s["fault"] else Color("c8efbf")
-		repairs[i].text="WARTUNG NÖTIG" if s["fault"] else "BETRIEBSBEREIT"
+		repairs[i].text="WARTUNG NÖTIG" if s["fault"] else ("KONTROLLGANG · %d €"%CHECK_PAY if s["check_ready"] else "BETRIEBSBEREIT")
 		if i<grease_visuals.size():grease_visuals[i].visible=game.up.get("fett",false)
 	wagon.global_transform=world.track.frame(local_motion[1])
 	var gx:=_ghost_frame(local_motion[2])

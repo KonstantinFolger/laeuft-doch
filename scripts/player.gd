@@ -761,6 +761,8 @@ func _interact(delta: float) -> void:
 				working=true;_help_send-=delta
 				if _help_send<=0.:_help_send=.14;game.ask("req_repair",["brace",100+arg])
 			elif arg!=2 and game.side.states[arg]["fault"]:_physical_repair(100+arg,delta)
+			elif use and not game.side.states[arg]["fault"] and game.side.states[arg]["check_ready"]:
+				game.ask("req_side_repair",[arg])
 			return
 		"side_control":
 			if alt:game.ask("req_side_control",[arg,-1])

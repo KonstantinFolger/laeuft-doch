@@ -11,6 +11,7 @@ extends Node
 ##   fig-bilder=<Ordner>  acht Gäste und vier Aushilfen in der echten Welt
 ##   uitest             HUD-Geometrie, Bodycam-Schalter und Abrechnung
 ##   servicetest        Auftrag annehmen, transportieren, liefern und Auszahlung
+##   logistiktest, logistikhost / logistikjoin   Hof-Staffel, Rundgang, Not-Dixi
 ##   carttest           Cart-Einsteigen, Fahren, Last, Pannen und Wiederherstellen
 ##   cartnethost / cartnetjoin    Server-Autorität und Mitfahren
 ##   maptest            Gelände, Wege, Höhen, Kollisionen und Neuplatzierung
@@ -269,6 +270,12 @@ func _ready() -> void:
 			await _carttest()
 		elif a == "servicetest":
 			await _servicetest()
+		elif a == "logistiktest":
+			await _logistiktest()
+		elif a == "logistikhost":
+			await _logistikhost()
+		elif a == "logistikjoin":
+			await _logistikjoin()
 		elif a == "cartnethost":
 			await _cartnethost()
 		elif a == "cartnetjoin":
@@ -2850,7 +2857,8 @@ func _werkstatttest() -> void:
 	await wait(.5)
 	var c: Carousel = game.car
 	var me: Player = game.me()
-	check("Drei sichtbare Dixi-Türen", c._dixi_tueren.size() == 3)
+	check("Drei originale sichtbare Dixi-Türen", c._dixi_tueren.slice(0,3).size() == 3 and c._dixi_tueren.slice(0,3).all(func(door):return is_instance_valid(door) and door.visible))
+	check("Zwei sichtbare Not-Dixis", c._dixi_tueren.size()==5 and c._dixi_lbl.size()==5 and game.dixi==PackedInt32Array([0,0,0,0,0]))
 	game.dixi[0] = 1
 	await wait(.35)
 	check("Tür öffnet bei Belegung", c._dixi_tueren[0].rotation.y < -.5 and c._dixi_lbl[0].text.contains("1/2"))
@@ -3117,6 +3125,173 @@ func _servicetest() -> void:
 	game.ask("req_service",[0])
 	check("Keine Doppelzahlung",game.money==75)
 	finished += 1
+
+
+# Host conditions, real interaction prompts, door animations and the optional
+# follow-up work are covered without requiring a second ENet process.
+func _logistiktest()->void:
+	game.quiet=true
+	game.start_solo("Logistiktest")
+	await wait(.6)
+	var p:Player=game.me()
+	for i in [3,4]:
+		var base:Vector3=Carousel.DIXI[i]
+		var at:=base+Vector3(-.5,1.1,0)
+		var feet:=base+Vector3(-2.0,.05,0)
+		check("Not-Dixi %d auf echtem Boden"%i,absf(game.world.ground_height(base.x,base.z)-base.y)<.13)
+		var a:Actor=game.actors[i]
+		a.arrive(feet+Vector3(-.6,0,1.0))
+		a.limp(Vector3.ZERO,true)
+		await wait(.8)
+		_view(feet,a.centre())
+		await wait(.15)
+		game.ask("req_grab",[a.code()])
+		check("Gast %d aufgenommen"%i,game.held(p.id)==a.code())
+		game.ask("req_put",["dixi",3 if i==4 else 4])
+		check("Fernes Not-Dixi weist Transport ab",game.held(p.id)==a.code())
+		_view(feet,at)
+		await wait(.18)
+		check("Not-Dixi %d vor Ort anvisierbar: %s"%[i,p.target.get("kind")],p.target.get("kind")=="dixi" and p.target.get("arg")==i)
+		await tap("use")
+		await wait(.30)
+		check("Not-Dixi %d Gast abgelegt und Tür offen"%i,game.dixi[i]==1 and a.state==Actor.HIDDEN and game.held(p.id)==0 and game.car._dixi_tueren[i].rotation.y<-.5)
+		await wait(.75)
+		check("Not-Dixi %d Tür schließt, Belegung sichtbar"%i,absf(game.car._dixi_tueren[i].rotation.y)<.15 and game.car._dixi_lbl[i].text.contains("1/2"))
+	# Two original contracts, then no instant third reward. Time passes
+	# through the same scheduler; the next crate is physically at the Hof.
+	game._start_service()
+	var box:Node=game.service_crate()
+	for i in 2:
+		_view(game.SERVICE_DEPOT+Vector3(0,0,1.3),game.SERVICE_DEPOT)
+		await wait(.15)
+		game.ask("req_grab",[box.code()])
+		var dest:Vector3=game.SERVICE_POS[game.job]
+		p.place(dest+Vector3(0,.05,1.2),0)
+		await wait(.15)
+		if i==1:game.quiet=false
+		game.ask("req_service",[game.job])
+	check("Zwei Originalaufträge, dann Hof-Pause",game.jobs_done==2 and game.service_paid==150 and game.job<0 and not box.active and game.service_next_at>0.)
+	game.time_left=game.service_next_at+.5
+	game._service_tick()
+	check("Kein früher Folgeauftrag",game.job<0 and not box.active)
+	game.time_left=game.service_next_at-.1
+	game._service_tick()
+	check("Neuer optionaler physischer Hof-Auftrag",game.job==2 and box.active and game.service_pay()==50)
+	_view(game.SERVICE_DEPOT+Vector3(0,0,1.3),game.SERVICE_DEPOT)
+	await wait(.15)
+	game.ask("req_grab",[box.code()])
+	var dest:Vector3=game.SERVICE_POS[game.job]
+	p.place(dest+Vector3(0,.05,1.2),0)
+	await wait(.15)
+	game.ask("req_service",[game.job])
+	check("Zusatzauftrag genau 50 € und nur einmal",game.jobs_done==3 and game.service_paid==200 and game.job<0)
+	# Use the actual host ride tick to trigger the optional walk; not an
+	# unvalidated client-supplied timer or a new mandatory failure.
+	var ride:Dictionary=game.side.states[0]
+	ride["level"]=1
+	ride["wear"]=.32
+	ride["check_clock"]=game.side.CHECK_TIME-.01
+	await wait(.2)
+	check("Kontrollgang erscheint bei laufender Fahrt",ride["check_ready"] and game.side.control_hint(0).contains("Kontrollgang"))
+	var earned_before:int=game.earned
+	game.ask("req_side_repair",[0])
+	check("Kontrollgang von fern ungültig",ride["check_ready"] and game.earned==earned_before)
+	_side_view(0,true)
+	await wait(.22)
+	check("Spieler kann Wartungsbock anvisieren",p.target.get("kind","")=="side_repair")
+	await tap("use")
+	await wait(.22)
+	check("E erledigt einmalig Kontrollgang",not ride["check_ready"] and game.earned>=earned_before+12 and float(ride["wear"])<.33)
+	game.ask("req_side_repair",[0])
+	check("Kontrollgang nicht beliebig wiederholbar",not ride["check_ready"] and game.earned==earned_before+12)
+	finished+=1
+
+
+func _logistikhost()->void:
+	game.quiet=true
+	game.start_host("LogistikHost")
+	await until(func()->bool:return game.names.size()==2,60.)
+	check("LOGISTIK HOST: Client verbunden",game.names.size()==2)
+	if game.names.size()!=2:finished+=1;return
+	# Later optional order: tickets to the wheel, with a genuine host handoff.
+	game.jobs_done=2
+	game._start_service()
+	_side_view(0)
+	await wait(.2)
+	await tap("use")
+	check("LOGISTIK HOST: Riesenrad in Betrieb",game.side.states[0]["level"]==1)
+	_view(game.SERVICE_DEPOT+Vector3(0,0,1.3),game.SERVICE_DEPOT)
+	await wait(.2)
+	game.ask("req_grab",[game.service_crate().code()])
+	await wait(.2)
+	game.ask("req_drop",[Vector3.ZERO])
+	await wait(.35)
+	# Re-grab with the same peer once: not a relay.
+	game.ask("req_grab",[game.service_crate().code()])
+	await wait(.2)
+	check("LOGISTIK HOST: derselbe Träger zählt nur einmal",game.service_handlers==[1] and game.service_pay()==50)
+	game.ask("req_drop",[Vector3.ZERO])
+	await wait(.2)
+	await until(func()->bool:return game.service_paid==60,35.)
+	check("LOGISTIK HOST: echte zweite Hand liefert einmalig 60 €",game.service_paid==60 and game.jobs_done==3 and game.job<0 and game.service_handlers.is_empty())
+	check("LOGISTIK HOST: Lieferung macht lokalen Kontrollgang verfügbar",game.side.states[0]["check_ready"])
+	await until(func()->bool:return not game.side.states[0]["check_ready"],25.)
+	check("LOGISTIK HOST: Client-Kontrollgang bestätigt",not game.side.states[0]["check_ready"] and game.earned>=12)
+	var a:Actor=game.actors[12]
+	var base:Vector3=Carousel.DIXI[4]
+	a.arrive(base+Vector3(-2.2,.05,1.1))
+	a.limp(Vector3.ZERO,true)
+	game.push()
+	await until(func()->bool:return game.dixi[4]==1,30.)
+	check("LOGISTIK HOST: Not-Dixi nimmt vom Client den echten Gast auf",game.dixi[4]==1 and a.state==Actor.HIDDEN)
+	await until(func()->bool:return game.names.size()==1,15.)
+	check("LOGISTIK HOST: Client hat Beobachtungen abgeschlossen",game.names.size()==1)
+	finished+=1
+
+
+func _logistikjoin()->void:
+	game.start_join("LogistikGast","127.0.0.1")
+	await until(func()->bool:return game.me()!=null,60.)
+	check("LOGISTIK GAST: verbunden",game.me()!=null)
+	if not game.me():finished+=1;return
+	# Host performs two genuine catches, then the second peer takes over.
+	await until(func()->bool:return game.job==2 and game.service_handlers.size()==1 and game.held(1)==0 and game.service_crate().active,25.)
+	await wait(1.5)
+	var box:Node=game.service_crate()
+	var pos:Vector3=box._net_pos
+	_view(game.world.safe_ground(pos+Vector3(0,0,1.35)),pos)
+	await wait(.5)
+	game.ask("req_grab",[box.code()])
+	await until(func()->bool:return game.held(game.me().id)==box.code(),8.)
+	check("LOGISTIK GAST: Staffel zählt zwei echte Träger",game.service_handlers.size()==2 and game.service_pay()==60)
+	_view(game.SERVICE_POS[2]+Vector3(0,.05,1.6),game.SERVICE_POS[2]+Vector3.UP)
+	await wait(.65)
+	game.ask("req_service",[2])
+	await until(func()->bool:return game.service_paid==60,8.)
+	check("LOGISTIK GAST: Staffelprämie und Lieferung repliziert",game.service_paid==60 and game.jobs_done==3 and game.job<0 and game.side.states[0]["check_ready"])
+	var before:int=game.earned
+	_side_view(0,true)
+	await wait(.6)
+	check("LOGISTIK GAST: Kontrollgang physisch anvisiert",game.me().target.get("kind")=="side_repair")
+	await tap("use")
+	await until(func()->bool:return not game.side.states[0]["check_ready"],10.)
+	check("LOGISTIK GAST: Kontrollgang-Auszahlung repliziert",game.earned>=before+12 and not game.side.states[0]["check_ready"])
+	var a:Actor=game.actors[12]
+	await until(func()->bool:return a.state==Actor.RAG,20.)
+	var base:Vector3=Carousel.DIXI[4]
+	var feet:=base+Vector3(-2,.05,0)
+	_view(feet,a.centre())
+	await wait(.55)
+	game.ask("req_grab",[a.code()])
+	await until(func()->bool:return game.held(game.me().id)==a.code(),6.)
+	_view(feet,base+Vector3(-.5,1.1,0))
+	await wait(.55)
+	check("LOGISTIK GAST: Not-Dixi physisch anvisiert",game.me().target.get("kind")=="dixi" and game.me().target.get("arg")==4)
+	await tap("use")
+	await until(func()->bool:return game.dixi[4]==1,10.)
+	check("LOGISTIK GAST: Belegung und Türzustand sichtbar",game.dixi[4]==1 and a.state==Actor.HIDDEN and game.car._dixi_lbl[4].text.contains("1/2"))
+	await wait(1.0)
+	finished+=1
 
 
 func _carttest() -> void:
@@ -3973,6 +4148,9 @@ func _routes() -> void:
 		check("Straße zu Fuß %d"%i, await _travel(terrain.routes[i],false))
 	for i in terrain.PATHS.size():
 		check("Fußweg %d"%i, await _travel(terrain._smooth(terrain.PATHS[i]),false))
+	if "shortcuts" in terrain:
+		for i in terrain.shortcuts.size():
+			check("Solo-Cart Abkürzung %d"%i, await _travel(terrain.shortcuts[i],true))
 	for z in [-78,-49,-20,7]:
 		var x: float = terrain.creek_x(z)
 		for side in [-1,1]:

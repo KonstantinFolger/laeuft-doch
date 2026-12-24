@@ -846,8 +846,9 @@ func fuse_status(id:int)->String:
 		return "Notsicherung links · Hände frei!"
 	var local:bool=int(choice["index"])==3
 	var name:String="Du" if int(choice["id"])==id else str(game.names.get(choice["id"],"Crew")).left(12)
-	if local and solo:return "Notsicherung links · %d m"%roundi(choice["distance"])
-	return ("%s · %s %d m"%["Notstrom links" if local else "Sicherung Hof",name,roundi(choice["distance"])])
+	var eta:=ceili(float(choice["eta"]))
+	if local and solo:return "Notsicherung links · %d m · ~%d s"%[roundi(choice["distance"]),eta]
+	return "%s · %s %d m · ~%d s"%["Notstrom links" if local else "Sicherung Hof",name,roundi(choice["distance"]),eta]
 
 # The existing TÜV warning shouldn't leave a crew searching the entire
 # park for a body from another ride. No marker, new penalty or host state.
@@ -898,6 +899,7 @@ func side_status(pos:Vector3)->String:
 		else:
 			status+="%d €"%int(s["total"])
 			status+="\nVerschleiß %d%% · %s"%[roundi(clampf(float(s["wear"]),0.,1.)*100.),"kühlt ab" if int(s["level"])==0 else "Stufe %d"%int(s["level"])]
+		if not s["fault"] and s["check_ready"]:status+=" · Kontrollgang %d €"%game.side.CHECK_PAY
 		if faulted>0:status+=" · %d weitere Panne(n)"%faulted
 		return status
 	if closest_fault>=0:return game.side.NAMES[closest_fault]+": PANNE"+(" · +%d"%(faulted-1) if faulted>1 else "")

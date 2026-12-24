@@ -10,7 +10,7 @@ const SPEEDS: Array[float] = [0.0, 0.45, 0.75, 1.05, 1.35, 1.7, 2.1, 2.5]
 const PANEL := Vector3(-52.0, 0.0, -0.9)
 const MOTOR := Vector3(-58.6, 0.0, -2.2)
 const BARREL := Vector3(-42.4, 0.0, -4.2)
-const DIXI: Array[Vector3] = [Vector3(-63.0, 0, -7.6), Vector3(-63.0, 0, -6.0), Vector3(-63.0, 0, -4.4)]
+const DIXI: Array[Vector3] = [Vector3(-63.0, 0, -7.6), Vector3(-63.0, 0, -6.0), Vector3(-63.0, 0, -4.4), Vector3(43.0, 12.0, -47.5), Vector3(68.5, -2.0, 12.5)]
 const DIXI_ROOM := 2
 const MAST_STIL := preload("res://assets/models/kirmes/mast.glb")
 const KRANZ_STIL := preload("res://assets/models/kirmes/kranz.glb")
@@ -69,8 +69,8 @@ var _switch: Node3D
 var _screen: Label3D
 var _dixi_lbl: Array[Label3D] = []
 var _dixi_tueren: Array[Node3D] = []
-var _dixi_vorher := PackedInt32Array([0,0,0])
-var _dixi_timer := PackedFloat32Array([0,0,0])
+var _dixi_vorher := PackedInt32Array([0,0,0,0,0])
+var _dixi_timer := PackedFloat32Array([0,0,0,0,0])
 var _smoke: CPUParticles3D
 var _strap_visuals: Array[MeshInstance3D]=[]
 var _turbo_tag:Label3D
@@ -357,20 +357,30 @@ func _build_yard() -> void:
 		var d := Node3D.new()
 		add_child(d)
 		d.position = DIXI[i]
-		d.rotation.y = PI/2
+		d.rotation.y = PI/2 if i<3 else -PI/2
 		var body: Node3D = world.style_model(DIXI_STIL)
 		d.add_child(body)
 		var door: Node3D = world.style_model(DIXI_TUER)
 		d.add_child(door)
 		door.position = Vector3(-.41,1.05,.59)
 		_dixi_tueren.append(door)
-		var t: Label3D = world.label("DIXI",.10,Color("10252b"),d)
+		var t: Label3D = world.label("DIXI" if i<3 else "NOT-DIXI",.10,Color("10252b"),d)
 		t.position = Vector3(0,2.09,.615)
 		var n: Label3D = world.label("",.11,Color("10252b"),door)
 		n.position = Vector3(.41,.5,.095)
 		_dixi_lbl.append(n)
 		world.add_spot("dixi",i,d,Vector3(0,1.1,.5),.85,3.0)
 		world.solid_box(DIXI[i] + Vector3(0,1.1,0),Vector3(1.15,2.3,1.15))
+		if i>=3:
+			var lamp:=OmniLight3D.new()
+			lamp.light_color=Color("ffcc83")
+			lamp.light_energy=.75
+			lamp.omni_range=5.0
+			d.add_child(lamp)
+			lamp.position=Vector3(0,2.35,.72)
+			var sign:Label3D=world.label("NOT-DIXI · 2 PLÄTZE",.13,Color("ffe0a6"),d)
+			sign.position=Vector3(0,2.52,.40)
+			sign.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 
 
 func _build_shop() -> void:
