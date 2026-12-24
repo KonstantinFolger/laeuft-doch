@@ -25,6 +25,7 @@ var completed_day:=false
 var mode:="solo"
 var role:=0
 var wanted_crew:=1
+var plan:=0
 var _cart_trip_done:=false
 var _power_reported:=-1
 var _last_vote_day:=-1
@@ -100,19 +101,23 @@ func grid_for(start:Vector3,end:Vector3)->AStarGrid2D:
 			# not a floor: it used to mark panels and benches as walkable.
 			var station:Array=game.world.data["station_bounds"]
 			var deck:float=game.world.data["platform_h"]
+			var raised:=false
 			if x>=station[0] and x<=station[1] and z>=-52.9 and z<=-49.4:
-				y=deck
+				y=deck;raised=true
 			elif x>=42 and x<station[0] and absf(z+50.8)<=1.:
-				y=lerpf(12.,deck,(float(x)-41.8)/4.2)
+				y=lerpf(12.,deck,(float(x)-41.8)/4.2);raised=true
 			q.transform=Transform3D(Basis.IDENTITY,Vector3(x,y+.91,z))
 			var p:=Vector2i(x,z)
 			if not space.intersect_shape(q,1).is_empty():
 				grid.set_point_solid(p,true)
 				continue
-			# Surface grade weight, so paved routes win over the riverbank.
-			var dy:float=absf(game.world.ground_height(x+.5,z)-game.world.ground_height(x-.5,z))
-			dy=maxf(dy,absf(game.world.ground_height(x,z+.5)-game.world.ground_height(x,z-.5)))
-			grid.set_point_weight_scale(p,1.+dy*1.6)
+			# Favor graded roads over the steep off-trail shortcuts found in
+			# the four-day test. The actual terrain isn't flattened. Deck/ramp
+			# already have known safe support above the sampled terrain.
+			var gx:float=game.world.ground_height(x+.5,z)-game.world.ground_height(x-.5,z)
+			var gz:float=game.world.ground_height(x,z+.5)-game.world.ground_height(x,z-.5)
+			var grade:=0. if raised else Vector2(gx,gz).length()
+			grid.set_point_weight_scale(p,1.+grade*2.+maxf(0.,grade-.45)*22.)
 	for cell in _blocked.keys():
 		if elapsed>_blocked[cell]:_blocked.erase(cell)
 		elif grid.is_in_boundsv(cell):grid.set_point_solid(cell,true)
@@ -154,7 +159,7 @@ func _live_segment_clear(start:Vector3,end:Vector3)->bool:
 		if not space.intersect_shape(q,1).is_empty():return false
 	return true
 
-func approach(target:Vector3,reach:=1.6)->bool:
+func approach(target:Vector3,reach:=1.6,retries:=3)->bool:
 	if target==Vector3.INF or not active():return false
 	var p=game.me()
 	var start:Vector3=p.global_position
@@ -215,6 +220,10 @@ func approach(target:Vector3,reach:=1.6)->bool:
 				_blocked[Vector2i(roundi(end.x),roundi(end.z))]=elapsed+28.
 				_nav=null
 				if int(trouble["Weg Hindernis/Timeout"])<=5:print("  WEG BLOCKIERT ",p.global_position," → ",end," Ziel ",target)
+				if retries>0 and active() and elapsed-start_t<70.:
+					count(actions,"Fußweg neu geplant")
+					await wait(.15)
+					return await approach(target,reach,retries-1)
 				return false
 	release()
 	var moved:float=p.global_position.distance_to(original)
@@ -413,7 +422,8 @@ func drive_path(cart:Node,path:PackedVector2Array,end_index:=-1)->bool:
 	var step:=1 if last>=first else -1
 	var k:=last if first==last else clampi(first+step,0,path.size()-1)
 	var started:=elapsed
-	var start:Vector3=cart.global_position
+	var previous_position:Vector3=cart.global_position
+	var distance_traveled:=0.
 	var progress_at:=elapsed
 	var prev_k:=k
 	var best_gap:=INF
@@ -462,6 +472,9 @@ func drive_path(cart:Node,path:PackedVector2Array,end_index:=-1)->bool:
 		if steering>.045:Input.action_press("right",strength)
 		elif steering<-.045:Input.action_press("left",strength)
 		await get_tree().physics_frame
+		var step_distance:float=cart.global_position.distance_to(previous_position)
+		if step_distance<5.:distance_traveled+=step_distance
+		previous_position=cart.global_position
 	release()
 	if game.cart_for(game.me().id)==cart:
 		Input.action_press("run")
@@ -469,7 +482,7 @@ func drive_path(cart:Node,path:PackedVector2Array,end_index:=-1)->bool:
 		Input.action_release("run")
 		await tap("use")
 		await _wait_for(func()->bool:return not active() or game.cart_for(game.me().id)==null,2.5)
-	count(actions,"Cart-Weg Meter",roundi(cart.global_position.distance_to(start)))
+	count(actions,"Cart-Weg Meter",roundi(distance_traveled))
 	if ok:count(actions,"Cart-Strecke geschafft")
 	return ok
 
@@ -588,14 +601,19 @@ func _walk_segment(at:Vector3,reach:=.7)->bool:
 	var p=game.me()
 	var started:=elapsed
 	var original:Vector3=p.position
+	var progress_at:=elapsed
+	var best_gap:=Vector2(at.x-p.position.x,at.z-p.position.z).length()
 	Input.action_press("forward")
 	while active() and p.state==p.WALK and Vector2(at.x-p.position.x,at.z-p.position.z).length()>reach:
 		aim(Vector3(at.x,p.cam.global_position.y,at.z))
 		await get_tree().physics_frame
-		if elapsed-started>12.:
+		var gap:=Vector2(at.x-p.position.x,at.z-p.position.z).length()
+		if gap<best_gap-.075:best_gap=gap;progress_at=elapsed
+		if elapsed-progress_at>2.8 or elapsed-started>12.:
 			release()
 			count(trouble,"Rampenabschnitt blockiert")
 			print("  RAMPE BLOCKIERT ",p.global_position," → ",at)
+			_nav=null
 			return false
 	release()
 	if p.position.distance_to(original)>.5:count(actions,"Fußweg Meter",roundi(p.position.distance_to(original)))
@@ -623,6 +641,44 @@ func _side_target(kind:String,i:int)->bool:
 	await wait(.55)
 	return false
 
+func planned_ride()->int:
+	if plan==0:return [2,0,1][role-1]
+	# Service destination rotates by actual shift. Let the delivery driver
+	# operate the ride he has just reached; other employees cover the rest.
+	var first:int=[2,1,0][(maxi(game.day,1)-1)%3]
+	var assignments:Array[int]=[first]
+	for i in [0,1,2]:
+		if i!=first:assignments.append(i)
+	return assignments[role-1]
+
+func buy_existing_upgrade(item:String)->bool:
+	if game.up.get(item,false) or game.money<int(game.SHOP[item]["cost"])+60:return false
+	if not await target("buy_"+item,-1,1.65):return false
+	await tap("use")
+	await wait(.35)
+	if game.up.get(item,false):count(actions,"Gekauft: "+item);return true
+	count(trouble,"Kauf nicht übernommen: "+item)
+	return false
+
+func travel_to_side(i:int)->bool:
+	match i:
+		0:
+			var trail:PackedVector2Array=game.world.gelaende._smooth(game.world.gelaende.PATHS[2])
+			return await _walk_lane(trail,Vector3(62,-2,-5))
+		1:return await _walk_lane(game.world.gelaende.routes[1],Vector3(41.8,12,-50.8))
+		_:return await _walk_lane(game.world.gelaende.routes[2],game.SERVICE_POS[0])
+
+func nearest_available_to_fuse()->bool:
+	var location:Vector3=game.events.ACTIONS[0]
+	var nearest:=0
+	var distance:=INF
+	for pid in game.players:
+		var p=game.players[pid]
+		if p.state==p.RAG or game.seat_of(pid)>=0 or game.hang_of(pid)>=0 or game.held(pid)!=0 or game.cart_for(pid)!=null:continue
+		var d:float=p.global_position.distance_to(location)
+		if d<distance:nearest=pid;distance=d
+	return game.me()!=null and nearest==game.me().id
+
 func _side_shift(i:int)->void:
 	var s:Dictionary=game.side.states[i]
 	if game.held(game.me().id)==game.service_crate().code() and _cart_trip_done:
@@ -632,7 +688,7 @@ func _side_shift(i:int)->void:
 			if await target("deliver",game.job,1.5):await tap("use")
 		if game.held(game.me().id)!=0:await put_down()
 	if game.world.power<.2:
-		if role==1:await handle_event()
+		if (plan==0 and role==1) or (plan>0 and nearest_available_to_fuse()):await handle_event()
 		await wait(.8)
 		return
 	if role==1 and not _cart_trip_done:
@@ -641,9 +697,18 @@ func _side_shift(i:int)->void:
 		if cart==null and active():
 			await _walk_lane(game.world.gelaende.routes[0],Vector3(7,0,-32))
 		if active():
+			if plan>0 and game.day>=2:
+				if not game.up.get("fett",false):await buy_existing_upgrade("fett")
+				elif game.day>=3 and not game.up.get("gurte",false):await buy_existing_upgrade("gurte")
 			var delivered:bool=await _service_delivery(cart)
-			if not delivered and active() and game.me().global_position.distance_to(game.SERVICE_POS[0])>20.:
-				await _walk_lane(game.world.gelaende.routes[2],game.SERVICE_POS[0])
+			if not delivered and active():
+				if plan>0:await travel_to_side(i)
+				elif game.me().global_position.distance_to(game.SERVICE_POS[0])>20.:await _walk_lane(game.world.gelaende.routes[2],game.SERVICE_POS[0])
+		return
+	if plan>0 and role>1 and not _cart_trip_done:
+		_cart_trip_done=true
+		if await _walk_lane(game.world.gelaende.routes[0],Vector3(7,0,-32)):
+			await travel_to_side(i)
 		return
 	if role==2 and not _cart_trip_done:
 		_cart_trip_done=true
@@ -683,6 +748,9 @@ func _side_shift(i:int)->void:
 			await tap("use");await wait(.35)
 			if int(game.side.states[i]["level"])>0:count(actions,"Nebenfahrt gestartet")
 		return
+	if plan>0 and int(s["level"])==1 and game.up.get("fett",false) and float(s["wear"])<.20:
+		if await _side_target("side_control",i):await tap("use")
+		return
 	if int(s["level"])==1 and game.time_left<100. and game.money<game.quota*.8:
 		if await _side_target("side_control",i):await tap("use")
 		return
@@ -691,8 +759,9 @@ func _side_shift(i:int)->void:
 static func ready_to_start(n:int,waiting:int,loading:float,left:float)->bool:
 	return n>=8 or (n>=5 and loading>24.) or (n>=3 and waiting==0 and loading>18.) or (n>0 and left<42.)
 
-func run(g:Node,d:=600.,run_seed:=20261224,speed:=1.,run_mode:="solo",run_role:=0,crew:=1,stop_after_day:=false,max_days:=0)->void:
+func run(g:Node,d:=600.,run_seed:=20261224,speed:=1.,run_mode:="solo",run_role:=0,crew:=1,stop_after_day:=false,max_days:=0,run_plan:=0)->void:
 	game=g
+	plan=run_plan
 	duration=d
 	mode=run_mode
 	role=run_role
@@ -725,7 +794,7 @@ func run(g:Node,d:=600.,run_seed:=20261224,speed:=1.,run_mode:="solo",run_role:=
 		if game.phase==game.Phase.RESULT:
 			completed_day=true
 			history.append({"day":game.day,"earn":game.earned,"money":game.money,"quota":game.quota,"fired":game.money<0,"events":game.events.triggered,"stolen":game.stolen_today,"fines":game.event_fines_today,"ko":game.lying,
-				"service":game.service_paid,"side":game.side.states.map(func(x):return x["total"]),"crew":game.crew_peak if mode=="host" else game.names.size(),"crew_at_result":game.names.size(),"gamble_loss":game.gamble.net_loss,"coin":game.gamble.coin_net})
+				"service":game.service_paid,"side":game.side.states.map(func(x):return x["total"]),"crew":game.crew_peak if mode=="host" else game.names.size(),"crew_at_result":game.names.size(),"gamble_loss":game.gamble.net_loss,"coin":game.gamble.coin_net,"upgrades":game.up.duplicate(),"spent":game.spent})
 			print("  ABRECHNUNG ",history[-1])
 			await wait(4. if mode=="host" else 2.5)
 			if stop_after_day or (max_days>0 and (history.size()>=max_days or game.fired)):break
@@ -751,10 +820,10 @@ func run(g:Node,d:=600.,run_seed:=20261224,speed:=1.,run_mode:="solo",run_role:=
 			await wait(2.)
 			continue
 		if role>0:
-			await _side_shift([2,0,1][role-1])
+			await _side_shift(planned_ride())
 			continue
 		if game.events.current==0:
-			if (mode=="solo" or game.events.emergency_ready()) and await handle_event():continue
+			if (mode=="solo" or game.events.emergency_ready() or (plan>0 and nearest_available_to_fuse())) and await handle_event():continue
 			await wait(1.)
 			continue
 		if game.car.jam or game.car.heat>.86:

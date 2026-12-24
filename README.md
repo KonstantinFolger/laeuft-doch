@@ -9,7 +9,7 @@ Chaotisches Koop-Spiel aus der Ego-Perspektive, gebaut mit Godot 4.8 und Blender
 ## Worum geht's
 
 - Gäste ins Kettenkarussell setzen (oder stopfen), Bügel zu, Hebel hoch.
-- Je schneller es dreht, desto mehr Geld. Dafür lockern sich Sitze und der Motor überhitzt.
+- Je schneller es dreht, desto mehr Geld. Dafür lockern sich Sitze und der Motor überhitzt. Riesenrad, Achterbahn und Geisterbahn fahren ebenfalls und haben eigene Pannen.
 - Lockere Sitze festschrauben, auch während der Fahrt am Sitz hängend.
 - Bewusstlose Gäste kosten am Tagesende Strafe, wenn sie offen rumliegen. Es gibt Dixis.
 - Ein Tag dauert 6 Minuten. Quote geschafft: nächster Tag. Sonst: gefeuert.
@@ -46,7 +46,7 @@ zwei am Betriebshof. Der Host entscheidet über Fahrzeuge und Ladung.
 
 - **Q** vom Fahrersitz oder neben einem freien Wagen aktiviert die Winde. Mit leeren Händen einen Baum oder großen Fels in bis zu 19 m Entfernung anvisieren, um den eigenen Wagen heranzuziehen. Einen zweiten Wagen anvisieren, um ihn zu bergen. Erneut **Q** löst das Seil. Bei blockiertem Zugweg schaltet die Winde ab.
 - Die breite Lichterbrücke verbindet Drehwurm und Hof. Im Bach treiben auch Gäste und lose Ladung ein Stück flussabwärts. Die Strömung trägt dich ans Ufer, seitliches Steuern hilft.
-- Für Koop müssen alle Netzwerkversion 17 verwenden.
+- Für Koop müssen alle dieselbe Netzwerkversion verwenden (aktuell VERSION laut `scripts/game.gd`).
 
 Die neuen Prüfungen laufen mit `-- routentest`, `-- bachtest` und `-- windentest`. Für die gemeinsame Bergungsprobe zuerst `-- talnethost` starten und in der zweiten Instanz `-- talnetjoin`.
 
@@ -55,11 +55,11 @@ Technische Tests: `-- maptest`, `-- carttest`, sowie in zwei Instanzen
 
 ## Serviceaufträge
 
-Pro Tag können zwei Ersatzteilkisten vom Betriebshof zu den im HUD markierten
+Pro Tag können zwei Ersatzteilkisten vom Betriebshof zu den im HUD benannten
 Attraktionen gebracht werden. Kiste mit E nehmen, auf den Cart laden, am Ziel
 ausladen und am Service-Schild abgeben. Eine Lieferung bringt 75 € Zusatzgeld;
 die Grundquote und das Fahrgeschäft bleiben gleich. Serviceziele wechseln zwischen
-Geisterbahn, Achterbahn und Riesenrad. `-- servicetest` prüft die Auftragstechnik.
+Geisterbahn, Achterbahn und Riesenrad. Im HUD steht auch, wer die Kiste trägt, ob sie auf einem Cart liegt oder am Hof abgeholt werden muss. `-- servicetest` prüft die Auftragstechnik, `-- dienstwegtest=1` und `=2` die echten Hilde-/Riesenrad-Lieferwege.
 
 ## Starten
 
@@ -81,7 +81,7 @@ EXE bauen: `godot --headless --path . --export-release Windows build/LaeuftDoch.
 Zusätzliche Grafikprüfungen: `oma-test`, `grafiktest`, `werkstatttest`, `parktest`, `uitest`.
 Für eigene Kontrollbilder: `godot --path . -- shots=../spielbilder`.
 Für Rendering-Zähler: `-- grafik-bilder=../grafikmessung` oder `-- park-bilder=../parkmessung`.
-LAN-Koop: `-- nethost` und `-- netjoin` in zwei Instanzen. Teststand und Grenzen in `FORTSCHRITT.md`.
+LAN-Koop: `-- nethost` und `-- netjoin` in zwei Instanzen. Für vier Instanzen `-- partyhost` und `-- partyjoin=1`, `=2`, `=3`. Drei-Instanzen-Wiederbeitritt: `-- reconnecthost` und `-- reconnectjoin=1`, `=2`. Teststand und Grenzen in `FORTSCHRITT.md` und `NACHTSCHICHT.md` (echte Solo-/2er-/3er-/4er-Schichten, GPU/Internet/Windows-Hardware nicht als getestet ausgegeben).
 
 ## Aufbau
 
@@ -143,8 +143,7 @@ Pro vollständigem Tag werden alle acht Ereignisse in wechselnder Reihenfolge
 geplant: Stromausfall, TÜV, Junggesellenabschied, Wildschwein, Sturm,
 Wartungsbonus, Tape-Kiste und Materialermüdung. Strom, TÜV und Tape haben
 zusätzliche Interaktionspunkte. Alles entscheidet der Host. Die Sicherung
-kann man am Betriebshof reparieren; die Polizei der Kirmes kennt nur die
-Währung Euro. `-- eventtest` und `-- eventhost` / `-- eventjoin` prüfen die
+kann man am Betriebshof reparieren. Solo steht die Notsicherung am Drehwurm sofort bereit, im Koop nach 12 Sekunden als Ausweichlösung. Das HUD zeigt die nächste Aushilfe und Luftlinienentfernung zur Hauptsicherung. `-- eventtest` und `-- eventhost` / `-- eventjoin` prüfen die
 Ereignisse und ihre Übertragung.
 
 ### Quatsch unter Freunden
@@ -159,16 +158,17 @@ Zustand und kurze Abklingzeit. `-- freundhost` / `-- freundjoin` prüfen
 Abklatschen, Tape, Tragen, Schubkarre, Werfen und Schubsen im LAN.
 
 ### Nachtschicht: Fortschritt
-Die Tagesquote passt sich der Teamgröße an. Billiggurte (€95) und Schmierfett
+Die Tagesquote passt sich der Teamgröße an. Ab Tag 4 erhalten Einzelspieler einen höheren Solo-Fahrgeldzuschlag, weil sie Nebenfahrgeschäfte nicht gleichzeitig bedienen können. Billiggurte (€95) und Schmierfett
 (€140) sind dauerhafte, sichtbare Upgrades bis zur Kündigung. Die Abrechnung
-zeigt Einnahmen der Nebenfahrten, Bonus, Geldbußen und Auszeichnungen.
+zeigt Rücklagen, die echten Einnahmen jeder Nebenfahrt einzeln, Bonus, Geldbußen und Auszeichnungen.
 
 ### Nachtschicht: Ton
-Drehwurm, Riesenrad, Wilde Hilde, Geisterbahn, Buden, Hof und Eingang haben
-eigene komponierte Musikschleifen. Fahrgeschäfte und Carts reagieren akustisch
-auf Tempo, der Bach ist räumlich hörbar. Zehn deutsche Chef-Durchsagen werden
-bei Schichtbeginn, Ereignissen und Feierabend vom Host ausgelöst. Lokal neu
-generieren: `python tools/nachtton.py --sprache espeak-ng`.
+Drehwurm, Riesenrad, Wilde Hilde, Geisterbahn, Buden, Hof und Eingang nutzen
+die vorhandenen räumlichen Tonschleifen. Fahrgeschäfte und Carts reagieren akustisch
+auf Tempo, der Bach ist räumlich hörbar. Deutsche Chef-Durchsagen werden
+bei Schichtbeginn, Ereignissen und Feierabend vom Host ausgelöst, mit bewusst
+blechener Roboterstimme. Push-to-talk mit V erfasst lokal nur während der Eingabe;
+Bewegung und Nähe-Voice laufen im Koop gezielt über den Host.
 
 ### Nachtschicht: Einweisung und Einstellungen
 Beim ersten Tag erscheinen kurze, zustandsabhängige Hinweise. F1 schaltet
@@ -203,3 +203,11 @@ danach Husten. Spielbrände mit Wassereimer löschen; TÜV-Strafe 20 €.
 Für die Viererschicht: `-- nachtkooph=20261224,1` und drei lokale Instanzen
 mit `-- nachtkoopj=20261224,1,1`, `...,2` und `...,3`. Der Host protokolliert
 die tatsächlichen Tageseinnahmen, getrennt vom erfolgreichen Testablauf.
+
+Mehrere echte Tage: `-- nachtserie=20261230,2,4` (Solo, Seed, Zeitfaktor, Zahl Tage).
+Mehrspieler-Probe: `-- nachtcrew=20261225,1.25,4,0,4,1` für den Host und
+dieselben Parameter mit Rolle 1, 2 und 3 für die Clients. Der letzte Parameter
+1 wählt nur in dieser Dev-Probe eine andere Arbeitsteilung und echte Upgradekäufe;
+0 oder weglassen nutzt die bisherige Bot-Strategie. Die normale Spielsteuerung
+und das Host-Regelwerk sind identisch. Keine Positions- oder Geldinjektion im
+gespielten Tageslauf. Wer gefeuert wird, beendet die Serie ehrlich vor Sollzahl.

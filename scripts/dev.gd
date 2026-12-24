@@ -58,7 +58,8 @@ func _ready() -> void:
 			var times:int=clampi(int(params[4]),1,5) if params.size()>4 else 1
 			var probe=preload("res://scripts/nachtprobe.gd").new()
 			add_child(probe)
-			await probe.run(game,420.*times,int(params[0]),float(params[1]),"host" if role==0 else "join",role,crew,times==1,times)
+			var plan:int=clampi(int(params[5]),0,1) if params.size()>5 else 0
+			await probe.run(game,420.*times,int(params[0]),float(params[1]),"host" if role==0 else "join",role,crew,times==1,times,plan)
 			check("Echter kompletter Tag in %d-Spieler-Crew"%crew,probe.completed_day and not probe.history.is_empty() and int(probe.history[0]["crew"])==crew)
 			check("Crew-Serie endet regulär oder bei Kündigung",probe.history.size()==times or (not probe.history.is_empty() and bool(probe.history[-1]["fired"])))
 			probe.queue_free()
@@ -105,6 +106,10 @@ func _ready() -> void:
 			await budget.run(game)
 			budget.queue_free()
 			finished+=1
+		elif a == "spaetquotentest":
+			await _late_fare_test()
+		elif a == "strategieprobe":
+			await _day_strategy_test()
 		elif a == "kassentest":
 			await _cash_balance_test()
 		elif a == "spukrundentest":
@@ -123,6 +128,8 @@ func _ready() -> void:
 			await _chaos_test()
 		elif a == "gaestefluss2":
 			await _guest_flow_test()
+		elif a == "hangwegtest":
+			await _hill_recovery_test()
 		elif a == "nebenzugang":
 			await _side_access_test()
 		elif a == "pultfluss":
@@ -552,13 +559,72 @@ func _buy_view(item:String)->void:
 			return
 
 
+func _late_fare_test()->void:
+	game.quiet=true
+	game.start_solo("Spätschicht")
+	await wait(.25)
+	check("Fahrgeld Tag 1 bis 3 bleibt exakt erhalten",game.fare_factor(1,1)==1.25 and game.fare_factor(3,1)==1.25 and game.fare_factor(2,4)==1.)
+	check("Zusatzverdienst nur für späte Solo-Schichten",game.fare_factor(4,1)==2.2 and game.fare_factor(5,1)>game.fare_factor(4,1) and game.fare_factor(4,4)==1.)
+	var earned:Array[float]=[]
+	var a:Actor=game.actors[0]
+	for pair in [[3,1],[4,1],[4,4]]:
+		game.day=int(pair[0]);game.crew_peak=int(pair[1])
+		game.car.reset()
+		game.car.level=2
+		game.car.omega=game.car.SPEEDS[2]
+		game.car.bars=true
+		a.arrive(game.car.seat_pos(4))
+		game.seats[4]=a.code()
+		a.board(4)
+		a.pot=0.;a.ridden=0.;a.ko=false
+		game.car.tick(.5)
+		earned.append(a.pot)
+	check("Tatsächliche Fahrt zahlt ab Tag4 Solozuschlag, nicht nur UI",earned[0]>0. and absf(earned[1]/earned[0]-2.2/1.25)<.01)
+	check("Gleiche Fahrt im Team unverändert",earned[2]>0. and absf(earned[1]/earned[2]-2.2)<.01)
+	finished+=1
+
+
+func _day_strategy_test()->void:
+	game.quiet=true
+	game.start_solo("Strategieprobe")
+	await wait(.25)
+	var probe=preload("res://scripts/nachtprobe.gd").new()
+	add_child(probe)
+	probe.game=game
+	probe.plan=1
+	probe.duration=30.
+	probe.running=true
+	for day in [1,2,3,4]:
+		game.day=day
+		var roles:=[]
+		for role in [1,2,3]:
+			probe.role=role
+			roles.append(probe.planned_ride())
+		check("Plan Tag %d verteilt alle drei Fahrgeschäfte und Lieferziel"%day,roles[0]==[2,1,0][(day-1)%3] and roles.has(0) and roles.has(1) and roles.has(2))
+	# Separate unit fixture: prove the automatic player actually approaches
+	# and uses the existing shop. Real multi-day runs never seed this money.
+	game.day=2
+	game.money=200
+	_buy_view("fett")
+	await wait(.25)
+	var bought:bool=await probe.buy_existing_upgrade("fett")
+	check("Strategieprobe nutzt echten Schmierfett-Kauf und bezahlt exakt 140",bought and game.up.get("fett",false) and game.money==60)
+	check("Strategieprobe kauft keine nicht bezahlbare Erweiterung",not await probe.buy_existing_upgrade("gurte") and not game.up.get("gurte",false) and game.money==60)
+	probe.running=false
+	probe.queue_free()
+	finished+=1
+
+
 func _cash_balance_test()->void:
 	game.quiet=true
 	game.start_solo("Kassenprobe")
 	await wait(.2)
 	check("Tag-1-Quoten aller vier Teamgrößen unverändert",[game.crew_quota(1,1),game.crew_quota(1,2),game.crew_quota(1,3),game.crew_quota(1,4)]==[300,400,550,650])
 	check("Solo Tag 2 unverändert, Teamziel additiv erhöht",game.crew_quota(2,1)==700 and game.crew_quota(2,4)==1100)
-	check("Tag 3: Soloziel erhalten und Zusatz je Aushilfe begrenzt",[game.crew_quota(3,1),game.crew_quota(3,2),game.crew_quota(3,3),game.crew_quota(3,4)]==[1200,1225,1250,1275])
+	check("Tag 3: knapp machbares Soloziel, bisherige Teamziele erhalten",[game.crew_quota(3,1),game.crew_quota(3,2),game.crew_quota(3,3),game.crew_quota(3,4)]==[1100,1225,1250,1275])
+	check("Gemessenes Solo-Tag-3-Geld liegt knapp 10 Euro über neuem Ziel",1110-game.crew_quota(3,1)==10)
+	check("Tag 4: moderat steigende Werte je Teamgröße",[game.crew_quota(4,1),game.crew_quota(4,2),game.crew_quota(4,3),game.crew_quota(4,4)]==[1200,1450,1650,1850])
+	check("Gemessene echte Vierer-Tag-4-Kasse läge 96 Euro über neuer Quote",1946-game.crew_quota(4,4)==96)
 	check("Gemessenes Tag-3-Teamgeld liegt nur 18 Euro über neuer Quote",1293-game.crew_quota(3,4)==18)
 	game.earned=500
 	game.money=500
@@ -911,6 +977,39 @@ func _guest_flow_test()->void:
 	mirror.unpack(packet,0)
 	check("Bezahlter Sitzstatus im echten Netzwerkpaket enthalten",mirror.paid and not mirror.ko and mirror.state==Actor.RIDE)
 	finished+=1
+
+func _hill_recovery_test()->void:
+	game.quiet=true
+	game.start_solo("Hangwegprobe")
+	await wait(.25)
+	var probe=preload("res://scripts/nachtprobe.gd").new()
+	add_child(probe)
+	probe.game=game;probe.duration=140.;probe.running=true
+	Engine.time_scale=2.;Engine.physics_ticks_per_second=120;Engine.max_physics_steps_per_frame=16
+	var start=game.world.safe_ground(Vector3(22.29939,0,-56.00542),.05)
+	_view(start,Vector3(41.3,13.2,-50.8))
+	await wait(.2)
+	var reached:bool=await probe.approach(Vector3(41.3,12,-50.8),.75)
+	print("  Hangweg Ende ",game.me().position," Fehler ",probe.trouble)
+	check("Echter Fußweg um E10 Steilabbruch erreicht Rampenansatz",reached and Vector2(game.me().position.x-41.3,game.me().position.z+50.8).length()<1.5)
+	if reached:
+		var station:bool=await probe._side_target("side_control",1)
+		check("Vom Hang tatsächlich bis ans Hochbahn-Pult gelaufen",station and game.me().position.y>12.9)
+	# Parked cart on the depot lane: the walker may choose the sidewalk,
+	# but must not stop permanently waiting behind the vehicle.
+	var cart=game.carts[1]
+	cart.reset();cart.global_position=game.world.safe_ground(Vector3(7,0,-32),.05)
+	_view(game.world.safe_ground(Vector3(9.338,0,-32.024),.05),Vector3(4.1875,1.5,-32))
+	await wait(.25)
+	probe._nav=null
+	var goal:=Vector3(4.1875,.05,-32)
+	var direct:bool=await probe._walk_segment(goal,.8)
+	var bypassed:bool=direct or await probe.approach(goal,.8)
+	check("Abgestellter Cart am Hof kann zu Fuß umgangen werden",bypassed and Vector2(game.me().position.x-goal.x,game.me().position.z-goal.z).length()<1.3)
+	probe.running=false;probe.release();probe.queue_free()
+	Engine.time_scale=1.;Engine.physics_ticks_per_second=60;Engine.max_physics_steps_per_frame=8
+	finished+=1
+
 
 func _side_access_test()->void:
 	game.quiet=true
@@ -1801,7 +1900,7 @@ func _progression_test()->void:
 	game.start_solo("Fortschritt")
 	await wait(.25)
 	check("Soloquote Tag 1/2 erhalten",game.quota_for(1)==300 and game.quota_for(2)==700)
-	check("Spätere Quoten steigen moderater",game.quota_for(3)==1200 and game.quota_for(4)==1800 and game.quota_for(6)>game.quota_for(5))
+	check("Spätere Quoten steigen moderater und ohne exponentiellen Sprung",game.quota_for(3)==1100 and game.quota_for(4)==1200 and game.quota_for(5)==1350 and game.quota_for(6)==1500)
 	check("Crewgröße beeinflusst Quoten",game.crew_quota(3,1)<game.crew_quota(3,2) and game.crew_quota(3,2)<game.crew_quota(3,4))
 	game.money=500
 	_buy_view("gurte")

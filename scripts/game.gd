@@ -16,7 +16,7 @@ const Dev := preload("res://scripts/dev.gd")
 
 enum Phase { MENU, WORK, RESULT }
 
-const VERSION := "laeuft-doch-23" # Host verteilt Bewegungs- und Sprachpakete gezielt.
+const VERSION := "laeuft-doch-24" # Feste spätere Quoten und Solo-Spätschicht-Zuschlag.
 var rejected_motion_samples:=0
 var rejected_motion_kinds:=PackedInt32Array([0,0,0]) # nonfinite, rotation, outlier
 var last_result:Dictionary={}
@@ -698,29 +698,35 @@ func _clear_puddles() -> void:
 	_puddles.clear()
 
 
-static func quota_for(d: int) -> int:
-	var fix := [300,700,1200,1800,2400]
+static func quota_for(d:int)->int:
+	# Age the goal gradually instead of demanding an extra 600 € from
+	# a six-minute shift overnight. Days 4/5+ still need actual playtesting.
+	var fix:=[300,700,1100,1200,1350]
 	if d<=0:return fix[0]
 	if d<=fix.size():return fix[d-1]
-	return int(round(2400.0*pow(1.25,d-5)/100.0))*100
+	return 1350+150*(d-5)
 
 
 static func crew_quota(day:int,crew:int)->int:
-	# Nebenfahrgeschäfte bringen zusätzliche, aber keine proportional zum
-	# Chefsoll vervielfachte Kapazität. Die vier Tag-1-Werte bleiben gleich;
-	# spätere Schichten verlangen mehr, ohne die bereits erhöhte Soloquote
-	# ein zweites Mal zu multiplizieren.
 	var slot:=clampi(crew,1,4)-1
-	# Three complete four-player shifts measured 1,293 € at the end of day
-	# three, even after the Ghost revenue fix. An extra 450 € on top of the
-	# solo goal was impossible after the previous higher crew deductions.
-	# Keep days 1/2 and the solo curve intact, with a tighter team surcharge
-	# for day three. This is a fixed host goal, not a midgame difficulty boost.
-	if day==3:return quota_for(day)+slot*25
-	var extra:int=[0,100,250,350][slot]
-	var extra_per_day:int=[0,20,35,50][slot]
-	return int(round((quota_for(day)+extra+mini(4,maxi(0,day-1))*extra_per_day)/50.0))*50
+	if day<=1:return [300,400,550,650][slot]
+	if day==2:return [700,800,1000,1100][slot]
+	# Four-player day three has been won repeatedly. The less fortunate
+	# solo run ended at 1,110 €, so keep the early crew values and adjust
+	# only the solo slot of the existing goal.
+	if day==3:return [1100,1225,1250,1275][slot]
+	# Actual upgraded four-person day four ended at 1,946 € before goal,
+	# not anywhere near the old 2,300 €. The new 1,850 € is fixed at start.
+	return quota_for(day)+[0,250,450,650][slot]
 
+
+static func fare_factor(day:int,crew:int)->float:
+	# A lone operator cannot simultaneously run all three side rides. The
+	# existing solo bonus grows for the later shifts, without touching
+	# early fares, team fares, shop prices or the side-ride mechanics.
+	if crew!=1:return 1.
+	if day<=3:return 1.25
+	return minf(2.2+.12*float(day-4),2.8)
 
 func stat(id:int,key:String,amount:=1)->void:
 	if not is_server() or not names.has(id):return
@@ -778,6 +784,7 @@ func new_day() -> void:
 	_apply(-1)
 	effect("pa",Vector3.ZERO,0)
 	if day==1 and not pa_intro_done:pa_intro_t=7.6
+	if day>=4 and crew_peak==1 and not quiet:shout("CHEF: Solo-Spätschicht. Höheres Fahrgeld, gleiche Haftung.")
 
 
 @rpc("any_peer", "call_remote", "reliable")
