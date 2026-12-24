@@ -167,10 +167,13 @@ func pack(out: PackedFloat32Array) -> void:
 func unpack(a: PackedFloat32Array, o: int) -> void:
 	_net_pos = Vector3(a[o + 3], a[o + 4], a[o + 5])
 	_net_quat = Quaternion(a[o + 6], a[o + 7], a[o + 8], a[o + 9]).normalized()
-	if not active:
-		active = true
-		visible = true
-		global_transform = Transform3D(Basis(_net_quat), _net_pos)
+	# A service crate can be respawned at the depot while remaining active
+	# in the next network frame. Don't interpolate an 80 m teleport through
+	# the whole park. Ordinary thrown/carried props still interpolate.
+	if not active or global_position.distance_squared_to(_net_pos)>49.:
+		active=true
+		visible=true
+		global_transform=Transform3D(Basis(_net_quat),_net_pos)
 
 
 func _physics_process(delta: float) -> void:
@@ -199,8 +202,14 @@ func _physics_process(delta: float) -> void:
 			global_position = game.world.safe_ground(global_position,1.0)
 			linear_velocity = Vector3.ZERO
 	else:
-		var k := minf(1.0, delta * 12.0)
-		global_transform = Transform3D(Basis(Quaternion(global_basis.orthonormalized()).slerp(_net_quat, k)), global_position.lerp(_net_pos, k))
+		# A world update can arrive while a reliable release is still in
+		# flight; the old hand transform may be reapplied before this tick.
+		# Snap the first free tick after a long respawn as well.
+		if global_position.distance_squared_to(_net_pos)>49.:
+			global_transform=Transform3D(Basis(_net_quat),_net_pos)
+		else:
+			var k:=minf(1.0,delta*12.0)
+			global_transform=Transform3D(Basis(Quaternion(global_basis.orthonormalized()).slerp(_net_quat,k)),global_position.lerp(_net_pos,k))
 	if water:
 		water.visible = game.bucket_full
 	if tip:

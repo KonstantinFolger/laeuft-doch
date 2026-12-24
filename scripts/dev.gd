@@ -124,6 +124,8 @@ func _ready() -> void:
 			await _panel_flow_test()
 		elif a == "resultlayout":
 			await _result_layout_test()
+		elif a.begins_with("wertprobe="):
+			await _value_probe(int(a.get_slice("=",1)))
 		elif a == "reconnecthost":
 			await _reconnect_host()
 		elif a.begins_with("reconnectjoin="):
@@ -559,6 +561,22 @@ func _cash_balance_test()->void:
 		if row[1]!=null:sum+=int(row[1])
 	check("Rücklage vom Vortag auf Tageskasse ausgewiesen",game.last_result["lines"][0]==["Rücklage vom Vortag",200])
 	check("Alle Geldzeilen ergeben exakt gemeinsame Restkasse",sum==game.money and game.money==300)
+	game.new_day()
+	game.side.states[0]["total"]=167
+	game.side.states[1]["total"]=115
+	game.side.states[2]["total"]=153
+	game.earned=931
+	game.money+=931
+	game._end_day()
+	var lines:Array=game.last_result["lines"]
+	var separate:=0
+	var whole:=0
+	for row in lines:
+		if row[1]==null:continue
+		whole+=int(row[1])
+		if row[0] in ["Fahrgeld Riesenrad","Fahrgeld Wilde Hilde","Fahrgeld Geisterbahn"]:separate+=int(row[1])
+	check("Drei Fahrgeschäfte getrennt und exakt in Abrechnung",separate==435 and lines.has(["Fahrgeld Drehwurm",496]))
+	check("Mehr Abrechnungszeilen ändern gemeinsame Kasse nicht",whole==game.money)
 	finished+=1
 
 func _ghost_round_test()->void:
@@ -943,6 +961,55 @@ func _result_layout_test()->void:
 		visible=visible and rect.end.y<=viewport_size.y and rect.position.y>=0
 	check("Nächster Tag und Menü bleiben direkt erreichbar",buttons.size()==2 and visible)
 	finished+=1
+
+func _value_probe(slot:int)->void:
+	game.quiet=true
+	if slot==0:
+		game.start_host("Wertprobe Host")
+		await until(func()->bool:return game.names.size()==2,40)
+		check("Wertprobe: Client verbunden",game.names.size()==2)
+		if game.names.size()!=2:finished+=1;return
+		var id:int=game.names.keys()[-1]
+		await until(func()->bool:return game.held(id)==game.props[0].code() and game.bucket_full,20)
+		check("Wertprobe: echte Clientanfrage hat vollen Eimer",game.held(id)==game.props[0].code() and game.bucket_full)
+		await wait(2.)
+		var remote:Player=game.players.get(id)
+		check("Host hat alle drei tatsächlich empfangenen ungültigen Bewegungswerte abgewiesen",game.rejected_motion_samples>=3)
+		check("Host-Transform trotz ungültiger Bewegung endlich und begrenzt",remote!=null and remote.global_position.is_finite() and remote.global_position.length()<150. and remote._net_quat.is_finite())
+		check("Ungültiger Eimerwurf leert Eimer nicht oder löst Griff",game.bucket_full and game.held(id)==game.props[0].code())
+		await until(func()->bool:return not game.bucket_full,10)
+		check("Gültiger Eimerwurf wird weiter vom Host ausgeführt",not game.bucket_full and game.held(id)==game.props[0].code())
+		await wait(1.)
+	else:
+		game.start_join("Wertprobe Gast","127.0.0.1")
+		await until(func()->bool:return game.me()!=null,35)
+		if game.me()==null:check("Wertprobe: verbunden",false);finished+=1;return
+		var b=game.props[0]
+		_view(b.global_position+Vector3(0,0,1.2),b.global_position)
+		await wait(.5)
+		game.ask("req_grab",[b.code()])
+		await wait(.5)
+		_view(Carousel.BARREL+Vector3(0,0,1.3),Carousel.BARREL+Vector3.UP*.8)
+		await wait(.5)
+		game.ask("req_fill",[])
+		await until(func()->bool:return game.bucket_full,5)
+		check("Client besitzt gefüllten Eimer",game.bucket_full and game.held(game.me().id)==b.code())
+		game.rpc_id(1,"_player",Vector3(NAN,0,0),Quaternion.IDENTITY,0.,0.,0)
+		await wait(.12)
+		game.rpc_id(1,"_player",Vector3(999999,0,0),Quaternion.IDENTITY,0.,0.,0)
+		await wait(.12)
+		game.rpc_id(1,"_player",game.me().position,Quaternion(0,0,0,0),0.,0.,0)
+		game.ask("req_drop",[Vector3(NAN,0,0)])
+		game.ask("req_splash",[Vector3(INF,0,0),Vector3.FORWARD])
+		game.ask("req_splash",[game.me().cam.global_position,Vector3.ZERO])
+		await wait(3.)
+		check("Client sieht Eimer nach ungültigen Werten immer noch voll",game.bucket_full and game.held(game.me().id)==b.code())
+		game.ask("req_splash",[game.me().cam.global_position,Vector3.FORWARD])
+		await until(func()->bool:return not game.bucket_full,5)
+		check("Normaler Eimerwurf funktioniert weiterhin",not game.bucket_full)
+		await wait(1.)
+	finished+=1
+
 
 func _reconnect_host()->void:
 	game.quiet=true
@@ -2267,6 +2334,7 @@ func _servicetest() -> void:
 	var p = game.me()
 	var crate = game.service_crate()
 	check("Auftrag und Kiste beim Betriebshof",game.job==0 and crate.active and crate.global_position.distance_to(game.SERVICE_DEPOT)<.2)
+	check("Service-Hinweis zeigt Abholung und echtes Ziel",game.service_text(1).contains("Betriebshof") and game.service_text(1).contains("Geisterbahn"))
 	p.place(game.SERVICE_DEPOT+Vector3(0,0,-1),0)
 	await wait(.1)
 	game.ask("req_grab",[crate.code()])
@@ -2276,8 +2344,10 @@ func _servicetest() -> void:
 	game.ask("req_cart_load",[1])
 	await wait(.2)
 	check("Servicekiste passt auf Cart",cart.cargo==crate.code() and crate.global_position.distance_to(cart.load_pos())<.2)
+	check("Service-Hinweis zeigt abgestellte Kiste auf Cart",game.service_text(1).contains("Kiste auf Cart"))
 	game.ask("req_cart_unload",[1])
 	check("Kiste wieder aufgenommen",game.held(1)==crate.code() and cart.cargo==0)
+	check("Träger sieht Ziel statt Abholung",game.service_text(1).begins_with("KISTE → Geisterbahn"))
 	game.ask("req_service",[0])
 	check("Fernauslieferung zurückgewiesen",game.service_paid==0)
 	var pos: Vector3 = game.SERVICE_POS[0]
@@ -2286,6 +2356,7 @@ func _servicetest() -> void:
 	game.ask("req_service",[0])
 	check("Lieferung zahlt einmalig 75 €",game.service_paid==75 and game.money==75 and game.jobs_done==1)
 	check("Nächster Auftrag an anderer Attraktion",game.job==1 and crate.active and crate.global_position.distance_to(game.SERVICE_DEPOT)<.3)
+	check("Nächster Auftrag im Hinweis zeigt neuen Abholort und Ziel",game.service_text(1).contains("Betriebshof") and game.service_text(1).contains("Wilde Hilde"))
 	game.ask("req_service",[0])
 	check("Keine Doppelzahlung",game.money==75)
 	finished += 1
@@ -2395,8 +2466,15 @@ func _cartnethost() -> void:
 	game.ask("req_cart_leave",[])
 	await wait(.6)
 	check("CART HOST: frei nach Ausstieg",cart.passenger==0)
+	await until(func()->bool:return game.held(id)==game.service_crate().code(),15)
+	check("SERVICE HOST: Hinweis zeigt tatsächlichen Client-Träger",game.service_text(1).contains("CartGast liefert"))
 	await until(func() -> bool: return game.service_paid==game.SERVICE_PAY,15)
 	check("SERVICE HOST: Lieferung vom Client verbucht",game.service_paid==game.SERVICE_PAY and game.job==1)
+	# Don't make a successful final state vanish by shutting down the host
+	# before the remote process can observe it. The client must finish its
+	# own assertions and leave normally before this probe ends.
+	await until(func()->bool:return game.names.size()==1,12.)
+	check("SERVICE HOST: Gast nach bestätigter Auszahlung abgemeldet",game.names.size()==1 and game.service_paid==game.SERVICE_PAY)
 	finished += 1
 
 
@@ -2430,11 +2508,18 @@ func _cartnetjoin() -> void:
 	await wait(.6)
 	game.ask("req_grab",[game.service_crate().code()])
 	await wait(.5)
+	check("SERVICE GAST: Transporthinweis zeigt eigenes Ziel",game.service_text(game.me().id).begins_with("KISTE → Geisterbahn"))
 	game.me().place(game.SERVICE_POS[0]+Vector3(0,.05,1.8),0)
 	await wait(.7)
 	game.ask("req_service",[0])
 	await until(func() -> bool: return game.service_paid==game.SERVICE_PAY,5)
 	check("SERVICE GAST: Auszahlung repliziert",game.service_paid==game.SERVICE_PAY and game.job==1)
+	var crate=game.service_crate()
+	await until(func()->bool:return crate._net_pos.distance_to(game.SERVICE_DEPOT)<.8,3.)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	check("SERVICE GAST: Neue Kiste erscheint am Hof ohne Fernflug",crate._net_pos.distance_to(game.SERVICE_DEPOT)<.8 and crate.global_position.distance_to(game.SERVICE_DEPOT)<1.)
+	check("SERVICE GAST: Folgeauftrag zeigt neue Abholung",game.service_text(game.me().id).contains("Betriebshof") and game.service_text(game.me().id).contains("Wilde Hilde"))
 	await wait(1)
 	finished += 1
 
@@ -3003,7 +3088,9 @@ func _netjoin() -> void:
 	await wait(1.5)
 	check("GAST: Besucher haengt an der Hand (%.1f m)" % a.centre().distance_to(game.me().global_position), a.state == Actor.RAG and a.centre().distance_to(game.me().global_position) < 2.2)
 	game.ask("req_put", ["swing", 4])
-	await wait(0.6)
+	# The reliable seat array and the unreliable actor snapshot can arrive
+	# on different frames. Require both, but don't assume a fixed delay.
+	await until(func()->bool:return a.state==Actor.RIDE and game.seats[4]==a.code(),3.)
 	check("GAST: Besucher sitzt auch hier", a.state == Actor.RIDE and game.seats[4] == a.code())
 	game.ask("req_bars", [])
 	for i in 4:

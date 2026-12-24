@@ -16,7 +16,8 @@ const Dev := preload("res://scripts/dev.gd")
 
 enum Phase { MENU, WORK, RESULT }
 
-const VERSION := "laeuft-doch-20" # Verbindungswechsel und robuste Host-Anfragen.
+const VERSION := "laeuft-doch-21" # Ungültige Bewegungs- und Wurfwerte abweisen.
+var rejected_motion_samples:=0
 var last_result:Dictionary={}
 var pa_intro_done:=false
 var pa_intro_t:=0.
@@ -799,7 +800,11 @@ func _end_day() -> void:
 	var lines:Array=[]
 	if day>1:lines.append(["Rücklage vom Vortag",opening_cash])
 	lines.append(["Fahrgeld Drehwurm",earned-side_total-bonus_today])
-	if side_total>0:lines.append(["Nebenfahrgeschäfte",side_total])
+	# Separate the real attraction earnings so the crew knows which jobs
+	# paid off. These three rows still sum to the same existing side_total.
+	for i in side.states.size():
+		var fares:int=int(side.states[i]["total"])
+		if fares>0:lines.append(["Fahrgeld "+side.NAMES[i],fares])
 	if bonus_today>0:lines.append(["Bonus",bonus_today])
 	if event_fines_today>0:lines.append(["TÜV (bereits abgezogen)",-event_fines_today])
 	if service_paid>0:
@@ -1393,10 +1398,26 @@ func _start_service() -> void:
 	_update_service_signs()
 
 
-func service_text() -> String:
-	if job<0:
-		return ""
-	return "SERVICE: %s · %d €" % [SERVICE_NAMES[job],SERVICE_PAY]
+func service_text(id:=0) -> String:
+	if job<0:return ""
+	var destination:String=SERVICE_NAMES[job]
+	var crate:=service_crate()
+	if not is_instance_valid(crate) or not crate.active:return "SERVICE: %s · %d €"%[destination,SERVICE_PAY]
+	var code:int=crate.code()
+	var who:=holders(code)
+	var cart:=cart_for_cargo(code)
+	if id in who or (cart!=null and id in [cart.driver,cart.passenger]):
+		return "KISTE → %s · %d €"%[destination,SERVICE_PAY]
+	if not who.is_empty():
+		return "%s liefert → %s"%[str(names.get(who[0],"Crew")).left(12),destination]
+	if cart and cart.driver!=0:
+		return "%s fährt Kiste → %s"%[str(names.get(cart.driver,"Crew")).left(12),destination]
+	if cart:return "Kiste auf Cart → %s"%destination
+	var crate_pos:Vector3=crate.global_position if is_server() else crate._net_pos
+	if crate_pos.distance_to(SERVICE_DEPOT)<3.:
+		return "Kiste vom Betriebshof → %s · %d €"%[destination,SERVICE_PAY]
+	if players.has(id):return "Kiste liegt %d m entfernt → %s"%[roundi(players[id].global_position.distance_to(crate_pos)),destination]
+	return "SERVICE: %s · %d €"%[destination,SERVICE_PAY]
 
 
 @rpc("any_peer","call_remote","reliable")
@@ -1440,11 +1461,11 @@ func _let_go_of(code: int) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func req_drop(vel: Vector3) -> void:
 	var id := _sender()
-	if not is_server() or held(id) == 0:
+	if not is_server() or not players.has(id) or held(id)==0 or not vel.is_finite():
 		return
-	var c := held(id)
+	var c:=held(id)
 	holds.erase(id)
-	vel = vel.limit_length(14.0)
+	vel=vel.limit_length(14.0)
 	var p := prop(c)
 	if p:
 		p.release(vel if c != props[1].code() else Vector3.ZERO)
@@ -1522,9 +1543,12 @@ func req_fill() -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func req_splash(pos: Vector3, dir: Vector3) -> void:
 	var id := _sender()
-	if _busy() or not is_server() or held(id) != props[0].code() or not bucket_full:
+	if _busy() or not is_server() or not players.has(id) or held(id)!=props[0].code() or not bucket_full:
 		return
-	bucket_full = false
+	if not pos.is_finite() or not dir.is_finite() or dir.length_squared()<.001:return
+	if multiplayer.get_remote_sender_id()!=0 and pos.distance_to(players[id].global_position+Vector3.UP*1.4)>3.2:return
+	dir=dir.normalized()
+	bucket_full=false
 	effect("splash", pos + dir * 1.6)
 	smoke.extinguish(id,pos,dir)
 	var hit := func(q: Vector3, r: float) -> bool:
@@ -1925,9 +1949,15 @@ func send_player(pos: Vector3, qt: Quaternion, pitch: float, speed: float, flags
 @rpc("any_peer", "call_remote", "unreliable_ordered")
 func _player(pos: Vector3, qt: Quaternion, pitch: float, speed: float, flags: int) -> void:
 	if _closing:return
-	var p: Player = players.get(multiplayer.get_remote_sender_id())
+	var p:Player=players.get(multiplayer.get_remote_sender_id())
 	if p and not p.is_me:
-		p.net_state(pos, qt, pitch, speed, flags)
+		# Ignore corrupt motion samples before they reach a transform or ragdoll.
+		# This is a finite-value sanity check, not an anti-cheat system.
+		if not pos.is_finite() or not qt.is_finite() or not is_finite(pitch) or not is_finite(speed):
+			rejected_motion_samples+=1;return
+		if qt.length_squared()<.001 or not is_finite(qt.length_squared()) or pos.length_squared()>1000000.:
+			rejected_motion_samples+=1;return
+		p.net_state(pos,qt.normalized(),clampf(pitch,-1.45,1.45),clampf(speed,0.,20.),flags&7)
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered", 2)
