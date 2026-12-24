@@ -42,7 +42,8 @@ zwei am Betriebshof. Der Host entscheidet über Fahrzeuge und Ladung.
 - Mit getragenem Gegenstand/Person die Ladefläche ansehen und **E** drücken.
   Ohne Ladung **E** an der Ladefläche zum Ausladen. Zu schnelle Kurven und Wurzeln
   können die Ladung abwerfen; im Schlamm kann der Cart festfahren.
-- **E** am festgefahrenen oder umgekippten Cart: schieben/aufrichten.
+- **E halten** am festgefahrenen oder umgekippten Cart: mit freien Händen schieben/aufrichten. Zu zweit schneller; nach Loslassen verliert man den Fortschritt. Schlamm mit kurzen Gasstößen statt dauerhaftem Vollgas durchfahren.
+- Bernstein führt zum Hauptweg, Türkis zum Riesenrad, Violett durch den Wald, Orange auf riskante Abkürzungen. Die steile Hilde-Spur spart Zeit, die nasse Furt ist fahrbar.
 
 - **Q** vom Fahrersitz oder neben einem freien Wagen aktiviert die Winde. Mit leeren Händen einen Baum oder großen Fels in bis zu 19 m Entfernung anvisieren, um den eigenen Wagen heranzuziehen. Einen zweiten Wagen anvisieren, um ihn zu bergen. Erneut **Q** löst das Seil. Bei blockiertem Zugweg schaltet die Winde ab.
 - Die breite Lichterbrücke verbindet Drehwurm und Hof. Im Bach treiben auch Gäste und lose Ladung ein Stück flussabwärts. Die Strömung trägt dich ans Ufer, seitliches Steuern hilft.
@@ -56,10 +57,14 @@ Technische Tests: `-- maptest`, `-- carttest`, sowie in zwei Instanzen
 ## Serviceaufträge
 
 Pro Tag können zwei Ersatzteilkisten vom Betriebshof zu den im HUD benannten
-Attraktionen gebracht werden. Kiste mit E nehmen, auf den Cart laden, am Ziel
-ausladen und am Service-Schild abgeben. Eine Lieferung bringt 75 € Zusatzgeld;
+Attraktionen gebracht werden. Sind beide früh abgeliefert, folgen bis zu zwei
+freiwillige Zusatzaufträge (50 €; 10 € Staffelbonus bei zwei echten Trägern). Kiste mit E nehmen, auf den Cart laden, am Ziel
+ausladen und am Service-Schild abgeben. Eine der ersten beiden Lieferungen bringt 75 € Zusatzgeld;
 die Grundquote und das Fahrgeschäft bleiben gleich. Serviceziele wechseln zwischen
-Geisterbahn, Achterbahn und Riesenrad. Im HUD steht auch, wer die Kiste trägt, ob sie auf einem Cart liegt oder am Hof abgeholt werden muss. `-- servicetest` prüft die Auftragstechnik, `-- dienstwegtest=1` und `=2` die echten Hilde-/Riesenrad-Lieferwege.
+Geisterbahn, Achterbahn und Riesenrad. Im HUD steht auch, wer die Kiste trägt, ob sie auf einem Cart liegt oder am Hof abgeholt werden muss. `-- servicetest` prüft die Auftragstechnik, `-- dienstwegtest=1` und `=2` die echten Hilde-/Riesenrad-Lieferwege. Die zwei zusätzlichen Not-Dixis liegen
+an der Hilde-Rampe und am Riesenrad. Freiwillige Kontrollgänge an laufenden
+Nebenfahrgeschäften bringen 12 € und senken den Verschleiß. `-- logistiktest` und
+`-- logistikhost` / `-- logistikjoin` prüfen die Erweiterungen.
 
 ## Starten
 
