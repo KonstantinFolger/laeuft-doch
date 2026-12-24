@@ -137,6 +137,10 @@ LINES = [
     "Zwei Sitze sind locker. Kann passieren. Dürfte nicht passieren.",
     "Feierabend. Zur Abrechnung. Die guten Ausreden könnt ihr gleich mitbringen.",
     "Stromausfall. Notsicherung beim Drehwurm. Das schafft ihr auch alleine.",
+    "Der Ansager wurde eingespart. Ich war im Angebot.",
+    "Der TÜV ist da. Ihr habt nichts gesie, gesehen. Ich auch nicht.",
+    "Sturmwarnung. Bitte alle festhalten. Vor allem die Einnah, die Einnahmen.",
+    "Feierabend. Zur Ab, Abrechnung. Die guten Ausreden könnt ihr gleich mitbringen.",
 ]
 
 def speech(executable):

@@ -63,6 +63,12 @@ func _ready() -> void:
 			await budget.run(game)
 			budget.queue_free()
 			finished+=1
+		elif a == "ansagertest":
+			await _announcer_test()
+		elif a == "ansagerhost":
+			await _announcer_host()
+		elif a == "ansagerjoin":
+			await _announcer_join()
 		elif a == "rauchtest":
 			await _smoke_test()
 		elif a == "rauchhost":
@@ -458,6 +464,42 @@ func _buy_view(item:String)->void:
 			var side:Vector3=sp["node"].global_basis.z
 			_view(game.world.safe_ground(pos+side*1.25,.04),pos)
 			return
+
+
+func _announcer_test()->void:
+	game.quiet=true
+	game.start_solo("Ansager")
+	await wait(.2)
+	check("Ansager wartet nach Begrüßung",game.pa_intro_t>0. and not game.pa_intro_done and game.parkton.last_announcement==0)
+	game._pa_tick(8.)
+	check("Exakter Ansager-Spruch wird einmal ausgelöst",game.pa_intro_done and game.parkton.last_announcement==11 and game.sfx.stream("chef_pa11").get_length()>2.)
+	game.effect("pa",Vector3.ZERO,0)
+	game._pa_tick(9.)
+	check("Ansager wiederholt seinen Spruch nicht",game.parkton.last_announcement==0)
+	game._fresh_game()
+	check("Auch nach Kündigung kein zweiter Ansager-Spruch",game.pa_intro_done and game.pa_intro_t==0.)
+	check("Späte Verhaspler sind selten und enthalten die ursprüngliche Info",game.pa_variant(2,.01,true)==12 and game.pa_variant(5,.01,true)==13 and game.pa_variant(9,.01,true)==14 and game.pa_variant(5,.20,true)==5 and game.pa_variant(5,.01,false)==5)
+	check("Unbeteiligte wichtige Durchsagen bleiben unverändert",game.pa_variant(1,0.,true)==1 and game.pa_variant(10,0.,true)==10)
+	finished+=1
+
+func _announcer_host()->void:
+	game.quiet=true
+	game.start_host("Ansagerhost")
+	game.pa_intro_t=50.
+	await until(func()->bool:return game.names.size()==2,40)
+	check("Ansagerhost mit Client",game.names.size()==2)
+	game._pa_tick(60.)
+	check("Host löst exakt einmal Ansager aus",game.pa_intro_done and game.parkton.last_announcement==11)
+	await wait(2.)
+	finished+=1
+
+func _announcer_join()->void:
+	game.quiet=true
+	game.start_join("Ansagerclient","127.0.0.1")
+	await until(func()->bool:return game.me()!=null,35)
+	await until(func()->bool:return game.parkton.last_announcement==11,15)
+	check("Client erhält identischen Ansager-Spruch",game.parkton.last_announcement==11)
+	finished+=1
 
 
 func _smoke_test()->void:
@@ -889,10 +931,10 @@ func _sound_test()->void:
 	check("Alle sechs Parkviertel haben räumliche Musik",sound.radios.size()==8 and sound.radios[0].bus=="Musik")
 	check("Separat regelbare Musik, Effekte und Stimmen",AudioServer.get_bus_index("Musik")>=0 and AudioServer.get_bus_index("Effekte")>=0 and AudioServer.get_bus_index("Stimmen")>=0)
 	var valid:=true
-	for i in 11:
+	for i in 15:
 		var sample:AudioStream=game.sfx.stream("chef_pa%d"%i)
 		valid=valid and sample!=null and sample.get_length()>2.0
-	check("Elf deutsche Chef-Durchsagen",valid)
+	check("15 deutsche Durchsagen inklusive Ansager",valid)
 	check("Schichtbeginn löst Durchsage aus",sound.last_announcement==0)
 	check("Bach an sechs Positionen",sound.streams.size()==6 and sound.streams[0].stream.get_length()>2.)
 	game.side.states[0]["level"]=2

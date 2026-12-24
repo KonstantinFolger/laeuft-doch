@@ -16,7 +16,10 @@ const Dev := preload("res://scripts/dev.gd")
 
 enum Phase { MENU, WORK, RESULT }
 
-const VERSION := "laeuft-doch-15" # Fiktive Kippen, Spielbrände und TÜV.
+const VERSION := "laeuft-doch-16" # Ansager-Spruch und seltene Verhaspler.
+var pa_intro_done:=false
+var pa_intro_t:=0.
+var pa_rng:=RandomNumberGenerator.new()
 var smoke:Node
 var gamble:Node
 var parkton:Node
@@ -104,6 +107,7 @@ var _barrow_tilt := 0.0
 
 
 func _ready() -> void:
+	pa_rng.randomize()
 	_input_map()
 	seats.resize(Carousel.SEATS)
 	seats.fill(0)
@@ -285,6 +289,8 @@ func start_join(display_name: String, where: String, address := "") -> void:
 
 
 func _begin_as_server() -> void:
+	pa_intro_done=false
+	pa_intro_t=0.
 	names = {1: my_name}
 	_fresh_game()
 
@@ -558,6 +564,7 @@ func _slot(n: int) -> Vector3:
 
 # ------------------------------------------------------------------ Tagesablauf (nur Server)
 func _clear_yard() -> void:
+	pa_intro_t=0.
 	river.active.clear()
 	seats.fill(0)
 	hangs = {}
@@ -658,6 +665,7 @@ func new_day() -> void:
 	push()
 	_apply(-1)
 	effect("pa",Vector3.ZERO,0)
+	if day==1 and not pa_intro_done:pa_intro_t=7.6
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1675,6 +1683,7 @@ func _physics_process(delta: float) -> void:
 	events.tick(delta)
 	gamble.tick(delta)
 	smoke.tick(delta)
+	_pa_tick(delta)
 	for cart in carts:
 		cart.tow_velocity=Vector3.ZERO
 	for cart in carts:
@@ -1822,8 +1831,29 @@ func shout(text: String) -> void:
 	rpc("say", text)
 
 
+static func pa_variant(index:int,roll:float,late:bool)->int:
+	if not late or roll>=.055:return index
+	match index:
+		2:return 12
+		5:return 13
+		9:return 14
+	return index
+
+
+func _pa_tick(delta:float)->void:
+	if not is_server() or phase!=Phase.WORK or pa_intro_done or pa_intro_t<=0.:return
+	pa_intro_t-=delta
+	if pa_intro_t<=0.:
+		pa_intro_done=true
+		effect("pa",Vector3.ZERO,11)
+		shout("ANSAGER: Der Ansager wurde eingespart. Ich war im Angebot.")
+
+
 func effect(kind: String, pos: Vector3, k := 0) -> void:
-	rpc("fx", kind, pos, k)
+	var local_k:=k
+	if kind=="pa" and is_server() and not quiet:
+		local_k=pa_variant(k,pa_rng.randf(),day>1 or time_left<DAY_TIME-120.)
+	rpc("fx", kind, pos, local_k)
 
 
 @rpc("authority", "call_local", "reliable")

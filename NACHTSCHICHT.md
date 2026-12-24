@@ -67,7 +67,7 @@ Forward+ und echte GPU-Metriken am Cloud-PC bislang nicht verfügbar; lokale Dis
 - [x] A Grafik: subtileres Bachufer, dichte Wegrandflächen, wärmere Buden und Hof, runde Lampen, freie Budenkamera.
 - [x] B Glücksspiel ausschließlich mit fiktiver Kirmeskasse.
 - [x] C Fiktives Rauchen, Cartoonbrände und TÜV.
-- [ ] D Roboteransager-Spruch und seltene Versprecher.
+- [x] D Roboteransager-Spruch und seltene Versprecher.
 - [ ] E Wiederholte vollständige Solo- und Koop-Tage; jeweils drei Schwächen verbessern.
 
 ## Block A – Grafikfeedback vom echten PC
@@ -87,3 +87,9 @@ Forward+ und echte GPU-Metriken am Cloud-PC bislang nicht verfügbar; lokale Dis
 - Drei abstrakte Spielbrandstellen (Müll, Ölfass, Zuckerwatte) mit lokalen Flammen, Licht und Knistern, über normalen Wassereimer löschbar. Cartoon-Knall im Bereich von Spielmotor und Spiel-Tank schleudert nahe Figuren physikalisch um, keine dauerhafte Sackgasse. TÜV zieht bei erwischter brennender Kippe 20 € einmal je Aushilfe ab. Ausschließlich fiktive Spielmechanik.
 - Vielfältige Spielgeräusche neu selbst erzeugt (Klick, Atem, Husten, Knistern), Welt/Kamera-Layer der kleinen Props erhalten.
 - Netzwerkversion 15. 148 Prüfungen grün: Rauchtest 24, Selbsttest 47, Werkstatt/UI/Cart/Map 49, echte Client-Host-Übergabe, Glut und Reparaturhilfe 7, Viererparty 21. Einzelne bisherige ObjectDB-Ressourcenwarnungen beim Schließen bleiben für E.
+
+## Block D – Ansager im Angebot
+- Die ursprüngliche deutsche Roboterstimme bleibt. 7,6 Sekunden nach der ersten Schichtbegrüßung genau einmal der gewünschte Spruch: „Der Ansager wurde eingespart. Ich war im Angebot.“ Mit Untertitel, Host für alle.
+- Spätere TÜV-, Sturm- und Feierabenddurchsage können mit 5,5 % Wahrscheinlichkeit eine passende, verständliche Versprecher-Variante enthalten. Drei neue Varianten mit derselben Stimme, keine Veränderung der spielwichtigen Information.
+- Netzwerkversion 16. Eigene neue Texte/Sprachsynthese mit dem bereits dokumentierten Generator.
+- 87 Prüfungen grün: Ansager/Ton 16, Selbsttest 47, tatsächlicher Host-Client-Spruch 3, Viererparty 21.

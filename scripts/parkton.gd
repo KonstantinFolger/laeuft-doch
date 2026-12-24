@@ -53,7 +53,7 @@ func setup(g: Node) -> void:
 	add_child(pa)
 
 func announce(index:int)->void:
-	if index<0 or index>10:return
+	if index<0 or index>14:return
 	last_announcement=index
 	var listener:Vector3=game.me().global_position if game.me() else Vector3(-52,0,-1)
 	var best:=Vector3(-52,4,-1)
