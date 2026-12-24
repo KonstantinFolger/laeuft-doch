@@ -108,7 +108,7 @@ func begin(id:int,k:int)->void:
 	if k==101 and game.side.states[1]["repair"]==0:return
 	if sessions.has(id):return
 	if not progress.has(k):progress[k]=0.
-	sessions[id]={"key":k,"last":clock_s,"pulse":clock_s-.15,"push":false,"sound":0.}
+	sessions[id]={"key":k,"last":clock_s,"pulse":clock_s,"push":false,"sound":0.}
 	_dirty=true
 
 func pulse(id:int,k:int,turn:float,pushing:bool)->void:

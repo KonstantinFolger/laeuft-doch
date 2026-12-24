@@ -974,6 +974,8 @@ func throw_seat(i: int, vel: Vector3) -> void:
 
 
 func seat_torn(i: int) -> void:
+	repair._clear_sessions(i)
+	repair.patch[i]=0
 	var xf := car.swings[i].global_transform
 	var vel := car.seat_velocity(i)
 	effect("snap", car.seat_pos(i))
@@ -1549,6 +1551,8 @@ func req_put(kind: String, arg: int) -> void:
 			if p and p.kind == "seat" and car.seat[arg] == Carousel.TORN:
 				holds.erase(id)
 				p.put_away()
+				repair._clear_sessions(arg)
+				repair.patch[arg]=0
 				car.seat[arg] = Carousel.LOOSE
 				car.tear[arg] = 0.2
 				effect("clack", car.seat_pos(arg))

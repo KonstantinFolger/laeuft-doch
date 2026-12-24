@@ -1,6 +1,6 @@
 # Werkstatt statt Minispiel
 
-- Lose Sitze: E halten, Maus im Uhrzeigersinn kreisen (Gegenrichtung lockert). Am Knarzen und Zittern erkennt man den richtigen Punkt; E loslassen. Zu früh hält nur kurz, zu spät fliegt die Schraube. Shift hält den Griff am Sitz; T hält einen lockeren Sitz/Teil fest. Mit E kann ein Freund einen hängenden Kollegen an den Beinen sichern.
+- Lose Sitze: E halten, Maus im Uhrzeigersinn kreisen (Gegenrichtung lockert). Am Knarzen und Zittern erkennt man den richtigen Punkt; E loslassen. Zu früh hält nur kurz, zu spät fliegt die Schraube. Shift hält den Griff am Sitz; T hält einen lockeren Sitz/Teil fest. Mit E kann ein Freund einen hängenden Kollegen an den Beinen sichern; hängt er selbst in Reichweite, T und Shift halten.
 - R: Panzertape. Bratwurst, Kaugummi und Dixi-Tür mit E aufheben und bei lockerem Sitz/Wartungsbock E drücken. Unterschiedliche Haltedauer, sichtbares Teil und tatsächlicher Abwurf bei Versagen. Reparaturpfusch bleibt freiwillig.
 - Riesenrad: E am Wartungsbock zieht Hebel; allein hält er nach kurzer Zeit geklemmt und W+E schiebt das Rad. Mit zweiter Person arbeiten beide gleichzeitig schneller; Anlauf hilft. Am Pult neu starten.
 - Wilde Hilde: Kettenteil auffangen/holen, E an Wartungsbock einhängen und im Kreis spannen. Zu viel Spannung schnalzt das Teil wieder heraus. Am Pult neu starten.
