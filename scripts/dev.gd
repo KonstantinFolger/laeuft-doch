@@ -3288,8 +3288,10 @@ func _logistikjoin()->void:
 	await wait(.55)
 	check("LOGISTIK GAST: Not-Dixi physisch anvisiert",game.me().target.get("kind")=="dixi" and game.me().target.get("arg")==4)
 	await tap("use")
-	await until(func()->bool:return game.dixi[4]==1,10.)
-	check("LOGISTIK GAST: Belegung und Türzustand sichtbar",game.dixi[4]==1 and a.state==Actor.HIDDEN and game.car._dixi_lbl[4].text.contains("1/2"))
+	await until(func()->bool:return game.dixi[4]==1 and a.state==Actor.HIDDEN and game.car._dixi_lbl[4].text.contains("1/2"),10.)
+	check("LOGISTIK GAST: Belegung und Gastzustand sichtbar",game.dixi[4]==1 and a.state==Actor.HIDDEN and game.car._dixi_lbl[4].text.contains("1/2"))
+	await until(func()->bool:return game.car._dixi_tueren[4].rotation.y<-.15,1.)
+	check("LOGISTIK GAST: Tür öffnet sichtbar",game.car._dixi_tueren[4].rotation.y<-.15)
 	await wait(1.0)
 	finished+=1
 

@@ -472,8 +472,26 @@ func _wait_for(c:Callable,seconds:float)->bool:
 		await wait(.2)
 	return true
 
+func recover_cart(cart:Node)->bool:
+	if not active() or cart==null or game.held(game.me().id)!=0:return false
+	if not (cart.tipped or cart.stuck):return true
+	if not await _wait_for(func()->bool:return active() and game.me().state==game.me().WALK and game.cart_for(game.me().id)==null,6.):return false
+	if not await approach(cart.global_position,2.1):return false
+	aim(cart.global_position+Vector3.UP*.85)
+	await wait(.23)
+	var got:Dictionary=game.me().find_target()
+	if got.get("kind","")!="cart_push" or got.get("arg",-1)!=cart.idx:return false
+	Input.action_press("use")
+	var done:=await _wait_for(func()->bool:return not active() or not (cart.stuck or cart.tipped),4.4)
+	Input.action_release("use")
+	if done and active():
+		count(actions,"Cart freigeschoben")
+		return true
+	return false
+
 func take_cart(cart:Node)->bool:
-	if cart==null or cart.driver!=0 or cart.tipped or cart.stuck:return false
+	if cart==null or cart.driver!=0:return false
+	if (cart.tipped or cart.stuck) and not await recover_cart(cart):return false
 	if not await approach(cart.global_position,2.15):return false
 	aim(cart.global_position+Vector3.UP*.85)
 	await wait(.23)
@@ -568,6 +586,7 @@ func drive_path(cart:Node,path:PackedVector2Array,end_index:=-1)->bool:
 		Input.action_release("run")
 		await tap("use")
 		await _wait_for(func()->bool:return not active() or game.cart_for(game.me().id)==null,2.5)
+	if active() and (cart.stuck or cart.tipped):await recover_cart(cart)
 	count(actions,"Cart-Weg Meter",roundi(distance_traveled))
 	if ok:count(actions,"Cart-Strecke geschafft")
 	return ok

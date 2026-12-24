@@ -45,7 +45,7 @@ func build(w: Node3D) -> void:
 	var hof_hilde := _concat(loop.slice(0,10),[hilde])
 	var hof_rad := _concat(_reverse(loop.slice(12)),spur.slice(1),[rad])
 	var hof_wald := _concat(woods.slice(0,7),[spuk])
-	var hof_hill := _concat([hof],hill,loop.slice(8,10))
+	var hof_hill := _concat([hof],hill,loop.slice(5,10))
 	hof_hill.append(hilde)
 	var hill_entry := _entry("HILDE KURZWEG",RISK,"Steile Spur",hof_hill)
 	if hill_entry.distance >= _entry("",MAIN,"",hof_hilde).distance:
@@ -86,9 +86,9 @@ func build(w: Node3D) -> void:
 	_sign("Hilde_Zufahrt",Vector2(41.3,-50.8),Vector2(43.2,-46.5),Vector2(-1,1),[
 		_entry("WILDE HILDE",MAIN,"Station",[Vector2(41.3,-50.8),Vector2(46,-51),hilde]),
 		_entry("BETRIEBSHOF",MAIN,"Fahrweg",_concat([Vector2(41.3,-50.8)],_reverse(loop.slice(0,8)))),
-		_entry("HOF ÜBER HANG",RISK,"Steile Spur",_concat([Vector2(41.3,-50.8)],_reverse(hill),[hof]))])
+		_entry("HOF ÜBER HANG",RISK,"Steile Spur",_concat([Vector2(41.3,-50.8)],_reverse(loop.slice(5,8)),_concat(_reverse(hill),[hof])))])
 	_sign("Kurzweg_Hilde",hill[1],hill[1]+Vector2(-4,-2),Vector2(-1,1),[
-		_entry("WILDE HILDE",RISK,"Steile Spur",_concat(hill.slice(1),loop.slice(8,10),[hilde])),
+		_entry("WILDE HILDE",RISK,"Steile Spur",_concat(hill.slice(1),loop.slice(5,10),[hilde])),
 		_entry("BETRIEBSHOF",MAIN,"Zurück",_concat(_reverse(hill.slice(0,2)),[hof]))])
 	_sign("Kurzweg_Furt",ford[1],Vector2(10,-22),Vector2(0,-1),[
 		_entry("RIESENRAD",RISK,"Nasse Furt",_concat(ford.slice(1),[rad])),
@@ -102,11 +102,11 @@ func build(w: Node3D) -> void:
 	_mark_path(_concat(loop.slice(12),spur.slice(1)),EAST,4.0,10.5)
 	_mark_path(woods.slice(1),WOOD,3.8,10.0)
 	_mark_path(hill,RISK,3.6,8.0)
-	_mark_path(ford,EAST,3.5,8.0)
+	_mark_path(ford,RISK,3.5,8.0)
 	_mark_path(bridge,MAIN,2.4,8.0)
 	_batch_markers()
 	# Schwache lokale Pools, nur an den bislang schlechten Übergängen.
-	for pair in [[Vector2(13,-51),RISK],[Vector2(25,-64),RISK],[Vector2(38,-70),RISK],[Vector2(46,-60),RISK],[Vector2(41,-17),EAST],[Vector2(-47,-39),WOOD]]:
+	for pair in [[Vector2(18,-35),RISK],[Vector2(20,-42),RISK],[Vector2(22,-46),RISK],[Vector2(46,-60),RISK],[Vector2(41,-17),EAST],[Vector2(-47,-39),WOOD]]:
 		var p: Vector2 = _roadside(pair[0],pair[0]+Vector2(3.2,-2.5),2.85,1.8)
 		if p != Vector2.INF: _lamp(p,pair[1])
 

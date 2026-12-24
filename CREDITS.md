@@ -161,3 +161,10 @@ Eigene prozedurale Spielgeometrie für Ersatzschrauben, Bratwurst, Kaugummi,
 Dixi-Tür, Pfuschdarstellungen, Bremshebel, Spannrad und Kabelanschlüsse in
 `scripts/prop.gd`, `scripts/carousel.gd` und `scripts/reparieren.gd`.
 Vorhandene Projektgeräusche werden wiederverwendet; keine neuen Fremdassets.
+
+## Kartenüberarbeitung (Netzversion 32)
+Fernwald-Untergrund, Geisterbahnfront, Randdekoration, Wegweiser, Übergänge,
+Wurzeln und Brückenplanken aus eigener prozeduraler Geometrie in
+`scripts/fernland.gd`, `scripts/wegweisung.gd`, `scripts/streckenuebergaenge.gd`
+und den Welt-/Zonenskripten. Existierende PBR-Texturen werden wiederverwendet;
+keine zusätzlichen Fremdassets.
