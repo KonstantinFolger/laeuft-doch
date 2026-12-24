@@ -96,6 +96,7 @@ func reset()->void:
 	remaining=0.
 	duration=0.
 	triggered=0
+	base_earned=0
 	deck=[]
 	for i in 8:deck.append(i)
 	deck.shuffle()
@@ -128,11 +129,11 @@ func hint(index:int)->String:
 	return ["[E] Hauptsicherung wieder einschalten","[E] Prüfer bestechen · 25 €","[E] Zwei Streifen Tape retten","[E] Notsicherung am Drehwurm einschalten"][index]
 
 func state_pack()->Array:
-	return [current,remaining,duration,triggered]
+	return [current,remaining,duration,triggered,base_earned]
 
 func state_unpack(a:Array)->void:
-	if a.size()!=4:return
-	current=int(a[0]);remaining=float(a[1]);duration=float(a[2]);triggered=int(a[3])
+	if a.size()!=5:return
+	current=int(a[0]);remaining=float(a[1]);duration=float(a[2]);triggered=int(a[3]);base_earned=int(a[4])
 	_show()
 
 func _party_guests()->int:

@@ -16,7 +16,7 @@ const Dev := preload("res://scripts/dev.gd")
 
 enum Phase { MENU, WORK, RESULT }
 
-const VERSION := "laeuft-doch-18" # Freier Sitzrundgang und synchronisierte Tageseinnahmen.
+const VERSION := "laeuft-doch-19" # Teamquote, Rücklage und Bonusfortschritt.
 var last_result:Dictionary={}
 var pa_intro_done:=false
 var pa_intro_t:=0.
@@ -86,6 +86,7 @@ var stolen_today:=0
 var bonus_today:=0
 var event_fines_today:=0
 var crew_peak:=1
+var opening_cash:=0
 var daily_stats:Dictionary={}
 var time_left := DAY_TIME
 var pot_show := 0.0
@@ -635,8 +636,14 @@ static func quota_for(d: int) -> int:
 
 
 static func crew_quota(day:int,crew:int)->int:
-	var factor:float=[1.,1.4,1.75,2.1][clampi(crew,1,4)-1]
-	return int(round(quota_for(day)*factor/50.0))*50
+	# Nebenfahrgeschäfte bringen zusätzliche, aber keine proportional zum
+	# Chefsoll vervielfachte Kapazität. Die vier Tag-1-Werte bleiben gleich;
+	# spätere Schichten verlangen mehr, ohne die bereits erhöhte Soloquote
+	# ein zweites Mal zu multiplizieren.
+	var slot:=clampi(crew,1,4)-1
+	var extra:int=[0,100,250,350][slot]
+	var extra_per_day:int=[0,20,35,50][slot]
+	return int(round((quota_for(day)+extra+mini(4,maxi(0,day-1))*extra_per_day)/50.0))*50
 
 
 func stat(id:int,key:String,amount:=1)->void:
@@ -663,6 +670,7 @@ func day_awards()->Array:
 
 
 func new_day() -> void:
+	opening_cash=money
 	_clear_yard()
 	last_result.clear()
 	day += 1
@@ -719,7 +727,9 @@ func _end_day() -> void:
 	var stashed := dixi[0] + dixi[1] + dixi[2]
 	var side_total:=0
 	for s in side.states:side_total+=int(s["total"])
-	var lines := [["Fahrgeld Drehwurm",earned-side_total-bonus_today]]
+	var lines:Array=[]
+	if day>1:lines.append(["Rücklage vom Vortag",opening_cash])
+	lines.append(["Fahrgeld Drehwurm",earned-side_total-bonus_today])
 	if side_total>0:lines.append(["Nebenfahrgeschäfte",side_total])
 	if bonus_today>0:lines.append(["Bonus",bonus_today])
 	if event_fines_today>0:lines.append(["TÜV (bereits abgezogen)",-event_fines_today])

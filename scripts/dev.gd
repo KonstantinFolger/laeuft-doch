@@ -50,6 +50,18 @@ func _ready() -> void:
 			await _oma_shots(a.trim_prefix("oma-bilder="))
 		elif a.begins_with("zonen-bilder="):
 			await _zone_shots(a.trim_prefix("zonen-bilder="))
+		elif a.begins_with("nachtcrew="):
+			var params:=a.get_slice("=",1).split(",")
+			var crew:=clampi(int(params[2]),2,4)
+			var role:=clampi(int(params[3]),0,crew-1)
+			var times:int=clampi(int(params[4]),1,5) if params.size()>4 else 1
+			var probe=preload("res://scripts/nachtprobe.gd").new()
+			add_child(probe)
+			await probe.run(game,420.*times,int(params[0]),float(params[1]),"host" if role==0 else "join",role,crew,times==1,times)
+			check("Echter kompletter Tag in %d-Spieler-Crew"%crew,probe.completed_day and not probe.history.is_empty() and int(probe.history[0]["crew"])==crew)
+			check("Crew-Serie endet regulär oder bei Kündigung",probe.history.size()==times or (not probe.history.is_empty() and bool(probe.history[-1]["fired"])))
+			probe.queue_free()
+			finished+=1
 		elif a.begins_with("nachtserie=") or a.begins_with("nachtserieh=") or a.begins_with("nachtseriej="):
 			var params:=a.get_slice("=",1).split(",")
 			var mode:String="host" if a.begins_with("nachtserieh=") else "join" if a.begins_with("nachtseriej=") else "solo"
@@ -92,6 +104,8 @@ func _ready() -> void:
 			await budget.run(game)
 			budget.queue_free()
 			finished+=1
+		elif a == "kassentest":
+			await _cash_balance_test()
 		elif a == "rundgangtest":
 			await _ride_access_test()
 		elif a == "dienstwegtest":
@@ -513,6 +527,28 @@ func _buy_view(item:String)->void:
 			return
 
 
+func _cash_balance_test()->void:
+	game.quiet=true
+	game.start_solo("Kassenprobe")
+	await wait(.2)
+	check("Tag-1-Quoten aller vier Teamgrößen unverändert",[game.crew_quota(1,1),game.crew_quota(1,2),game.crew_quota(1,3),game.crew_quota(1,4)]==[300,400,550,650])
+	check("Solo Tag 2 unverändert, Teamziel additiv erhöht",game.crew_quota(2,1)==700 and game.crew_quota(2,4)==1100)
+	game.earned=500
+	game.money=500
+	game._end_day()
+	check("Echter Tagesabschluss bildet Rücklage",game.money==200 and not game.fired)
+	game.new_day()
+	check("Tag 2 übernimmt Kasse getrennt von Einnahmen",game.opening_cash==200 and game.earned==0 and game.money==200)
+	game.earned=800
+	game.money+=800
+	game._end_day()
+	var sum:=0
+	for row in game.last_result["lines"]:
+		if row[1]!=null:sum+=int(row[1])
+	check("Rücklage vom Vortag auf Tageskasse ausgewiesen",game.last_result["lines"][0]==["Rücklage vom Vortag",200])
+	check("Alle Geldzeilen ergeben exakt gemeinsame Restkasse",sum==game.money and game.money==300)
+	finished+=1
+
 func _ride_access_test()->void:
 	game.quiet=true
 	game.start_solo("Rundgang")
@@ -583,6 +619,7 @@ func _service_route_test()->void:
 		if reached:
 			var delivered:bool=await probe._service_delivery(cart)
 			check("Echte Fahr-/Tragstrecke liefert Servicekiste für 75 €",delivered and game.service_paid==75 and game.job==1)
+			check("Beladener Cart bewältigt auch die zweite Lieferstrecke",int(probe.actions.get("Cart-Strecke geschafft",0))>=2)
 	print("  DIENSTWEG Aktionen ",probe.actions," Schwächen ",probe.trouble)
 	probe.running=false
 	probe.queue_free()
@@ -767,6 +804,12 @@ func _panel_flow_test()->void:
 	_view(Vector3(-52,.05,.12),at+Vector3(.09,0,0))
 	await wait(.25)
 	check("Bügelschalter mit leichter Zielabweichung zuverlässig",game.me().find_target().get("kind","")=="bars")
+	var old_omega:float=game.car.omega
+	game.car.omega=.5
+	game.world.add_spot("swing",0,bar["node"],bar["off"]+Vector3(.09,0,0),1.1,4.6)
+	check("Exakt anvisiertes Pult schlägt überlappende bewegte Schaukel",game.me().find_target().get("kind","")=="bars")
+	game.world.spots.pop_back()
+	game.car.omega=old_omega
 	var p:Player=game.me()
 	_view(Vector3(-45,.05,9.),Vector3(-45,1.5,12.))
 	await wait(.15)
@@ -1535,7 +1578,15 @@ func _event_host()->void:
 	check("Koop hat keinen Solo-Notknopf",not game.events.active_action(3) and not game.events.local_fuse.visible)
 	await until(func()->bool:return game.events.current==-1,18)
 	check("Host sieht durch Client reparierte Sicherung",game.world.power==1. and game.events.current==-1)
+	await wait(.8)
+	game.earned=100
+	game.money=100
+	game.events.begin(5)
+	game.earned+=14
+	game.money+=14
+	game.push()
 	await wait(3.)
+	check("Host-Bonus behält Anfangseinnahmen",game.events.current==5 and game.events.base_earned==100)
 	finished+=1
 
 
@@ -1553,6 +1604,9 @@ func _event_join()->void:
 	game.ask("req_event_action",[0])
 	await until(func()->bool:return game.events.current==-1,12)
 	check("Client sieht reparierten Zustand",game.world.power==1. and game.events.current==-1)
+	await until(func()->bool:return game.events.current==5 and game.earned==114,10)
+	await wait(.2)
+	check("Client erhält Bonus-Startwert und echte Differenz",game.events.base_earned==100 and game.hud._buff.text.contains("14 / 30"))
 	finished+=1
 
 
@@ -2026,6 +2080,15 @@ func _uitest() -> void:
 	check("Einweisung und Interaktionshinweise sind getrennt",not prompt.intersects(guide_rect))
 	check("Münzwurf überdeckt die Warteschlange nicht",not vote_rect.intersects(queue_rect))
 	check("Status bleibt auf dem Bildschirm",status_rect.end.y<=size.y and status_rect.position.y>=0)
+	game.events.base_earned=100
+	game.earned=114
+	game.events.current=5
+	game.hud._process(0.)
+	check("Wartungsbonus zeigt tatsächlich bezahlte Einnahmen",hud._buff.text.contains("14 / 30"))
+	var data:Array=game.events.state_pack()
+	game.events.base_earned=0
+	game.events.state_unpack(data)
+	check("Startwert des Bonus wird zusammen mit Ereignis synchronisiert",game.events.base_earned==100)
 	game.events.current=-1
 	hud.toggle_pause()
 	await wait(.2)

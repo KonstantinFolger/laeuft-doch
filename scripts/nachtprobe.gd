@@ -415,26 +415,51 @@ func drive_path(cart:Node,path:PackedVector2Array,end_index:=-1)->bool:
 	var start:Vector3=cart.global_position
 	var progress_at:=elapsed
 	var prev_k:=k
-	var prev_pos:Vector3=cart.global_position
+	var best_gap:=INF
+	var reverse_mode:=false
+	var reverse_until:=0.
+	var recoveries:=0
 	var ok:=false
 	while active() and game.cart_for(game.me().id)==cart:
 		p=Vector2(cart.position.x,cart.position.z)
-		while k!=last and p.distance_to(path[k])<3.1:k+=step
-		if k==last and p.distance_to(path[k])<1.6:
+		while k!=last and p.distance_to(path[k])<(2.45 if cart.cargo!=0 else 3.1):k+=step
+		var gap:=p.distance_to(path[k])
+		if k==last and gap<1.6:
 			ok=true;break
 		if cart.tipped or cart.stuck:count(trouble,"Cart-Panne auf Lieferweg");break
-		if k!=prev_k or cart.global_position.distance_to(prev_pos)>1.3:
-			progress_at=elapsed;prev_k=k;prev_pos=cart.global_position
-		if elapsed-progress_at>9. or elapsed-started>75.:
+		if k!=prev_k:
+			progress_at=elapsed;prev_k=k;best_gap=gap;recoveries=0
+		elif gap<best_gap-.35:
+			best_gap=gap;progress_at=elapsed
+		if elapsed-started>95.:
 			count(trouble,"Cart steckt am Weg fest");break
 		var d:=path[k]-p
 		var yaw:=atan2(-d.x,-d.y)
-		var turn:=wrapf(cart.heading-yaw,-PI,PI)
-		var strength:=clampf(absf(turn)*2.7,0.,1.)
-		Input.action_press("forward",.62 if absf(turn)>1.1 else .82)
+		var forward_error:=wrapf(cart.heading-yaw,-PI,PI)
+		# Back away from the loading area instead of drawing a broad U-turn
+		# through the depot's crates. Shift direction when the road opens up.
+		if elapsed-started<2. and absf(forward_error)>2.05:
+			reverse_mode=true
+			reverse_until=elapsed+1.5
+		elif reverse_mode and elapsed>=reverse_until and absf(forward_error)<1.15:reverse_mode=false
+		if elapsed-progress_at>6.:
+			if recoveries>=2:count(trouble,"Cart steckt am Weg fest");break
+			recoveries+=1
+			reverse_mode=not reverse_mode
+			reverse_until=elapsed+2.
+			progress_at=elapsed
+			count(actions,"Rangiert")
+		var turn:=wrapf(cart.heading+(PI if reverse_mode else 0.)-yaw,-PI,PI)
+		var steering:=(-turn if reverse_mode else turn)
+		var strength:=clampf(absf(steering)*2.7,0.,1.)
+		var throttle:=.34 if absf(turn)>1.15 else (.54 if absf(turn)>.55 else .82)
+		if k==last:throttle=minf(throttle,clampf(gap*.14,.25,.82))
+		Input.action_release("forward");Input.action_release("back")
+		if reverse_mode:Input.action_press("back",minf(.86,maxf(.48,throttle)))
+		else:Input.action_press("forward",throttle)
 		Input.action_release("left");Input.action_release("right")
-		if turn>.045:Input.action_press("right",strength)
-		elif turn<-.045:Input.action_press("left",strength)
+		if steering>.045:Input.action_press("right",strength)
+		elif steering<-.045:Input.action_press("left",strength)
 		await get_tree().physics_frame
 	release()
 	if game.cart_for(game.me().id)==cart:

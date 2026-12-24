@@ -526,7 +526,7 @@ func _tutorial(delta:float,p:Node)->void:
 		"Warte auf mehrere besetzte Sitze. Am Pult den Bügelschalter ansehen und E drücken.",
 		"Hebel ansehen: E schneller, R langsamer. Stufe 2–3 ist am Anfang gut.",
 		"Geld wächst während der Fahrt. Mit R anhalten, Bügel öffnen. Gäste bezahlen beim Aussteigen.",
-		"Motor heiß? Eimer am Fass füllen, draufkippen. Lockere Sitze mit E halten." if game.names.size()==1 else "Teilt euch auf: Drehwurm, Riesenrad, Hilde und Geisterbahn. Panne? E am Wartungspult halten."]
+		"Motor heiß? Eimer am Fass füllen, draufkippen. Lockere Sitze mit E halten." if game.names.size()==1 else "Teilt euch auf: Drehwurm, Riesenrad, Hilde und Geisterbahn. Panne? Hinweis am Wartungspult lesen."]
 	if tutorial_stage<7:
 		_guide_title.text="%d/7 · %s  [F1]"%[tutorial_stage+1,titles[tutorial_stage]]
 		_guide_text.text=steps[tutorial_stage]
@@ -796,6 +796,9 @@ func _process(delta: float) -> void:
 		_buff.text+="\n"+game.events.NAMES[game.events.current]+" · %ds"%ceili(game.events.remaining)
 		if game.events.current==0:_buff.text+="\nSicherung: "+("links am Drehwurm" if game.names.size()==1 else "Betriebshof")
 		elif game.events.current==1 and game.lying==0:_buff.text+="\nKeine Gäste-Strafe · Rauchen verboten"
+		elif game.events.current==5:
+			var gain:=clampi(game.earned-game.events.base_earned,0,30)
+			_buff.text+="\nBonus: %d / 30 € bezahlt"%gain
 		elif game.events.current==6:_buff.text+="\nTape am Hof · optional"
 	if game.friend_tape.has(p.id):_buff.text+="\nFESTGETAPET · [T] Lösen"
 	if game.smoke.is_calm(p.id):_buff.text+="\nRUHIGE HÄNDE · %ds"%ceili(game.smoke.calm[p.id])

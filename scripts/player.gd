@@ -517,24 +517,29 @@ func find_target() -> Dictionary:
 	if state == HANG:
 		return {"kind": "fix" if game.car.seat[_place] == Carousel.LOOSE else "hanging", "arg": _place}
 	var code: int = game.held(id)
-	var best := {}
-	var score := INF
-	var moving: bool = not game.car.still()
+	var best:Dictionary={}
+	var score:=INF
+	var control:Dictionary={}
+	var control_score:=.63
+	var moving:bool=not game.car.still()
 	for sp in game.world.spots:
-		var pos: Vector3 = sp["node"].global_transform * sp["off"]
-		if pos.distance_squared_to(cam.global_position) > 30.0:
-			continue
-		var fly: bool = moving and sp["kind"] == "swing"
-		var q := _aim(pos, 1.1 if fly else sp["radius"], 4.6 if fly else sp["reach"])
-		if q < score:
-			var t := _spot(sp, code)
-			if not t.is_empty():
-				score = q
-				best = t
-	# A clearly aimed-at panel button shouldn't be displaced by a guest
-	# walking behind/east of it. Exact guest/prop aim remains possible.
-	if code==0 and score<.63 and best.get("kind","") in ["lever","bars","estop","side_control","event_action"]:
-		return best
+		var pos:Vector3=sp["node"].global_transform*sp["off"]
+		if pos.distance_squared_to(cam.global_position)>30.:continue
+		var fly:bool=moving and sp["kind"]=="swing"
+		var q:=_aim(pos,1.1 if fly else sp["radius"],4.6 if fly else sp["reach"])
+		var button:bool=code==0 and sp["kind"] in ["lever","bars","estop","side_control","event_action"]
+		if q>=score and (not button or q>=control_score):continue
+		var t:=_spot(sp,code)
+		if t.is_empty():continue
+		if q<score:
+			score=q
+			best=t
+		if button and q<control_score:
+			control=t
+			control_score=q
+	# Exact buttons win over a passing swing or guest, even if both are
+	# among the fixed spots. Aiming away from the button still grabs the ride.
+	if not control.is_empty():return control
 	for cart in game.carts:
 		var aim := _aim(cart.global_position+Vector3.UP*.85,1.25,3.8)
 		var rear := _aim(cart.load_pos(),.66,3.5)
