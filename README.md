@@ -120,15 +120,18 @@ Riesenrad, Wilde Hilde und Geisterbahn haben jeweils ein eigenes Pult (**E**
 schneller, **R** langsamer). Automatisch einsteigende Gäste verdienen je nach
 Tempo mehr oder weniger Fahrgeld; der Host rechnet Bewegung, Gäste, Verschleiß
 und Geld. Bei zu hoher Belastung fliegen Gäste und echte greifbare Teile raus.
-* Riesenrad: Bremse am Wartungspunkt lösen, am Pult zurücksetzen.
-* Wilde Hilde: herausgefallenes Kettenteil einsammeln, am Wartungspunkt
-  einsetzen, am Pult neu starten.
-* Geisterbahn: **R** am Pult schaltet die kaputte Sicherung aus, anschließend
-  am Wartungspunkt tauschen und wieder einschalten.
+* Lose Sitze: E halten und Maus im Uhrzeigersinn kreisen. Am Knarzen loslassen;
+  zu fest reißt die Schraube ab. Während der Fahrt Shift zum Festhalten.
+* Riesenrad: E am Wartungsbock zieht den Bremshebel, W+E schiebt das Rad.
+* Wilde Hilde: herausgefallenes Kettenteil einsammeln, einhängen und im Kreis spannen.
+* Geisterbahn: R am Pult schaltet die Sicherung aus; Kabel farblich passend stecken.
+  Falsche Zuordnung gibt einen Stromschlag und Rückwärtsgang.
 
-Alle Reparaturen sind alleine möglich, nebeneinander stehende Mitspieler
-können sich die zwei Stationen teilen. `-- fahrtest`, `-- fahrhost` und
-`-- fahrjoin` testen die drei Mechaniken und ihre Netzwerksynchronisation.
+Alle Reparaturen sind alleine möglich, gemeinsam geht es schneller. Panzertape,
+Bratwurst, Kaugummi oder Dixi-Tür sind kurzlebiger Pfusch; schiefe Teile bleiben sichtbar.
+Ausführliche Bedienung: [Werkstatt statt Minispiel](REPARATUR.md).
+`-- reparaturtest`, `-- reparaturhost` / `-- reparaturjoin`, `-- fahrtest`,
+`-- fahrhost` und `-- fahrjoin` testen die Mechaniken und LAN-Synchronisation.
 
 ### Gäste mit Macken
 
@@ -213,7 +216,7 @@ Mesh-Dreiecke ab (keine GPU-Messung).
 ### Fiktives Kirmes-Glück
 Hinter der Losbude steht der einarmige Bandit. Einsätze 10/25/50 € aus
 der gemeinsamen **rein fiktiven Spielkasse**. Bei Klemmer draufhauen;
-bei zu vielen Schlägen gibt's Alarm. Am Hütchentisch mit E starten,
+bei zu vielen Schlägen gibt's Alarm. Echte Walzen stoppen nacheinander; bei 777 leuchtet der Platz und Konfetti fliegt. Am Hütchentisch mit E starten,
 einem Hütchen folgen, E wählen und bei Betrug G am Gast zum Schubsen.
 Kurz vor Feierabend: J/N für den Münzwurf des Chefs. Automaten und
 Hütchen dürfen netto nur die halbe Kasse leeren. Kein Echtgeld.

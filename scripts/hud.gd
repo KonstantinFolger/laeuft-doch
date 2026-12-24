@@ -526,7 +526,7 @@ func _tutorial(delta:float,p:Node)->void:
 		"Warte auf mehrere besetzte Sitze. Am Pult den Bügelschalter ansehen und E drücken.",
 		"Hebel ansehen: E schneller, R langsamer. Stufe 2–3 ist am Anfang gut.",
 		"Geld wächst während der Fahrt. Mit R anhalten, Bügel öffnen. Gäste bezahlen beim Aussteigen.",
-		"Motor heiß? Eimer am Fass füllen, draufkippen. Lockere Sitze mit E halten." if game.names.size()==1 else "Teilt euch auf: Drehwurm, Riesenrad, Hilde und Geisterbahn. Panne? Hinweis am Wartungspult lesen."]
+		"Motor heiß? Eimer am Fass füllen, draufkippen. Lose Schraube: E halten, Maus kreisen." if game.names.size()==1 else "Teilt euch auf: Drehwurm, Riesenrad, Hilde und Geisterbahn. Panne? Hinweis am Wartungspult lesen."]
 	if tutorial_stage<7:
 		_guide_title.text="%d/7 · %s  [F1]"%[tutorial_stage+1,titles[tutorial_stage]]
 		_guide_text.text=steps[tutorial_stage]
