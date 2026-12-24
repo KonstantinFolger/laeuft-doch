@@ -50,6 +50,18 @@ func _ready() -> void:
 			await _oma_shots(a.trim_prefix("oma-bilder="))
 		elif a.begins_with("zonen-bilder="):
 			await _zone_shots(a.trim_prefix("zonen-bilder="))
+		elif a.begins_with("nachtserie=") or a.begins_with("nachtserieh=") or a.begins_with("nachtseriej="):
+			var params:=a.get_slice("=",1).split(",")
+			var mode:String="host" if a.begins_with("nachtserieh=") else "join" if a.begins_with("nachtseriej=") else "solo"
+			var times:int=clampi(int(params[2]),1,5)
+			var probe=preload("res://scripts/nachtprobe.gd").new()
+			add_child(probe)
+			await probe.run(game,420.*times,int(params[0]),float(params[1]),mode,int(params[3]) if mode=="join" else 0,1 if mode=="solo" else 4,false,times)
+			check("Mehrtagesserie: mindestens eine vollständige Schicht",probe.completed_day)
+			check("Mehrtagesserie endet nur bei Sollzahl oder echter Kündigung",probe.history.size()==times or (not probe.history.is_empty() and bool(probe.history[-1]["fired"])))
+			print("SERIE: ",probe.history.size(),"/",times," vollständige Schichten; Tage ",probe.history.map(func(x):return x["day"]))
+			probe.queue_free()
+			finished+=1
 		elif a.begins_with("nachttag="):
 			var params:=a.trim_prefix("nachttag=").split(",")
 			var probe=preload("res://scripts/nachtprobe.gd").new()
@@ -80,6 +92,10 @@ func _ready() -> void:
 			await budget.run(game)
 			budget.queue_free()
 			finished+=1
+		elif a == "rundgangtest":
+			await _ride_access_test()
+		elif a == "dienstwegtest":
+			await _service_route_test()
 		elif a == "chaostest":
 			await _chaos_test()
 		elif a == "gaestefluss2":
@@ -497,6 +513,84 @@ func _buy_view(item:String)->void:
 			return
 
 
+func _ride_access_test()->void:
+	game.quiet=true
+	game.start_solo("Rundgang")
+	await wait(.2)
+	var pivot:Vector3=game.car.hub
+	pivot.y=.05
+	var blocked:Array=[]
+	for i in 24:
+		var factor:=float(i)*TAU/24.
+		var dir:=Vector3(cos(factor),0,sin(factor))
+		var hits:=_path_hits(pivot+dir*7.0,pivot+dir*4.85)
+		if hits>0:blocked.append([i,hits])
+	check("Alle 24 Radialzugänge zu den Schaukeln frei: "+str(blocked),blocked.is_empty())
+	var old_pos:Vector3=Vector3(-51.5,.05,-14.)
+	var new_pos:Vector3=Vector3(-58.,.05,-17.)
+	check("Alte Bankstelle ist frei",_path_hits(old_pos,old_pos+Vector3(.1,0,0))==0)
+	check("Bank am neuen Ruheplatz hat weiterhin Kollision",_path_hits(new_pos,new_pos+Vector3(.1,0,0))>0)
+	var probe=preload("res://scripts/nachtprobe.gd").new()
+	add_child(probe)
+	probe.game=game
+	probe.duration=40.
+	probe.running=true
+	await get_tree().physics_frame
+	var nav:AStarGrid2D=probe.grid_for(Vector3(-52,0,1.5),Vector3(-52,0,-15.5))
+	check("Probe erkennt Pult als Hindernis statt begehbares Dach",nav.is_point_solid(Vector2i(-52,-1)))
+	check("Probe verwendet freigewordenen Sitzrundgang",not nav.is_point_solid(Vector2i(-52,-14)))
+	var reached:bool=await probe.approach(Vector3(-52,0,-15.5),1.2)
+	check("Spieler erreicht die Rückseite über echten Fußweg",reached and game.me().position.distance_to(Vector3(-52,0,-15.5))<1.8)
+	probe.running=false
+	probe.queue_free()
+	# Park next to the fixed main panel. The former left exit point is
+	# demonstrably inside its collision body; the host picks a free exit.
+	var parked=game.carts[2]
+	parked.position=Vector3(-50.5,.05,-1.1)
+	parked.heading=0.
+	parked.rotation.y=0.
+	await wait(.2)
+	var raw:=Vector3(-51.85,.08,-.9)
+	check("Alter Ausstieg neben Pult kollidiert tatsächlich",_path_hits(raw,raw+Vector3(.1,0,0))>0)
+	parked.driver=1
+	game.push()
+	await wait(.3)
+	game.ask("req_cart_leave",[])
+	await wait(.3)
+	var exit_here:Vector3=game.me().position
+	check("Host setzt beim Ausstieg auf freie Fahrzeugseite",parked.driver==0 and game.me().state==Player.WALK and _path_hits(exit_here,exit_here+Vector3(.1,0,0))==0)
+	finished+=1
+
+func _service_route_test()->void:
+	game.quiet=true
+	game.start_solo("Dienstweg")
+	game._start_service()
+	await wait(.2)
+	Engine.time_scale=2.
+	Engine.physics_ticks_per_second=120
+	Engine.max_physics_steps_per_frame=16
+	var probe=preload("res://scripts/nachtprobe.gd").new()
+	add_child(probe)
+	probe.game=game
+	probe.duration=190.
+	probe.running=true
+	var cart=await probe._cart_to_depot()
+	check("Dienstcart tatsächlich vom Hauptplatz zum Hof gefahren",cart!=null)
+	if cart:
+		var crate=game.service_crate()
+		var reached:bool=await probe.approach(crate.global_position,1.4)
+		check("Nach Aussteigen Servicekiste zu Fuß erreichbar",reached and game.me().position.distance_to(crate.global_position)<2.)
+		if reached:
+			var delivered:bool=await probe._service_delivery(cart)
+			check("Echte Fahr-/Tragstrecke liefert Servicekiste für 75 €",delivered and game.service_paid==75 and game.job==1)
+	print("  DIENSTWEG Aktionen ",probe.actions," Schwächen ",probe.trouble)
+	probe.running=false
+	probe.queue_free()
+	Engine.time_scale=1.
+	Engine.physics_ticks_per_second=60
+	Engine.max_physics_steps_per_frame=8
+	finished+=1
+
 func _chaos_test()->void:
 	game.quiet=true
 	game.start_solo("Kirmeschaos")
@@ -715,6 +809,7 @@ func _result_layout_test()->void:
 func _rejoin_host()->void:
 	game.quiet=true
 	game.start_host("Abrechnungshost")
+	game.earned=500
 	game.money=500
 	game._end_day()
 	await until(func()->bool:return game.names.size()==2,40)
@@ -731,6 +826,7 @@ func _rejoin_join()->void:
 	await until(func()->bool:return game.me()!=null and game.hud._result!=null,35)
 	check("Später Client sieht vollständige Abrechnung und keinen Menütext",game.phase==game.Phase.RESULT and game.hud._result!=null and not game.hud._menu.visible)
 	check("Gemeinsame Kasse im Ergebnis korrekt",game.money==200 and not game.fired)
+	check("Tageseinnahmen auch bei spät beigetretenem Client korrekt",game.earned==500)
 	game.ask("req_next",[])
 	await until(func()->bool:return game.day==2 and game.phase==game.Phase.WORK,15)
 	check("Client folgt in den nächsten Tag mit echter Kamera",game.day==2 and game.me()!=null and game.me().cam.current and game.hud._cam_ui.visible)
@@ -1174,6 +1270,7 @@ func _polish_test()->void:
 	game.seats[0]=actor.code()
 	h._tutorial(.1,game.me())
 	check("Einweisung erkennt besetzten Sitz",h.tutorial_stage==3)
+	check("Einweisung erklärt, auf mehrere Gäste zu warten",h._guide_text.text.contains("mehrere"))
 	game.ask("req_bars",[])
 	h._tutorial(.1,game.me())
 	check("Einweisung schaltet nach Bügel zu weiter",h.tutorial_stage==4)
@@ -1181,11 +1278,20 @@ func _polish_test()->void:
 	h._tutorial(.1,game.me())
 	check("Einweisung erkennt laufende Fahrt",h.tutorial_stage==5)
 	h.toggle_pause()
+	var frozen_time:float=game.time_left
+	var frozen_omega:float=game.car.omega
+	await wait(.35)
+	check("Solopause hält Uhr und Fahrgeschäft wirklich an",get_tree().paused and is_equal_approx(game.time_left,frozen_time) and is_equal_approx(game.car.omega,frozen_omega))
 	h._open_settings()
 	check("Pause und Einstellungen blockieren lokale Steuerung",h.paused() and not game.me().controls)
 	h.toggle_pause()
 	check("Zurück zu Pause ohne Spielsteuerung",h._pause.visible and not h._settings.visible and not game.me().controls)
-	h.toggle_pause()
+	var resume_event:=InputEventKey.new()
+	resume_event.physical_keycode=KEY_ESCAPE
+	resume_event.pressed=true
+	Input.parse_input_event(resume_event)
+	await wait(.18)
+	check("Escape beendet echte Solopause und Zeit läuft weiter",not get_tree().paused and not h.paused() and game.me().controls and game.time_left<frozen_time)
 	check("Controller-Achsen und Interaktionen definiert",InputMap.action_get_events("look_left").size()>0 and InputMap.action_get_events("use").any(func(x):return x is InputEventJoypadButton))
 	check("Cart hat visuelle Radpartikel",game.carts[0]._wheel_spray!=null and not game.carts[0]._wheel_spray.emitting)
 	h._sliders["Musik"].value=old_music
@@ -2000,6 +2106,13 @@ func _carttest() -> void:
 	game.ask("req_cart_load",[1])
 	await wait(.3)
 	check("Eimer sichtbar auf Ladefläche",cart.cargo==bucket.code() and bucket.global_position.distance_to(cart.load_pos())<.2)
+	var stance:Vector3=game.world.safe_ground(cart.global_position+Basis(Vector3.UP,cart.heading)*Vector3(1.7,0,0))
+	_view(stance,cart.global_position+Vector3.UP*.85)
+	await wait(.2)
+	check("Beladenen Cart vorn anvisieren erlaubt Einsteigen",me.find_target().get("kind","")=="cart_enter" and me.find_target().get("arg",-1)==cart.idx)
+	_view(stance,cart.load_pos())
+	await wait(.2)
+	check("Ladefläche separat anvisieren erlaubt Entladen",me.find_target().get("kind","")=="cart_unload")
 	game.ask("req_cart_unload",[1])
 	await wait(.2)
 	check("Ladung abnehmen",cart.cargo==0 and game.held(1)==bucket.code())
@@ -2560,6 +2673,11 @@ func _party_host() -> void:
 	await until(func()->bool: return game.names.size()==4,45)
 	check("Vier Spieler auf Host",game.names.size()==4 and game.players.size()==4)
 	check("Viererquote durch Host angepasst",game.quota==game.crew_quota(1,4))
+	var t_before:float=game.time_left
+	game.hud.toggle_pause()
+	await wait(.45)
+	check("Host-Pause im Koop hält die gemeinsame Uhr nicht an",game.hud.paused() and not get_tree().paused and game.time_left<t_before-.15)
+	game.hud.toggle_pause()
 	await until(func()->bool: return game.car.level==1,20)
 	check("Host übernimmt Hebel-Anfrage des Clients",game.car.level==1)
 	await until(func()->bool:return game.side.states[0]["level"]==1,20)

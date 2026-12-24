@@ -21,6 +21,9 @@ def off(i):
  if i==63:return (9,12,-33)
  if i==64:return (-1,0,-33)
  if i==66:return (-32,0,-2)
+ # Die Bank stand unter den Schaukeln am Zugangsring. Weiter nach außen,
+ # damit Gast, Spieler und abgerissener Sitz dort nicht festklemmen.
+ if i==67:return (-28.5,0,-5)
  if 60<=i<=62:return (9,0,-33)
  if 65<=i<=67:return (-22,0,-2)
  if 68<=i<=81:return HAUNT

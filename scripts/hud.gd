@@ -13,6 +13,7 @@ var _ui: Control
 var _cam_ui: Control
 var _menu: Control
 var _pause: Control
+var _pause_status:Label
 var _result: Control
 var _msg: Label
 var _tl: Label
@@ -62,6 +63,7 @@ var _settings_tutorial:Button
 
 
 func _ready() -> void:
+	process_mode=Node.PROCESS_MODE_ALWAYS
 	_mono = SystemFont.new()
 	_mono.font_names = PackedStringArray(["Trebuchet MS", "Noto Sans", "DejaVu Sans", "Arial"])
 	_bold = SystemFont.new()
@@ -367,6 +369,7 @@ func _build_pause() -> void:
 	plate.offset_bottom = 284
 	_pause.add_child(v)
 	_label(v, 44, _bold, Color(0.98, 0.76, 0.12)).text = "ZIGARETTENPAUSE"
+	_pause_status=_label(v,15,_mono,Color("f7c75d"))
 	var t := _label(v, 16, _mono)
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	t.text = "WASD laufen   Shift rennen   Leertaste springen, loslassen\nE benutzen, packen, abstellen   R zweite Aktion, Tape\nLinksklick werfen, Eimer auskippen\nAm Sitz hängend: A und D zum Nachbarsitz\nF Taschenlampe   V sprechen (Koop)"
@@ -520,10 +523,10 @@ func _tutorial(delta:float,p:Node)->void:
 	var steps:=["WASD laufen · Maus schauen. Drehwurm und Gäste stehen direkt vor dir.",
 		"Bügel offen lassen. Gäste steigen von selbst ein; mit E kannst du nachhelfen.",
 		"Zum leeren Sitz und mit E hineinstopfen – oder auf die automatische Besetzung warten.",
-		"Am Pult den Bügelschalter ansehen und E drücken. Erst danach fahren.",
+		"Warte auf mehrere besetzte Sitze. Am Pult den Bügelschalter ansehen und E drücken.",
 		"Hebel ansehen: E schneller, R langsamer. Stufe 2–3 ist am Anfang gut.",
 		"Geld wächst während der Fahrt. Mit R anhalten, Bügel öffnen. Gäste bezahlen beim Aussteigen.",
-		"Motor heiß? Eimer am Fass füllen, draufkippen. Lockere Sitze mit E halten. F1 blendet diese Hilfe aus."]
+		"Motor heiß? Eimer am Fass füllen, draufkippen. Lockere Sitze mit E halten." if game.names.size()==1 else "Teilt euch auf: Drehwurm, Riesenrad, Hilde und Geisterbahn. Panne? E am Wartungspult halten."]
 	if tutorial_stage<7:
 		_guide_title.text="%d/7 · %s  [F1]"%[tutorial_stage+1,titles[tutorial_stage]]
 		_guide_text.text=steps[tutorial_stage]
@@ -577,6 +580,7 @@ func menu_message(t: String) -> void:
 
 
 func show_menu(msg: String) -> void:
+	get_tree().paused=false
 	_settings.hide()
 	_menu.visible = true
 	_cam_ui.visible = false
@@ -588,6 +592,7 @@ func show_menu(msg: String) -> void:
 
 
 func show_game() -> void:
+	get_tree().paused=false
 	_settings.hide()
 	_menu.visible = false
 	_cam_ui.visible = true
@@ -619,7 +624,18 @@ func toggle_pause() -> void:
 	_pause.visible = not _pause.visible
 	if game.me():
 		game.me().controls = not _pause.visible
+	var offline:=multiplayer.multiplayer_peer is OfflineMultiplayerPeer
+	# A private match may stop completely; an open LAN/relay host must not
+	# freeze the other players or prevent late joins.
+	_pause_status.text="Zeit angehalten." if offline else "Koop läuft weiter. Die anderen schuften."
+	get_tree().paused=offline and _pause.visible
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _pause.visible else Input.MOUSE_MODE_CAPTURED
+
+func _input(event:InputEvent)->void:
+	if not get_tree().paused or not _pause.visible:return
+	if (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE) or (event is InputEventJoypadButton and event.pressed and event.button_index==JOY_BUTTON_START):
+		get_viewport().set_input_as_handled()
+		toggle_pause()
 
 
 func _clear_result() -> void:
@@ -629,6 +645,7 @@ func _clear_result() -> void:
 
 
 func show_result(head: String, lines: Array, total: int, good: bool, day: int) -> void:
+	get_tree().paused=false
 	_clear_result()
 	_settings.hide()
 	_pause.visible = false

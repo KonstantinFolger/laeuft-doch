@@ -16,7 +16,7 @@ const Dev := preload("res://scripts/dev.gd")
 
 enum Phase { MENU, WORK, RESULT }
 
-const VERSION := "laeuft-doch-17" # Abrechnungs-Rejoin und Aufräumen beim Verlassen.
+const VERSION := "laeuft-doch-18" # Freier Sitzrundgang und synchronisierte Tageseinnahmen.
 var last_result:Dictionary={}
 var pa_intro_done:=false
 var pa_intro_t:=0.
@@ -306,6 +306,7 @@ func _fresh_game() -> void:
 
 
 func to_menu(msg := "") -> void:
+	get_tree().paused=false
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	for p in players.values():
 		p.queue_free()
@@ -407,7 +408,7 @@ func push() -> void:
 	if not is_server():
 		return
 	var d := {"phase": phase, "names": names, "seats": seats, "hangs": hangs, "holds": holds, "cargo": cargo, "bucket": bucket_full, "dixi": dixi,
-		"up": up, "tape": tape, "day": day, "money": money, "quota": quota, "time": time_left, "lying": lying,
+		"up": up, "tape": tape, "day": day, "money": money, "earned":earned, "quota": quota, "time": time_left, "lying": lying,
 		"level": car.level, "jam": car.jam, "bars": car.bars, "lt": car.lever_tape, "seat": car.seat, "carts": carts.map(func(c: Dienstcart) -> Array: return c.pack()), "job":job, "jobs_done":jobs_done, "service_paid":service_paid,"side":side.state_pack(),"events":events.state_pack(),"friend_tape":friend_tape,"gamble":gamble.state_pack(),"smoke":smoke.state_pack()}
 	rpc("_state", d)
 	_apply(day)
@@ -428,6 +429,7 @@ func _state(d: Dictionary) -> void:
 	tape = d["tape"]
 	day = d["day"]
 	money = d["money"]
+	earned = int(d.get("earned",0))
 	quota = d["quota"]
 	time_left = d["time"]
 	lying = d["lying"]
@@ -2061,6 +2063,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if phase == Phase.MENU or me() == null:
 		return
 	if e is InputEventJoypadButton and e.pressed and e.button_index==JOY_BUTTON_START:
+		get_viewport().set_input_as_handled()
 		hud.toggle_pause()
 	elif e is InputEventJoypadButton and e.pressed and e.is_action("lamp"):
 		me().lamp_on=not me().lamp_on
@@ -2072,6 +2075,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		if e.physical_keycode == KEY_F1:
 			hud.toggle_tutorial()
 		elif e.physical_keycode == KEY_ESCAPE:
+			get_viewport().set_input_as_handled()
 			hud.toggle_pause()
 		elif e.is_action("lamp"):
 			me().lamp_on = not me().lamp_on

@@ -542,7 +542,7 @@ func find_target() -> Dictionary:
 			score=rear
 			best={"kind":"cart_load","arg":cart.idx}
 		elif code==0:
-			if cart.cargo!=0 and rear<score:
+			if cart.cargo!=0 and rear<score and rear<=aim:
 				score=rear
 				best={"kind":"cart_unload","arg":cart.idx}
 			elif aim<score:

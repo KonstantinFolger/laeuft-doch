@@ -95,11 +95,15 @@ func grid_for(start:Vector3,end:Vector3)->AStarGrid2D:
 		for x in range(box.position.x,box.end.x):
 			var terrain_y:float=game.world.ground_height(x,z)
 			var y:=terrain_y
-			# The coaster platform is 1.15 m over the terrain. Use actual
-			# walkable support/ramp surfaces rather than counting them as walls.
-			var ray:=PhysicsRayQueryParameters3D.create(Vector3(x,terrain_y+1.5,z),Vector3(x,terrain_y-.18,z),1)
-			var hit:=space.intersect_ray(ray)
-			if not hit.is_empty() and hit.normal.y>.68 and hit.position.y-terrain_y<1.38:y=hit.position.y
+			# Only the real station deck and its ramp are raised walkable
+			# supports. A horizontal ray hit on some other low object is
+			# not a floor: it used to mark panels and benches as walkable.
+			var station:Array=game.world.data["station_bounds"]
+			var deck:float=game.world.data["platform_h"]
+			if x>=station[0] and x<=station[1] and z>=-52.9 and z<=-49.4:
+				y=deck
+			elif x>=42 and x<station[0] and absf(z+50.8)<=1.:
+				y=lerpf(12.,deck,(float(x)-41.8)/4.2)
 			q.transform=Transform3D(Basis.IDENTITY,Vector3(x,y+.91,z))
 			var p:=Vector2i(x,z)
 			if not space.intersect_shape(q,1).is_empty():
@@ -116,18 +120,9 @@ func grid_for(start:Vector3,end:Vector3)->AStarGrid2D:
 	_nav_region=box
 	return grid
 
-func approach(target:Vector3,reach:=1.6)->bool:
-	if target==Vector3.INF or not active():return false
-	var p=game.me()
-	var start:Vector3=p.global_position
-	if Vector2(start.x-target.x,start.z-target.z).length()<=reach:return true
-	await get_tree().physics_frame
-	if not active():return false
-	var grid:=grid_for(start,target)
-	var from:=Vector2i(roundi(start.x),roundi(start.z))
-	var to:=Vector2i(roundi(target.x),roundi(target.z))
-	grid.set_point_solid(from,false)
+func _choose_path(grid:AStarGrid2D,from:Vector2i,to:Vector2i,target:Vector3,reach:float)->PackedVector2Array:
 	var path:=PackedVector2Array()
+	if not grid.is_in_boundsv(from) or grid.is_point_solid(from):return path
 	var best:=INF
 	for x in range(to.x-2,to.x+3):
 		for z in range(to.y-2,to.y+3):
@@ -140,6 +135,53 @@ func approach(target:Vector3,reach:=1.6)->bool:
 			if not candidate.is_empty() and score<best:
 				best=score
 				path=candidate
+	return path
+
+func _live_segment_clear(start:Vector3,end:Vector3)->bool:
+	var capsule:=CapsuleShape3D.new()
+	capsule.radius=.31
+	capsule.height=1.58
+	var q:=PhysicsShapeQueryParameters3D.new()
+	q.shape=capsule
+	q.collision_mask=1
+	q.exclude=[game.me().get_rid()]
+	var space:PhysicsDirectSpaceState3D=game.me().get_world_3d().direct_space_state
+	var extra:=maxf(0.,start.y-game.world.ground_height(start.x,start.z))
+	for step in range(1,7):
+		var p:=start.lerp(end,float(step)/6.)
+		p.y=game.world.ground_height(p.x,p.z)+extra+.89
+		q.transform=Transform3D(Basis.IDENTITY,p)
+		if not space.intersect_shape(q,1).is_empty():return false
+	return true
+
+func approach(target:Vector3,reach:=1.6)->bool:
+	if target==Vector3.INF or not active():return false
+	var p=game.me()
+	var start:Vector3=p.global_position
+	if Vector2(start.x-target.x,start.z-target.z).length()<=reach:return true
+	await get_tree().physics_frame
+	if not active():return false
+	var grid:=grid_for(start,target)
+	var from:=Vector2i(roundi(start.x),roundi(start.z))
+	var to:=Vector2i(roundi(target.x),roundi(target.z))
+	var path:=_choose_path(grid,from,to,target,reach)
+	var first_step:=1
+	if path.is_empty():
+		# A free continuous exit may round to a grid cell surrounded by
+		# cart or crate collision. Find a genuinely reachable adjacent cell.
+		var alternate_score:=INF
+		for x in range(from.x-2,from.x+3):
+			for z in range(from.y-2,from.y+3):
+				var anchor:=Vector2i(x,z)
+				if anchor==from or not grid.is_in_boundsv(anchor) or grid.is_point_solid(anchor):continue
+				var distance:=Vector2(x-start.x,z-start.z).length()
+				if distance>2.65 or not _live_segment_clear(start,Vector3(x,start.y,z)):continue
+				var other:=_choose_path(grid,anchor,to,target,reach)
+				var score:=other.size()+distance
+				if not other.is_empty() and score<alternate_score:
+					path=other
+					first_step=0
+					alternate_score=score
 	if path.is_empty():
 		count(trouble,"Kein Fußweg zum Ziel")
 		return false
@@ -147,7 +189,7 @@ func approach(target:Vector3,reach:=1.6)->bool:
 	var original:Vector3=p.global_position
 	Input.action_press("forward")
 	if game.held(p.id)==0:Input.action_press("run")
-	for i in range(1,path.size()):
+	for i in range(first_step,path.size()):
 		var end:=Vector3(path[i].x,game.world.ground_height(path[i].x,path[i].y),path[i].y)
 		var stalled:=0.
 		var best_gap:=INF
@@ -338,9 +380,20 @@ func take_cart(cart:Node)->bool:
 	if not await approach(cart.global_position,2.15):return false
 	aim(cart.global_position+Vector3.UP*.85)
 	await wait(.23)
-	if game.me().find_target().get("kind","")!="cart_enter":
-		count(trouble,"Cart-Einstieg nicht anvisierbar")
-		return false
+	var got:Dictionary=game.me().find_target()
+	if got.get("kind","")!="cart_enter" or got.get("arg",-1)!=cart.idx:
+		var basis:=Basis(Vector3.UP,cart.heading)
+		for side in [-1,1]:
+			var stance:Vector3=game.world.safe_ground(cart.global_position+basis*Vector3(1.7*side,0,0))
+			if not await approach(stance,.7):continue
+			aim(cart.global_position+Vector3.UP*.85)
+			await wait(.23)
+			got=game.me().find_target()
+			if got.get("kind","")=="cart_enter" and got.get("arg",-1)==cart.idx:break
+		if got.get("kind","")!="cart_enter" or got.get("arg",-1)!=cart.idx:
+			count(trouble,"Cart-Einstieg nicht anvisierbar")
+			print("  CART-ZIEL ",got," Position ",game.me().position," Cart ",cart.position)
+			return false
 	await tap("use")
 	await wait(.3)
 	return game.cart_for(game.me().id)==cart and cart.driver==game.me().id
@@ -354,6 +407,8 @@ func drive_path(cart:Node,path:PackedVector2Array,end_index:=-1)->bool:
 		var d:=p.distance_squared_to(path[i])
 		if d<best:best=d;first=i
 	var last:=path.size()-1 if end_index<0 else clampi(end_index,0,path.size()-1)
+	if path[0].distance_to(path[-1])<2. and p.distance_to(path[0])<4. and end_index>=0:
+		first=0 if last<path.size()/2 else path.size()-1
 	var step:=1 if last>=first else -1
 	var k:=last if first==last else clampi(first+step,0,path.size()-1)
 	var started:=elapsed
@@ -437,10 +492,11 @@ func _cart_to_depot()->Node:
 	return nearest
 
 func _service_delivery(cart:Node)->bool:
-	if game.job<0 or game.job!=0:return false
+	if game.job<0:return false
 	var crate:Node=game.service_crate()
 	if not crate.active:return false
-	if not await approach(crate.global_position,1.4):return false
+	if not await approach(crate.global_position,1.4):
+		if not active() or not await approach(crate.global_position,1.4):return false
 	aim(crate.global_position)
 	await wait(.23)
 	if game.me().find_target().get("code",0)!=crate.code():
@@ -457,7 +513,7 @@ func _service_delivery(cart:Node)->bool:
 			await tap("use")
 			await wait(.25)
 			if cart.cargo==crate.code() and await take_cart(cart):
-				var route:PackedVector2Array=game.world.gelaende.routes[2]
+				var route:PackedVector2Array=game.world.gelaende.routes[2 if job==0 else 1]
 				var goal:Vector3=game.SERVICE_POS[job]
 				var best:=INF
 				var endpoint:=0
@@ -528,7 +584,10 @@ func _side_shift(i:int)->void:
 		var cart=await _cart_to_depot()
 		if cart==null and active():
 			await _walk_lane(game.world.gelaende.routes[0],Vector3(7,0,-32))
-		if active():await _service_delivery(cart)
+		if active():
+			var delivered:bool=await _service_delivery(cart)
+			if not delivered and active() and game.me().global_position.distance_to(game.SERVICE_POS[0])>20.:
+				await _walk_lane(game.world.gelaende.routes[2],game.SERVICE_POS[0])
 		return
 	if role==2 and not _cart_trip_done:
 		_cart_trip_done=true
@@ -576,7 +635,7 @@ func _side_shift(i:int)->void:
 static func ready_to_start(n:int,waiting:int,loading:float,left:float)->bool:
 	return n>=8 or (n>=5 and loading>24.) or (n>=3 and waiting==0 and loading>18.) or (n>0 and left<42.)
 
-func run(g:Node,d:=600.,run_seed:=20261224,speed:=1.,run_mode:="solo",run_role:=0,crew:=1,stop_after_day:=false)->void:
+func run(g:Node,d:=600.,run_seed:=20261224,speed:=1.,run_mode:="solo",run_role:=0,crew:=1,stop_after_day:=false,max_days:=0)->void:
 	game=g
 	duration=d
 	mode=run_mode
@@ -613,11 +672,20 @@ func run(g:Node,d:=600.,run_seed:=20261224,speed:=1.,run_mode:="solo",run_role:=
 				"service":game.service_paid,"side":game.side.states.map(func(x):return x["total"]),"crew":game.crew_peak if mode=="host" else game.names.size(),"crew_at_result":game.names.size(),"gamble_loss":game.gamble.net_loss,"coin":game.gamble.coin_net})
 			print("  ABRECHNUNG ",history[-1])
 			await wait(4. if mode=="host" else 2.5)
-			if stop_after_day:break
-			await wait(2.)
-			game.ask("req_next",[])
-			await wait(.5)
+			if stop_after_day or (max_days>0 and (history.size()>=max_days or game.fired)):break
+			var previous_day:int=game.day
+			if mode=="join":
+				if not await _wait_for(func()->bool:return game.phase==game.Phase.WORK and game.day!=previous_day,35.):
+					count(trouble,"Nächste Schicht nicht angekommen")
+					break
+			else:
+				await wait(2.)
+				game.ask("req_next",[])
+				await wait(.5)
 			_nav=null
+			_blocked.clear()
+			_cart_trip_done=false
+			_was_loading=false
 			load_start=elapsed
 			ride_start=-1.
 			continue

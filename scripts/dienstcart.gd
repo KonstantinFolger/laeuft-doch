@@ -149,7 +149,28 @@ func load_pos() -> Vector3:
 
 func exit_pos(id: int) -> Vector3:
 	var side := -1.0 if id == driver else 1.0
-	return game.world.safe_ground(global_position+Basis(Vector3.UP,heading)*Vector3(side*1.35,0,.2),.08)
+	var basis:=Basis(Vector3.UP,heading)
+	var first:Vector3=game.world.safe_ground(global_position+basis*Vector3(side*1.35,0,.2),.08)
+	# Parking against a fence, a crate, or a panel must not place the player
+	# inside the obstacle. Check the real player capsule at either side.
+	var shape:=CapsuleShape3D.new()
+	shape.radius=.32
+	shape.height=1.75
+	var q:=PhysicsShapeQueryParameters3D.new()
+	q.shape=shape
+	q.collision_mask=1
+	var space:=get_world_3d().direct_space_state
+	var offsets:Array[Vector3]=[Vector3(side*1.35,0,.2),Vector3(-side*1.35,0,.2),Vector3(side*1.85,0,.7),Vector3(-side*1.85,0,.7),Vector3(side*1.5,0,-1.4),Vector3(-side*1.5,0,-1.4),Vector3(0,0,2.1),Vector3(0,0,-2.1)]
+	for r in [2.4,3.2,3.8]:
+		for i in 12:
+			var a:=float(i)*TAU/12.
+			offsets.append(Vector3(cos(a)*r,0,sin(a)*r))
+	for offset in offsets:
+		var candidate:Vector3=game.world.safe_ground(global_position+basis*offset,.08)
+		if absf(candidate.y-global_position.y)>1.65:continue
+		q.transform=Transform3D(Basis.IDENTITY,candidate+Vector3.UP*.9)
+		if space.intersect_shape(q,1).is_empty():return candidate
+	return first
 
 
 func status() -> String:
