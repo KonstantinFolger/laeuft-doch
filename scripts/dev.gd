@@ -106,6 +106,10 @@ func _ready() -> void:
 			finished+=1
 		elif a == "kassentest":
 			await _cash_balance_test()
+		elif a == "spukrundentest":
+			await _ghost_round_test()
+		elif a == "stimmtest":
+			await _voice_gate_test()
 		elif a == "rundgangtest":
 			await _ride_access_test()
 		elif a == "dienstwegtest":
@@ -120,6 +124,10 @@ func _ready() -> void:
 			await _panel_flow_test()
 		elif a == "resultlayout":
 			await _result_layout_test()
+		elif a == "reconnecthost":
+			await _reconnect_host()
+		elif a.begins_with("reconnectjoin="):
+			await _reconnect_join(int(a.get_slice("=",1)))
 		elif a == "rejoinhost":
 			await _rejoin_host()
 		elif a == "rejoinjoin":
@@ -236,7 +244,7 @@ func _ready() -> void:
 		fails += 1
 		print("  FEHLER Test wurde vorzeitig abgebrochen")
 	print("ERGEBNIS: ", "ALLES OK" if fails == 0 else "%d FEHLER" % fails)
-	get_tree().quit(0 if fails == 0 else 1)
+	await game.shutdown(0 if fails == 0 else 1)
 
 
 func _relay(part: int) -> String:
@@ -271,6 +279,7 @@ func _view(pos: Vector3, at: Vector3) -> void:
 	p.place(pos, atan2(-d.x, -d.z))
 	p.pitch = asin(d.y)
 	p._cam_basis = Basis(Vector3.UP, p.yaw) * Basis(Vector3.RIGHT, p.pitch)
+	p.cam.global_transform=Transform3D(p._cam_basis,pos+Vector3.UP*Player.EYE)
 
 
 ## Mit Last hingehen statt springen, sonst reisst der Griff ab
@@ -547,6 +556,80 @@ func _cash_balance_test()->void:
 		if row[1]!=null:sum+=int(row[1])
 	check("Rücklage vom Vortag auf Tageskasse ausgewiesen",game.last_result["lines"][0]==["Rücklage vom Vortag",200])
 	check("Alle Geldzeilen ergeben exakt gemeinsame Restkasse",sum==game.money and game.money==300)
+	finished+=1
+
+func _ghost_round_test()->void:
+	# Use the actual ride simulation, actual guest boarding and payment at
+	# the station, rather than injecting a nearly completed cycle.
+	Engine.time_scale=4.
+	Engine.physics_ticks_per_second=240
+	Engine.max_physics_steps_per_frame=32
+	for level in [1,2,3]:
+		game.quiet=true
+		game.start_solo("Spukrundentest")
+		await wait(.25)
+		_side_view(2)
+		await wait(.15)
+		for j in level:game.ask("req_side_control",[2,1])
+		var state:Dictionary=game.side.states[2]
+		await until(func()->bool:return int(state["total"])>0 or bool(state["fault"]),100.)
+		if level<=2:
+			check("Spuk Stufe %d verdient echten Fahrpreis vor erster Sicherungspanne (%d €)"%[level,state["total"]],state["total"]>=35 and not state["fault"])
+		else:
+			check("Spuk Stufe 3 bleibt riskant und wirft reale Gäste hinaus",state["fault"] and game.actors.any(func(a):return a.state==Actor.RAG))
+	# Grease is an existing upgrade; with it even level 3 can complete
+	# one real lap before the next maintenance stop.
+	game.quiet=true
+	game.start_solo("Spuk mit Schmierfett")
+	await wait(.2)
+	game.up["fett"]=true
+	_side_view(2)
+	await wait(.15)
+	for j in 3:game.ask("req_side_control",[2,1])
+	var upgraded:Dictionary=game.side.states[2]
+	await until(func()->bool:return int(upgraded["total"])>0 or bool(upgraded["fault"]),60.)
+	check("Schmierfett ermöglicht eine volle schnelle Spukrunde",upgraded["total"]>=35 and not upgraded["fault"])
+	Engine.time_scale=1.
+	Engine.physics_ticks_per_second=60
+	Engine.max_physics_steps_per_frame=8
+	finished+=1
+
+func _voice_gate_test()->void:
+	game.quiet=true
+	game.start_solo("Sprachprobe")
+	await wait(.2)
+	var voice=game.voice
+	voice.mode=voice.Mode.PUSH
+	check("Solo aktiviert Mikrofon nie",not voice._want_mic())
+	# Simulate the lobby-size predicate without letting the audio process
+	# run or touching real microphone hardware.
+	var prior:Dictionary=game.names.duplicate()
+	game.names[99]="Sprachtest"
+	check("Push-to-talk bleibt ohne V aus",not voice._want_mic())
+	Input.action_press("talk")
+	check("Push-to-talk mit V aktiviert",voice._want_mic())
+	Input.action_release("talk")
+	check("V loslassen schaltet Mikrofon aus",not voice._want_mic())
+	voice.mode=voice.Mode.OPEN
+	check("Offener Sprachmodus ausdrücklich aktiviert",voice._want_mic())
+	voice.mode=voice.Mode.OFF
+	check("Mikrofon aus bleibt aus",not voice._want_mic())
+	game.names=prior
+	voice.mode=voice.Mode.PUSH
+	var fig=game.me()._fig
+	var mouth:int=fig._rig_parts["mouth"]
+	fig.face=Figure.Face.NORMAL
+	fig.scream=false
+	fig.voice_amount=1.
+	fig._animate_face(.1)
+	check("Stimmpegel öffnet Mund am echten Rig",fig._rig.get_bone_pose_scale(mouth).y>.9)
+	fig.voice_amount=0.
+	fig._animate_face(.1)
+	check("Mund schließt sich wieder",fig._rig.get_bone_pose_scale(mouth).y<.5)
+	fig.face=Figure.Face.KO
+	fig.voice_amount=1.
+	fig._animate_face(.1)
+	check("K.o.-Gesicht bleibt unabhängig vom Sprachpegel",fig._rig.get_bone_pose_scale(mouth).y<.4)
 	finished+=1
 
 func _ride_access_test()->void:
@@ -847,6 +930,48 @@ func _result_layout_test()->void:
 		var rect:Rect2=b.get_global_rect()
 		visible=visible and rect.end.y<=viewport_size.y and rect.position.y>=0
 	check("Nächster Tag und Menü bleiben direkt erreichbar",buttons.size()==2 and visible)
+	finished+=1
+
+func _reconnect_host()->void:
+	game.quiet=true
+	game.start_host("Weiterbetrieb")
+	await until(func()->bool:return game.names.size()==3,45)
+	check("Drei Spieler vor Verbindungswechsel",game.names.size()==3)
+	game.money=123
+	game.earned=123
+	game.ask("req_lever",[1])
+	game.push()
+	var old_ids:Array=game.names.keys()
+	await until(func()->bool:return game.names.size()==2,20)
+	check("Abgang während Fahrt ohne Stopp",game.names.size()==2 and game.car.level==1 and game.money==123)
+	print("  Host nach Abgang: ",game.names.keys()," aktive Transportpeers ",game._live_host_peers())
+	await until(func()->bool:return game.names.size()==3,35)
+	check("Wiederbeitritt zur laufenden Schicht mit neuem Peer",game.names.size()==3 and game.day==1 and game.money==123 and game.car.level==1 and game.names.keys()!=old_ids)
+	await wait(7.)
+	finished+=1
+
+func _reconnect_join(slot:int)->void:
+	game.quiet=true
+	var label:="Rückkehrer" if slot==1 else "Bleibt am Platz"
+	game.start_join(label,"127.0.0.1")
+	await until(func()->bool:return game.names.size()==3 and game.me()!=null and game.car.level==1 and game.money==123,45)
+	check("Client %d sieht laufende Dreierschicht"%slot,game.names.size()==3 and game.car.level==1 and game.money==123)
+	if slot==1:
+		await wait(2.)
+		var previous:=multiplayer.get_unique_id()
+		game.to_menu()
+		await wait(6.)
+		game.start_join(label,"127.0.0.1")
+		await until(func()->bool:return game.me()!=null and game.names.size()==3 and game.car.level==1,35)
+		check("Rückkehrer im selben Tag mit früheren Einnahmen",game.day==1 and game.money==123 and game.earned==123 and game.car.level==1 and multiplayer.get_unique_id()!=previous)
+	else:
+		await until(func()->bool:return game.names.size()==2 and game.car.level==1 and game.phase==game.Phase.WORK,25)
+		check("Verbleibender Client spielt während Abgang weiter",game.names.size()==2 and game.car.level==1 and game.phase==game.Phase.WORK)
+		print("  Bleibender Client nach Abgang: ",game.names.keys()," Stufe ",game.car.level," Phase ",game.phase)
+		await until(func()->bool:return game.names.size()==3 and game.day==1 and game.money==123 and game.car.level==1,35)
+		check("Verbleibender Client sieht Rückkehrer ohne Neustart",game.names.size()==3 and game.day==1 and game.money==123 and game.car.level==1)
+		print("  Bleibender Client nach Rückkehr: ",game.names.keys()," Stufe ",game.car.level," Phase ",game.phase)
+	await wait(3.)
 	finished+=1
 
 func _rejoin_host()->void:
@@ -2812,11 +2937,17 @@ func _nethost() -> void:
 	await wait(1.5)
 	check("HOST: Mitspieler ins Karussell gesetzt", game.seat_of(other) == 8)
 	var heard := false
+	var visible_voice:=false
 	var t0 := Time.get_ticks_msec()
 	while game.names.size() > 1 and Time.get_ticks_msec() - t0 < 40000:
 		heard = heard or (game.players.has(other) and game.players[other].talking)
+		if game.players.has(other):
+			var fig=game.players[other]._fig
+			var jaw:int=fig._rig_parts["mouth"]
+			visible_voice=visible_voice or (fig.voice_amount>.05 and fig._rig.get_bone_pose_scale(jaw).y>.5)
 		await wait(0.05)
 	check("HOST: Sprachpakete gehoert", heard)
+	check("HOST: empfangenes Sprachpaket bewegt sichtbaren Mund",visible_voice)
 	check("HOST: Abmeldung erkannt", game.names.size() == 1)
 	finished += 1
 

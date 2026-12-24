@@ -342,7 +342,7 @@ func _build_menu() -> void:
 	_cam_toggle = _button("Bodycam", vis, func() -> void: set_bodycam(not _bodycam))
 	_cam_toggle.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	_button("Einstellungen",v,_open_settings)
-	_button("Feierabend", v, func() -> void: get_tree().quit())
+	_button("Feierabend", v, func() -> void: game.shutdown())
 	_msg = _label(v, 17, _mono, Color(1.0, 0.6, 0.4))
 
 

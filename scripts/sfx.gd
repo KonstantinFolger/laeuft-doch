@@ -10,6 +10,10 @@ func _ready() -> void:
 			AudioServer.set_bus_name(AudioServer.bus_count-1,bus_name)
 
 
+func release_cache()->void:
+	_cache.clear()
+
+
 func stream(sound: String, loop := false) -> AudioStream:
 	var key := sound + ("#loop" if loop else "")
 	if not _cache.has(key):

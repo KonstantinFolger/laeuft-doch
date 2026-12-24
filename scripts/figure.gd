@@ -33,6 +33,7 @@ var pose := Pose.WALK
 var speed := 0.0
 var pitch := 0.0
 var scream := false
+var voice_amount:=0.
 var doll: Node3D
 var _parts := {}
 var _rest := {}
@@ -121,6 +122,11 @@ func _animate_face(delta: float) -> void:
 		Face.KO:
 			eyes = .055
 			mouth = .31
+	if face!=Face.KO:
+		if scream:mouth=maxf(mouth,1.58)
+		if voice_amount>.01:
+			mouth=maxf(mouth,.43+clampf(voice_amount,0.,1.)*(.92+.19*sin(t*23.)))
+			eyes=lerpf(eyes,.82,clampf(voice_amount,0.,1.)*.18)
 	var k := minf(1.,delta*15.)
 	for n in ["eye_l","eye_r","mouth"]:
 		if not _rig_parts.has(n): continue

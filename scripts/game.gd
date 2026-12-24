@@ -16,7 +16,7 @@ const Dev := preload("res://scripts/dev.gd")
 
 enum Phase { MENU, WORK, RESULT }
 
-const VERSION := "laeuft-doch-19" # Teamquote, Rücklage und Bonusfortschritt.
+const VERSION := "laeuft-doch-20" # Verbindungswechsel und robuste Host-Anfragen.
 var last_result:Dictionary={}
 var pa_intro_done:=false
 var pa_intro_t:=0.
@@ -109,7 +109,10 @@ var _barrow_yaw := 0.0
 var _barrow_tilt := 0.0
 
 
+var _closing:=false
+
 func _ready() -> void:
+	get_tree().auto_accept_quit=false
 	pa_rng.randomize()
 	_input_map()
 	seats.resize(Carousel.SEATS)
@@ -187,6 +190,42 @@ func _ready() -> void:
 		add_child(d)
 
 
+func _notification(what:int)->void:
+	if what==NOTIFICATION_WM_CLOSE_REQUEST and is_inside_tree():
+		shutdown()
+
+
+func shutdown(exit_code:int=0)->void:
+	if _closing:return
+	_closing=true
+	# Stop existing playback before the scene and AudioServer are torn down.
+	# In particular, short coin/spark/crash samples can still be active when
+	# the player closes the game or an automated check finishes.
+	get_tree().paused=false
+	phase=Phase.MENU
+	process_mode=Node.PROCESS_MODE_DISABLED
+	# Normal exits notify the ENet transport before the engine tears down
+	# sockets. Keep the tree alive briefly so the disconnect can be pumped.
+	var transport:=multiplayer.multiplayer_peer
+	if transport is ENetMultiplayerPeer and transport.get_connection_status()==MultiplayerPeer.CONNECTION_CONNECTED:
+		var enet:=transport as ENetMultiplayerPeer
+		if is_server():
+			for id in multiplayer.get_peers():
+				var ep:ENetPacketPeer=enet.get_peer(id)
+				if ep!=null and ep.get_state()==ENetPacketPeer.STATE_CONNECTED:enet.disconnect_peer(id,false)
+		else:
+			var ep:ENetPacketPeer=enet.get_peer(1)
+			if ep!=null and ep.get_state()==ENetPacketPeer.STATE_CONNECTED:enet.disconnect_peer(1,false)
+	for type in ["AudioStreamPlayer","AudioStreamPlayer3D","AudioStreamPlayer2D"]:
+		for node in find_children("*",type,true,false):
+			node.stop()
+			node.stream=null
+	if is_instance_valid(sfx):sfx.release_cache()
+	await get_tree().create_timer(.33,true,false,true).timeout
+	if is_instance_valid(transport) and transport is ENetMultiplayerPeer:transport.close()
+	get_tree().quit(exit_code)
+
+
 func _input_map() -> void:
 	var keys := {"forward": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT],
 		"run": [KEY_SHIFT], "jump": [KEY_SPACE], "use": [KEY_E], "alt": [KEY_R], "lamp": [KEY_F], "talk": [KEY_V], "winch":[KEY_Q],"shove":[KEY_G],"friend_tape":[KEY_T],"gamble_yes":[KEY_J],"gamble_no":[KEY_N],"smoke_flick":[KEY_C],"smoke_pass":[KEY_H]}
@@ -229,6 +268,9 @@ func is_server() -> bool:
 
 
 func me() -> Player:
+	if _closing:return null
+	var transport:=multiplayer.multiplayer_peer
+	if transport is ENetMultiplayerPeer and transport.get_connection_status()!=MultiplayerPeer.CONNECTION_CONNECTED:return null
 	return players.get(multiplayer.get_unique_id())
 
 
@@ -307,6 +349,7 @@ func _fresh_game() -> void:
 
 
 func to_menu(msg := "") -> void:
+	if _closing:return
 	get_tree().paused=false
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	for p in players.values():
@@ -321,7 +364,7 @@ func to_menu(msg := "") -> void:
 
 
 func _on_peer_left(id: int) -> void:
-	if not is_server() or not names.has(id):
+	if _closing or not is_server() or not names.has(id):
 		return
 	river.active.erase(id)
 	var who: String = names[id]
@@ -350,11 +393,29 @@ func _on_peer_left(id: int) -> void:
 	_peer_left_sync.call_deferred(who)
 
 
+# ENet may mark a peer disconnected just before SceneMultiplayer delivers
+# peer_disconnected. Avoid broadcasting another frame to that stale channel.
+# Custom relay peers already expose their logical peer list.
+func _live_host_peers()->PackedInt32Array:
+	var ids:=PackedInt32Array()
+	var transport:=multiplayer.multiplayer_peer
+	if transport==null or transport.get_connection_status()!=MultiplayerPeer.CONNECTION_CONNECTED:return ids
+	for id in multiplayer.get_peers():
+		if not names.has(id):continue
+		if transport is ENetMultiplayerPeer:
+			var packet_peer:ENetPacketPeer= (transport as ENetMultiplayerPeer).get_peer(id)
+			if packet_peer==null or packet_peer.get_state()!=ENetPacketPeer.STATE_CONNECTED:continue
+		ids.append(id)
+	return ids
+
+
 func _peer_left_sync(who:String)->void:
 	if not is_server() or phase==Phase.MENU:return
 	push()
-	if names.size()>1:rpc("say","%s hat gekündigt."%who)
-	else:say("%s hat gekündigt."%who)
+	var text:="%s hat gekündigt."%who
+	say(text)
+	for id in _live_host_peers():
+		rpc_id(id,"say",text)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -400,8 +461,8 @@ func _sender() -> int:
 func tell(id: int, method: String, args: Array) -> void:
 	if id == multiplayer.get_unique_id():
 		callv(method, args)
-	else:
-		callv("rpc_id", [id, method] + args)
+	elif id in _live_host_peers():
+		callv("rpc_id",[id,method]+args)
 
 
 # ------------------------------------------------------------------ Zustand verteilen
@@ -411,12 +472,14 @@ func push() -> void:
 	var d := {"phase": phase, "names": names, "seats": seats, "hangs": hangs, "holds": holds, "cargo": cargo, "bucket": bucket_full, "dixi": dixi,
 		"up": up, "tape": tape, "day": day, "money": money, "earned":earned, "quota": quota, "time": time_left, "lying": lying,
 		"level": car.level, "jam": car.jam, "bars": car.bars, "lt": car.lever_tape, "seat": car.seat, "carts": carts.map(func(c: Dienstcart) -> Array: return c.pack()), "job":job, "jobs_done":jobs_done, "service_paid":service_paid,"side":side.state_pack(),"events":events.state_pack(),"friend_tape":friend_tape,"gamble":gamble.state_pack(),"smoke":smoke.state_pack()}
-	rpc("_state", d)
+	for id in _live_host_peers():
+		rpc_id(id,"_state",d)
 	_apply(day)
 
 
 @rpc("authority", "call_remote", "reliable")
 func _state(d: Dictionary) -> void:
+	if _closing:return
 	var was := day if phase == Phase.WORK else -1
 	phase = d["phase"]
 	names = d["names"]
@@ -1762,6 +1825,8 @@ func _physics_process(delta: float) -> void:
 
 # ------------------------------------------------------------------ Lage der Dinge uebertragen
 func _send_world() -> void:
+	var live:=_live_host_peers()
+	if live.is_empty():return
 	var a := PackedFloat32Array([time_left, car.omega, car.ang, car.heat, car.stop_t, pot_show, lying])
 	for x in actors:
 		if x.state != Actor.HIDDEN:
@@ -1769,10 +1834,13 @@ func _send_world() -> void:
 	for p in props:
 		if p.active:
 			p.pack(a)
-	rpc("_world", a)
-	rpc("_side_motion",side.motion_pack())
-	rpc("_event_motion",events.remaining)
-	rpc("_cart_motion",carts.map(func(c: Dienstcart) -> Array: return [c.global_position,c.heading,c.roll,c.speed]))
+	var side_motion:PackedFloat32Array=side.motion_pack()
+	var cart_motion:Array=carts.map(func(c:Dienstcart)->Array:return [c.global_position,c.heading,c.roll,c.speed])
+	for id in live:
+		rpc_id(id,"_world",a)
+		rpc_id(id,"_side_motion",side_motion)
+		rpc_id(id,"_event_motion",events.remaining)
+		rpc_id(id,"_cart_motion",cart_motion)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
@@ -1835,12 +1903,22 @@ func _world(a: PackedFloat32Array) -> void:
 
 
 func send_player(pos: Vector3, qt: Quaternion, pitch: float, speed: float, flags: int) -> void:
-	if names.size() > 1:
-		rpc("_player", pos, qt, pitch, speed, flags)
+	if names.size()<=1:return
+	if is_server():
+		for id in _live_host_peers():
+			rpc_id(id,"_player",pos,qt,pitch,speed,flags)
+	else:
+		var transport:=multiplayer.multiplayer_peer
+		if transport==null or transport.get_connection_status()!=MultiplayerPeer.CONNECTION_CONNECTED:return
+		if transport is ENetMultiplayerPeer:
+			var server_packet:ENetPacketPeer= (transport as ENetMultiplayerPeer).get_peer(1)
+			if server_packet==null or server_packet.get_state()!=ENetPacketPeer.STATE_CONNECTED:return
+		rpc("_player",pos,qt,pitch,speed,flags)
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
 func _player(pos: Vector3, qt: Quaternion, pitch: float, speed: float, flags: int) -> void:
+	if _closing:return
 	var p: Player = players.get(multiplayer.get_remote_sender_id())
 	if p and not p.is_me:
 		p.net_state(pos, qt, pitch, speed, flags)
@@ -1848,6 +1926,7 @@ func _player(pos: Vector3, qt: Quaternion, pitch: float, speed: float, flags: in
 
 @rpc("any_peer", "call_remote", "unreliable_ordered", 2)
 func _voice(pkt: PackedByteArray) -> void:
+	if _closing:return
 	var p: Player = players.get(multiplayer.get_remote_sender_id())
 	if p and not p.is_me and pkt.size() <= Voice.CHUNK:
 		p.hear(pkt)
@@ -1913,11 +1992,12 @@ func effect(kind: String, pos: Vector3, k := 0) -> void:
 
 @rpc("authority", "call_local", "reliable")
 func say(text: String) -> void:
-	hud.toast(text)
+	if not _closing:hud.toast(text)
 
 
 @rpc("authority", "call_local", "reliable")
 func fx(kind: String, pos: Vector3, k: int) -> void:
+	if _closing:return
 	match kind:
 		"rauchwolk":
 			smoke.puff_visual(pos)

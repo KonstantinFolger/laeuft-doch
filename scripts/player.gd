@@ -60,6 +60,7 @@ var _send := 0.0
 var _ratchet := 0.0
 var _place := -1       # Sitz oder Haengeplatz
 var _leaving := 0.0    # Abmeldung vom Sitz ist unterwegs
+var _talk_peak:=0.
 var _talk_t := 0.0
 var _slip_t := 0.0
 var _hop_t := 0.0
@@ -175,9 +176,14 @@ func place(pos: Vector3, look_yaw: float) -> void:
 	yaw = look_yaw
 	pitch = 0.0
 	velocity = Vector3.ZERO
+	pace_now=0.
 	state = WALK
 	_place = -1
 	_cam_basis = Basis(Vector3.UP, yaw)
+	# Spawn, recovery and getting out of a cart must not leave the camera
+	# pointing from the previous location for a physics/input tick.
+	if is_me and is_instance_valid(cam):
+		cam.global_transform=Transform3D(_cam_basis,global_position+Vector3.UP*EYE)
 
 
 func facing() -> float:
@@ -195,8 +201,12 @@ func look(rel: Vector2) -> void:
 
 
 func hear(pkt: PackedByteArray) -> void:
-	Voice.feed(_speaker, pkt)
-	_talk_t = 0.3
+	if not is_instance_valid(_speaker):return
+	Voice.feed(_speaker,pkt)
+	var peak:=0.
+	for i in range(0,pkt.size(),8):peak=maxf(peak,absf(Voice.decode(pkt[i])))
+	_talk_peak=clampf(peak*2.4,0.,1.)
+	_talk_t=.3
 
 
 # ------------------------------------------------------------------ Eigene Figur
@@ -749,11 +759,15 @@ func _process(delta: float) -> void:
 	var crew: Array = game.names.keys()
 	crew.sort()
 	_fig.set_worker_slot(maxi(crew.find(id),0))
-	_fig.face = Figure.Face.KO if ko_t > 0.0 else (Figure.Face.FEAR if state == RAG or (state == SEAT and game.car.omega > 1.2) else Figure.Face.NORMAL)
+	var on_ride:bool=game.seat_of(id)>=0 or game.hang_of(id)>=0
+	_fig.face=Figure.Face.KO if ko_t>0. else (Figure.Face.FEAR if state==RAG or (on_ride and game.car.omega>1.2) else Figure.Face.NORMAL)
 	if is_me:
 		_camera(delta)
+		_fig.voice_amount=clampf(game.voice.level*2.4,0.,1.) if game.voice.talking else 0.
 	else:
 		_remote(delta)
+		_fig.voice_amount=_talk_peak*clampf(_talk_t/.12,0.,1.)
+	_fig.scream=on_ride and game.car.omega>1.2 and ko_t<=0.
 	if _friend_bands:_friend_bands.visible=game.friend_tape.has(id) and state==WALK
 	highfive_t=maxf(0.,highfive_t-delta)
 	if highfive_t>0. and state==WALK:_fig.pose=Figure.Pose.HANDS_UP

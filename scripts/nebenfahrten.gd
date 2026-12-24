@@ -359,7 +359,7 @@ func tick(delta:float)->void:
 					_pay(i)
 					_unboard(i,false)
 			continue
-		var rate:float=[.17,4.0,1.4][i]
+		var rate:float=[.17,4.0,1.65][i]  # Spuk-Rückfahrt: 69 s statt 81 s für eine sichere Runde.
 		s["motion"]+=delta*rate*level
 		if i==0:s["motion"]=fposmod(s["motion"],TAU)
 		elif i==1:s["motion"]=fposmod(s["motion"],world.track.total)
@@ -381,7 +381,8 @@ func tick(delta:float)->void:
 				_pay(i)
 				_unboard(i,false)
 		# Level 1 remains safer, level 3 earns more but rapidly wears the ride.
-		s["wear"]+=delta*[.003,.015,.045,.080][level]*[1.,1.12,.88][i]*(.65 if game.up.get("fett",false) else 1.)
+		# Eine normale Spukrunde muss vor der ersten Sicherungspanne bezahlen können.
+		s["wear"]+=delta*[.003,.015,.045,.080][level]*[1.,1.12,.60][i]*(.65 if game.up.get("fett",false) else 1.)
 		if s["wear"]>=1.0:fail(i,level==3)
 
 func visual_update(delta:float)->void:

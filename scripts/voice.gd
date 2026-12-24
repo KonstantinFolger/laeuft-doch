@@ -17,13 +17,18 @@ var _sum := 0.0
 var _cnt := 0
 var _buf := PackedByteArray()
 var _hang := 0.0
+var _capturing:=false
+var _owns_mic_bus:=false
 
 
 func setup(g: Node) -> void:
 	game = g
-	var bus := AudioServer.bus_count
-	AudioServer.add_bus(bus)
-	AudioServer.set_bus_name(bus, "Mic")
+	var bus:=AudioServer.get_bus_index("Mic")
+	if bus<0:
+		bus=AudioServer.bus_count
+		AudioServer.add_bus(bus)
+		AudioServer.set_bus_name(bus,"Mic")
+		_owns_mic_bus=true
 	_cap = AudioEffectCapture.new()
 	_cap.buffer_length = 0.5
 	AudioServer.add_bus_effect(bus, _cap)
@@ -34,23 +39,45 @@ func setup(g: Node) -> void:
 
 
 func _want_mic() -> bool:
-	return game.phase != game.Phase.MENU and game.names.size() > 1 and mode != Mode.OFF
+	# Push-to-talk must not leave the microphone recording while V is released.
+	return game.phase!=game.Phase.MENU and game.names.size()>1 and (mode==Mode.OPEN or (mode==Mode.PUSH and Input.is_action_pressed("talk")))
+
+
+func _exit_tree()->void:
+	if is_instance_valid(_mic):
+		_mic.stop()
+		_mic.stream=null
+	var bus:=AudioServer.get_bus_index("Mic")
+	if bus>=0:
+		if _owns_mic_bus:AudioServer.remove_bus(bus)
+		else:
+			for i in range(AudioServer.get_bus_effect_count(bus)-1,-1,-1):
+				if AudioServer.get_bus_effect(bus,i)==_cap:AudioServer.remove_bus_effect(bus,i)
+	_cap=null
 
 
 func _process(delta: float) -> void:
 	if game == null:
 		return
-	if _want_mic() != _mic.playing:
-		if _mic.playing:
-			_mic.stop()
-			_mic.stream = null
-		else:
-			_mic.stream = AudioStreamMicrophone.new()
-			_mic.play()
+	var wanted:=_want_mic()
+	if wanted!=_capturing:
+		_capturing=wanted
+		_mic.stop()
+		_mic.stream=null
 		_cap.clear_buffer()
 		_buf.clear()
-	if not _mic.playing:
-		talking = false
+		_acc=0.
+		_sum=0.
+		_cnt=0
+		_hang=0.
+		level=0.
+		talking=false
+		if wanted:
+			_mic.stream=AudioStreamMicrophone.new()
+			_mic.play()
+	if not wanted or not _mic.playing:
+		talking=false
+		level=0.
 		return
 	var n := _cap.get_frames_available()
 	if n <= 0:
