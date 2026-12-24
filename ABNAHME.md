@@ -62,7 +62,13 @@ mit +420 €.
 erstellt (Spielcode aus `b9efd7e`, danach ausschließlich Dokumentation).
 Aus einem leeren Verzeichnis tatsächlich gestartet: Maptest + Selftest
 62/62 und zwei separate LAN-Instanzen aus dem Paket 22/22 grün. Logs
-ohne ERROR/WARNING/Leaks. SHA256 des geprüften PCK:
+ohne ERROR/WARNING/Leaks. Danach auch eine echte vollständige
+Vierer-Schicht (+419 €) und Solo-Schicht (+446 €) direkt aus demselben
+Ressourcenpaket gespielt, mit vier identischen Host-Receipts bei der
+Viererschicht. Dreier-Reconnect und 74 UI-/Rauch-/Spielgeld-Checks aus dem
+Paket ebenfalls grün. Unabhängiger frischer Checkout aus Basis + Bundle32,
+neu importiert, Maptest + Selftest 62/62 bestanden. Der abschließende
+Dokumentationsnachtrag verändert keinen Spielcode. SHA256 des geprüften PCK:
 `a322688e570dfe8e0de2ff300e3676a8658580e5890e62874d7c5ed892dcec9f`.
 
 ## Noch offen / nicht als getestet ausgegeben

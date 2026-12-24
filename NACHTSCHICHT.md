@@ -462,3 +462,23 @@ Startschritte, die bestätigten Quotenserien und bekannte Prüfgrenzen. Die
 drei Schutzshader und `World._follow_camera` blieben gegenüber fe78530
 exakt unverändert, größtes versioniertes Asset 7.497.116 Byte. Kein
 Push zu GitHub. Kein weiteres Spielsystem angefangen.
+
+### Letzte unabhängige Abnahme bis zum Nachtschichtende
+Nach Ausgabe von Bundle32 wurden dessen Basis fe78530 und Bundle in einem
+neuen, vorher leeren Git-Checkout tatsächlich abgeholt. HEAD exakt
+97a71d8, Objektkonnektivität grün, frischer Godot-4.8-Import und 62/62
+Maptest/Selftest ohne Fehler. Der abgegebene PCK-Stand blieb byteidentisch.
+
+Weitere echte Schichten direkt aus demselben Ressourcenpaket, ohne
+Quellprojekt im Arbeitsverzeichnis: vier separate Prozesse, Seed20270104,
+ein vollständiger Tag mit +419 € bei650 (1024 Einnahmen +75 Service
+−30 Diebstahl, acht Ereignisse, null offene KOs/Strafen, vier gleiche
+Host-Receipts); Solo mit demselben Seed +446 € (776−30−300), acht
+Ereignisse. Zusätzlich echter Dreier-Reconnect aus drei getrennten
+Paketprozessen (8/8) und 74/74 UI-/Rauch-/Spielgeld-Prüfungen direkt aus
+dem Paket. Insgesamt weitere **159 grüne Prüfungen** (62 Restore,
+12 Vierer-Tag, 3 Solo-Tag, 8 Reconnect, 74 UI/Rauch/Spielgeld).
+Keine ERROR/WARNING/Leaks in diesen finalen Protokollen. Kein weiterer
+Spielcode geändert; dieses letzte Bundle enthält nur diesen Abnahme-
+Nachtrag. Die bekannte Grenze bleibt: kein realer Windows-EXE-Start,
+kein echter GPU-/Internet-/Mikrofon-Hardwaretest.
